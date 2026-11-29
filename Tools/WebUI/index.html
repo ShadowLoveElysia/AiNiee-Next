@@ -15,7 +15,7 @@
           const preferences = JSON.parse(localStorage.getItem('ainiee.webui.appearance.v1') || '{}');
           theme = preferences?.theme || 'system';
           uiAnimations = preferences?.uiAnimations !== false;
-          language = ({ zh_CN: 'zh-CN', zh_CNTW: 'zh-TW', en: 'en', ja: 'ja', ko: 'ko', ru: 'ru', es: 'es' })[preferences?.language] || language;
+          language = ({ zh_CN: 'zh-CN', zh_CN_gpt: 'zh-CN', zh_CN_neko: 'zh-CN', zh_CNTW: 'zh-TW', en: 'en', ja: 'ja', ko: 'ko', ru: 'ru', es: 'es' })[preferences?.language] || language;
         } catch { theme = 'system'; }
         const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';

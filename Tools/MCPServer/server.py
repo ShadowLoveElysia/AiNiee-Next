@@ -523,7 +523,7 @@ async def _probe_streamable_http_mcp(url: str) -> bool:
     import httpx
     from mcp.types import LATEST_PROTOCOL_VERSION
 
-    client = httpx.AsyncClient(timeout=httpx.Timeout(2.0, read=2.0))
+    client = httpx.AsyncClient(timeout=httpx.Timeout(2.0, read=2.0), trust_env=False)
     session_id = ""
     try:
         response = await client.post(

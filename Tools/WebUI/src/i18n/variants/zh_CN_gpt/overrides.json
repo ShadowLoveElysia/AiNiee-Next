@@ -1,0 +1,23 @@
+{
+  "gui.fields.pre_translation_data": "译前替换规则（按顺序匹配）",
+  "gui.fields.post_translation_data": "译后替换规则（按顺序匹配）",
+  "gui.fields.pre_translation_switch": "启用译前替换（默认关闭）",
+  "gui.fields.post_translation_switch": "启用译后替换（默认关闭）",
+  "gui.fields.enable_rate_limit": "启用自定义限流（可能降速）",
+  "gui.fields.custom_rpm_limit": "每分钟请求上限（RPM，0 为默认）",
+  "gui.fields.custom_tpm_limit": "每分钟 Token 上限（TPM，0 为默认）",
+  "gui.fields.api_failover_threshold": "连续错误切换阈值（视备用池）",
+  "gui.fields.critical_error_threshold": "连续错误停止阈值（保护机制）",
+  "label_category_data": "替换规则（仅存规则方案）",
+  "choice_translate": "翻译（按配置）",
+  "choice_polish": "润色（按配置）",
+  "choice_all_in_one": "翻译并润色（更高消耗）",
+  "choice_rename": "重命名（保留原件）",
+  "choice_overwrite": "覆盖（不可逆，慎选）",
+  "choice_scheduled": "定时（依赖调度器运行）",
+  "choice_queue_added": "入队时（不保证并发上限外立即跑）",
+  "choice_queue_pending": "队列有待办时（视当前运行状态）",
+  "choice_file": "文件（单文件目标）",
+  "choice_folder": "文件夹（目录目标）",
+  "choice_both": "文件和文件夹（双目标）"
+}

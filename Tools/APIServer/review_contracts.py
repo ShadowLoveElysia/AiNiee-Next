@@ -1,7 +1,7 @@
 """Contracts for glossary analysis, rule management and prompt experiments."""
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ReviewRequest(BaseModel):
@@ -11,6 +11,10 @@ class ReviewRequest(BaseModel):
 class ReviewProfile(ReviewRequest):
     profile: str | None = None
     rules_profile: str | None = None
+
+
+class RulesPreviewRequest(ReviewProfile):
+    rules: dict[str, Any] | None = None
 
 
 class SourceApproval(ReviewProfile):
@@ -86,8 +90,15 @@ class RulesImportRequest(ReviewProfile):
 
 
 class RulesParseRequest(ReviewRequest):
-    content: str = Field(min_length=1, max_length=20_000_000)
+    content: str | None = Field(default=None, min_length=1, max_length=20_000_000)
+    path: str | None = Field(default=None, min_length=1, max_length=4096)
     repair: bool = False
+
+    @model_validator(mode="after")
+    def require_one_source(self):
+        if (self.content is None) == (self.path is None):
+            raise ValueError("Provide either content or path")
+        return self
 
 
 class RulesCreateRequest(ReviewRequest):
@@ -105,6 +116,16 @@ class RulesExportRequest(ReviewProfile):
 
 class RuleVolumeRequest(ReviewProfile):
     volume: int = Field(ge=0)
+
+
+class RuleVolumeEditRequest(ReviewProfile):
+    rules_profile: str = Field(min_length=1)
+    expected_revision: str = Field(min_length=1)
+    data_key: Literal["prompt_dictionary_data", "exclusion_list_data", "characterization_data",
+                      "world_building_content", "writing_style_content", "translation_example_data"]
+    index: int | None = Field(default=None, ge=0)
+    volume: int = Field(ge=0)
+    changes: dict[str, Any]
 
 
 class PromptTestRequest(SourceApproval):

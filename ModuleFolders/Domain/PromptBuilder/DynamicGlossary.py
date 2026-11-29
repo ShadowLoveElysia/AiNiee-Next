@@ -8,6 +8,7 @@ TIMELINE_TEXT_KEYS = {
 }
 
 LEGACY_REFERENCE_ORIGIN = "legacy_translation"
+CLEARED_FIELDS_KEY = "_cleared_fields"
 
 
 def normalize_volume(value):
@@ -65,6 +66,16 @@ def apply_dynamic_glossary(config, current_volume):
         )
         if selected is not None
     ]
+
+    for data_key, key_field, tracked_fields in (
+        ("exclusion_list_data", "markers", ("markers", "regex", "info")),
+        ("translation_example_data", "src", ("dst",)),
+    ):
+        if not hasattr(config, data_key):
+            continue
+        setattr(config, data_key, [selected for item in _get_original_list(config, data_key)
+                                  if isinstance(item, dict) and not _is_legacy_reference_item(item)
+                                  if (selected := _select_timeline_item(item, volume, key_field, tracked_fields)) is not None])
 
     for data_key, history_key in TIMELINE_TEXT_KEYS.items():
         selected = select_text_history(getattr(config, history_key, None), volume)
@@ -177,7 +188,10 @@ def _select_effective_history_entry(history, current_volume, key_field, tracked_
         if key_value:
             selected[key_field] = key_value
         for field in tracked_fields:
-            if _has_text(entry.get(field)):
+            cleared = entry.get(CLEARED_FIELDS_KEY)
+            if isinstance(cleared, list) and field in cleared:
+                selected[field] = copy.deepcopy(entry.get(field, ""))
+            elif _has_text(entry.get(field)):
                 selected[field] = entry.get(field)
         selected_volume = volume
         selected_source = entry.get("source") or f"第{volume}卷"

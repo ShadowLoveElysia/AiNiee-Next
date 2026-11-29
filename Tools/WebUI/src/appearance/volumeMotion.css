@@ -1,0 +1,24 @@
+.volume-track-camera { position: relative; flex: 0 0 auto; overflow: hidden; isolation: isolate; border-radius: 13px; background: var(--subtle); touch-action: none; overscroll-behavior: contain; user-select: none; }
+.volume-track { position: relative; display: flex; flex-direction: column; gap: var(--volume-gap); will-change: transform; }
+.volume-track-row { display: flex; width: max-content; gap: var(--volume-gap); }
+.volume-track-marker { position: absolute; left: 50%; top: 50%; width: var(--volume-cell); height: var(--volume-cell); transform: translate(-50%, -50%); border-radius: 9px; background: var(--green); box-shadow: inset 0 0 0 1px var(--focus); pointer-events: none; z-index: -1; }
+.volume-track-stop { flex: 0 0 var(--volume-cell); width: var(--volume-cell); height: var(--volume-cell); padding: 0; border: 1px solid var(--border); background: var(--panel); color: var(--muted); border-radius: 9px; white-space: nowrap; overflow: hidden; font: inherit; font-size: 13px; cursor: pointer; }
+.volume-track-stop.is-current { color: var(--text); font-weight: 650; background: transparent; border-color: transparent; }
+.volume-track-stop:hover:not(:disabled) { color: var(--text); }
+.volume-track-stop:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.volume-track-stop:disabled { cursor: default; opacity: .6; }
+.volume-track-inline { min-width: 52px; flex: 1 1 auto; border-radius: 8px; background: transparent; border-bottom: 1px solid var(--border); }
+.volume-track-inline .volume-track-stop { border: 0; background: transparent; border-radius: 6px; }
+.volume-track-inline .volume-track-marker { border-radius: 6px; background: var(--green-soft); box-shadow: inset 0 -2px 0 var(--focus); }
+.horizontal-transition { min-width: 0; overflow: hidden; position: relative; }
+.horizontal-transition-track { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; will-change: transform; }
+.horizontal-transition-slot { grid-area: 1 / 1; min-width: 0; align-self: start; }
+.horizontal-transition-slot:not(.is-current) { pointer-events: none; }
+.shatter-removal-layer { position: fixed; inset: 0; pointer-events: none; z-index: 10000; overflow: hidden; }
+.shatter-removal-piece { position: absolute; margin: 0; pointer-events: none; transform-origin: center; will-change: transform, opacity; }
+@media (prefers-reduced-motion: reduce) {
+  .horizontal-transition-slot { filter: none !important; opacity: 1 !important; }
+  .shatter-removal-layer { display: none; }
+}
+:root[data-ui-animations="off"] .horizontal-transition-slot { filter: none !important; opacity: 1 !important; }
+:root[data-ui-animations="off"] .shatter-removal-layer { display: none; }

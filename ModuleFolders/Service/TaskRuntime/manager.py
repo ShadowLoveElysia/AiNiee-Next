@@ -159,6 +159,27 @@ class TaskManager:
         """Return the stable lifecycle status without breaking legacy stats."""
         return self.lifecycle_status
 
+    def _try_finalize_stopping_locked(self) -> bool:
+        """Reap an exited stopping worker if cleanup previously timed out or failed transiently."""
+        if self.process is None or self._stop_waiting or self._output_pending:
+            return False
+        try:
+            if self.process.poll() is None:
+                return False
+        except (AttributeError, OSError):
+            return False
+        if self.process_tree is not None and not self.process_tree.terminate(timeout=0.5):
+            return False
+        self.exit_code = getattr(self.process, "returncode", None)
+        self.finished_at = self.finished_at or self._timestamp()
+        self.process = None
+        self.process_tree = None
+        self.status = "idle"
+        self.lifecycle_status = "stopped"
+        self.stats["status"] = "idle"
+        self.push_log("Task stopped.")
+        return True
+
     def _is_task_active_locked(self) -> bool:
         # The child process is the source of truth for occupancy.  Lifecycle
         # fields describe the last known state and may outlive a cleaned-up
@@ -172,6 +193,8 @@ class TaskManager:
                 self.stats.get("execution_mode") == "external_agent"
                 and self.lifecycle_status in {"running", "waiting_for_agent", "agent_disconnected", "committed"}
             )
+        if (self.status == "stopping" or self.lifecycle_status == "stopping") and self._try_finalize_stopping_locked():
+            return False
         # Keep the slot reserved until the monitor finalizes a process that
         # has already exited.  Otherwise a fast worker can be replaced by a
         # new task while its monitor thread is still writing the terminal
@@ -641,7 +664,7 @@ class TaskManager:
         with self._lock:
             if self.process is not process:
                 return
-            cleaned = self.process_tree is None or self.process_tree.terminate(timeout=2)
+            cleaned = self._stop_waiting or self.process_tree is None or self.process_tree.terminate(timeout=5)
             if not cleaned:
                 self.status = self.lifecycle_status = "stopping"
                 self.stats["status"] = "stopping"
@@ -712,12 +735,12 @@ class TaskManager:
             process = self.process
             try:
                 if self.process_tree is not None:
-                    if not self.process_tree.terminate(timeout=2):
+                    if not self.process_tree.terminate(timeout=5):
                         self.push_log("Owned worker processes have not all exited; task remains stopping.", "error")
                         return False
                 else:
                     process.kill()
-                    process.wait(timeout=2)
+                    process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self.push_log(
                     "Task process did not exit after the stop signal; new tasks remain blocked.",
@@ -730,11 +753,14 @@ class TaskManager:
 
             self._stop_waiting = True
             try:
-                if not self._output_drained.wait_for(lambda: not self._output_pending, timeout=2):
+                if not self._output_drained.wait_for(lambda: not self._output_pending, timeout=5):
                     self.push_log("Worker output is still draining; task remains stopping.", "warning")
                     return False
             finally:
                 self._stop_waiting = False
+
+            if self.process is not process:
+                return True
 
             self.process = None
             self.process_tree = None

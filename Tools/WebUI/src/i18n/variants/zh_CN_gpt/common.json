@@ -1,0 +1,18 @@
+{
+  "gui.common.cancel": "取消（不提交）",
+  "gui.common.retry": "重试（结果不定）",
+  "gui.common.close": "关闭（不改已存状态）",
+  "gui.common.select": "暂选此项",
+  "gui.common.loading": "正在读取，耗时视环境而定",
+  "gui.common.none": "无（未配置）",
+  "gui.common.inherit": "跟随配置（以当前方案为准）",
+  "gui.common.enabled": "开启（按需）",
+  "gui.common.disabled": "关闭（保守）",
+  "gui.common.automatic": "自动（仅供参考）",
+  "gui.common.save": "保存（以落盘为准）",
+  "gui.common.undo": "尝试撤销",
+  "gui.common.skipContent": "跳转到正文（仅影响焦点位置）",
+  "gui.common.languageLoadFailed": "界面语言未能加载。这不代表配置已损坏，请先检查本地连接与服务状态后再试，结果以实际加载为准。",
+  "gui.common.runtimeChanged": "检测到运行环境已变化，正在重新读取队列。刷新完成前显示的条目仅供参考，不代表当前最新队列状态。",
+  "gui.common.queueRefreshFailed": "队列更新未能完成，当前展示可能已滞后。请勿依据旧状态直接操作，建议重试并核对实际队列。"
+}

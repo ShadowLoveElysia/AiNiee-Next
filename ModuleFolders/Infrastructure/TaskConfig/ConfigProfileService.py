@@ -538,6 +538,35 @@ def save_setting_value(key: str, value) -> None:
 
 
 @config_transaction()
+def save_rules_snapshot(config: dict, changes: dict, *, expected_revision: str) -> str:
+    """Persist a versioned rule edit without rewriting settings or global selection."""
+    if set(changes) - set(RULE_PROFILE_KEYS):
+        raise ValueError("Only rules profile fields may be saved")
+    profile_name = get_active_profile_name(config)
+    rules_profile_name = get_active_rules_profile_name(config)
+    if rules_profile_name == "None":
+        raise ValueError("No rules profile selected")
+    rules_path, _ = resolve_profile_path(RULES_PROFILES_PATH, rules_profile_name)
+    if not os.path.isfile(rules_path):
+        raise FileNotFoundError("Selected rules profile does not exist")
+    current = load_effective_config(active_profile_name=profile_name, active_rules_profile_name=rules_profile_name)
+    if expected_revision != config_revision(current):
+        raise ConfigConflictError()
+    current_rules = load_json_file(rules_path, {})
+    if not isinstance(current_rules, dict):
+        raise ValueError("Rules profile must contain an object")
+    updated = {**current_rules, **copy.deepcopy(changes)}
+    if changes:
+        # Freeze inferred switches so a content-only edit matches its preview.
+        for key in RULE_SWITCH_KEYS:
+            if key not in updated:
+                updated[key] = bool(current.get(key, False))
+    if updated != current_rules:
+        atomic_write_json(rules_path, updated)
+    return config_revision(current)
+
+
+@config_transaction()
 def save_rule_value(key: str, value) -> None:
     if key not in RULE_PROFILE_KEYS:
         raise KeyError(f"{key} is not a rules profile key")

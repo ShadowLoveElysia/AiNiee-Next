@@ -69,5 +69,9 @@
   "gui.submit.missingTaskId": "服務未傳回任務編號，請查看任務狀態",
   "gui.submit.prepareFailed": "任務準備失敗，請查看執行日誌",
   "gui.submit.uncertain": "尚未確認提交結果，請先查看任務，避免重複提交",
-  "gui.submit.noRunningTask": "目前沒有執行中的任務。請先檢查佇列與最近執行記錄，再決定是否重新提交。"
+  "gui.submit.noRunningTask": "目前沒有執行中的任務。請先檢查佇列與最近執行記錄，再決定是否重新提交。",
+  "gui.nav.glossary": "術語表",
+  "gui.workspace.rulesProfile": "規則方案",
+  "gui.workspace.noRules": "不使用規則",
+  "gui.workspace.loadingRulesProfiles": "正在載入規則方案"
 }

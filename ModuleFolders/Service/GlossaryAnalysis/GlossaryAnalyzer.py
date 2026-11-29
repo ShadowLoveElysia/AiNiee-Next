@@ -1483,15 +1483,18 @@ class GlossaryAnalyzer:
 
         exclusion_items = structured_rules.get("exclusion_list_data") or []
         existing_exclusion = self.config.get("exclusion_list_data", [])
+        def exclusion_key(item):
+            markers = item.get("markers", "")
+            return (tuple(markers) if isinstance(markers, list) else markers, item.get("regex", ""))
         existing_keys = {
-            (item.get("markers", ""), item.get("regex", ""))
+            exclusion_key(item)
             for item in existing_exclusion
             if isinstance(item, dict)
         }
         for item in exclusion_items:
             if not isinstance(item, dict):
                 continue
-            key = (item.get("markers", ""), item.get("regex", ""))
+            key = exclusion_key(item)
             if not any(key) or key in existing_keys:
                 continue
             if not allow_new:

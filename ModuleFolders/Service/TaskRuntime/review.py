@@ -1,12 +1,20 @@
 """Noninteractive adapters for the TUI's glossary and prompt services."""
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import json
+import os
+import re
+import stat
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+MAX_RULE_IMPORT_BYTES = 20_000_000
+
+
+class RulesImportTooLarge(ValueError):
+    pass
 
 
 class _QuietConsole:
@@ -141,7 +149,45 @@ def rules_payload(config):
             for key in profiles.RULE_PROFILE_KEYS}
 
 
-def validate_rules(rules):
+def _validate_rule_item(key, item, index):
+    location = f"{key}[{index}]"
+    text_fields = {
+        "prompt_dictionary_data": ("src", "dst", "info", "type"),
+        "exclusion_list_data": ("info", "regex"),
+        "characterization_data": ("original_name", "translated_name", "additional_info"),
+        "translation_example_data": ("src", "dst"),
+        "pre_translation_data": ("src", "dst", "regex"),
+        "post_translation_data": ("src", "dst", "regex"),
+        "world_building_history": ("content",),
+        "writing_style_history": ("content",),
+    }
+    for field in text_fields.get(key, ()):
+        if field in item and item[field] is not None and not isinstance(item[field], str):
+            raise ValueError(f"{location}.{field} must be text")
+    if key in {"prompt_dictionary_data", "translation_example_data"} and not str(item.get("src") or "").strip():
+        raise ValueError(f"{location}.src is required")
+    if key == "translation_example_data" and not str(item.get("dst") or "").strip():
+        raise ValueError(f"{location}.dst is required")
+    if key == "characterization_data" and not any(str(item.get(field) or "").strip() for field in ("original_name", "translated_name")):
+        raise ValueError(f"{location} requires an original or translated name")
+    if key == "exclusion_list_data":
+        markers = item.get("markers", "")
+        if not isinstance(markers, str) and not (isinstance(markers, list) and all(isinstance(value, str) for value in markers)):
+            raise ValueError(f"{location}.markers must be text or a text array")
+        if not any(str(value).strip() for value in ([markers] if isinstance(markers, str) else markers)) and not item.get("regex"):
+            raise ValueError(f"{location} requires markers or a regular expression")
+    if key in {"pre_translation_data", "post_translation_data"} and not item.get("src") and not item.get("regex"):
+        raise ValueError(f"{location} requires source text or a regular expression")
+    if "history" in item and not (isinstance(item["history"], list) and all(isinstance(row, dict) for row in item["history"])):
+        raise ValueError(f"{location}.history must be an object array")
+    if key in {"exclusion_list_data", "pre_translation_data", "post_translation_data"} and item.get("regex"):
+        try:
+            re.compile(item["regex"])
+        except re.error as exc:
+            raise ValueError(f"{location}.regex is invalid") from exc
+
+
+def validate_rules(rules, baseline=None, *, validate_entries=True):
     from ModuleFolders.Infrastructure.SensitiveData import contains_sensitive_data
     if not isinstance(rules, dict) or set(rules) - set(profiles.RULE_PROFILE_KEYS):
         raise ValueError("Expected a glossary array or structured rules object")
@@ -156,25 +202,111 @@ def validate_rules(rules):
             valid = isinstance(value, str)
         if not valid:
             raise ValueError(f"Invalid value type for {key}")
+        if validate_entries and isinstance(value, list):
+            existing = (baseline or {}).get(key, [])
+            fingerprints = {json.dumps(item, sort_keys=True) for item in existing} if isinstance(existing, list) else set()
+            for index, item in enumerate(value):
+                if json.dumps(item, sort_keys=True) not in fingerprints:
+                    _validate_rule_item(key, item, index)
     return rules
 
 
+def _normalize_import_sections(value):
+    aliases = {
+        "glossary": ("prompt_dictionary_data", "terms"),
+        "exclusion_list": ("exclusion_list_data", "exclusion_list_data"),
+        "characterization": ("characterization_data", "characterization_data"),
+        "world_building": ("world_building_content", "world_building_content"),
+        "writing_style": ("writing_style_content", "writing_style_content"),
+        "translation_examples": ("translation_example_data", "translation_example_data"),
+    }
+    if not isinstance(value, dict) or set(value) - set(profiles.RULE_PROFILE_KEYS) - set(aliases):
+        raise ValueError("Expected a glossary array or structured rules object")
+    analyzer = None
+    result = {key: deepcopy(item) for key, item in value.items() if key in profiles.RULE_PROFILE_KEYS}
+    for alias, (destination, parsed_key) in aliases.items():
+        if alias not in value:
+            continue
+        if destination in result:
+            raise ValueError(f"Specify either {alias} or {destination}, not both")
+        if analyzer is None:
+            analyzer = analyzer_for({})
+        items = value[alias]
+        if destination.endswith("_content"):
+            result[destination] = analyzer._parse_single_glossary_payload({alias: items})[parsed_key]
+            continue
+        if alias == "exclusion_list" and isinstance(items, str):
+            items = [{"markers": line.strip()} for line in items.splitlines() if line.strip()]
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise ValueError(f"{alias} must be an object array")
+        result[destination] = []
+        for index, item in enumerate(items):
+            normalized = analyzer._parse_single_glossary_payload({alias: [item]})[parsed_key]
+            if len(normalized) != 1:
+                raise ValueError(f"{alias}[{index}] has no usable source or marker")
+            # The analyzer normalizes known fields; retain history and extension metadata.
+            result[destination].append({**normalized[0], **deepcopy(item)})
+    return result
+
+
+def _read_rules_import(path):
+    if "\x00" in path or path.replace("/", "\\").startswith(("\\\\", "\\??\\")):
+        raise ValueError("Choose a local JSON file")
+    candidate = Path(path).expanduser()
+    if not candidate.is_absolute():
+        candidate = PROJECT_ROOT / candidate
+    if os.name == "nt" and PureWindowsPath(candidate).is_reserved():
+        raise ValueError("Choose a local JSON file")
+    if candidate.suffix.lower() != ".json":
+        raise ValueError("Choose a JSON file")
+    if any(part.is_symlink() or getattr(part, "is_junction", lambda: False)()
+           for part in (candidate, *candidate.parents)):
+        raise ValueError("Choose a JSON file without symbolic links or junctions")
+    metadata = candidate.lstat()
+    if not stat.S_ISREG(metadata.st_mode):
+        raise ValueError("Choose a regular JSON file")
+    if metadata.st_size > MAX_RULE_IMPORT_BYTES:
+        raise RulesImportTooLarge("JSON file exceeds the 20 MB import limit")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    descriptor = os.open(candidate, flags)
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (metadata.st_dev, metadata.st_ino):
+            raise ValueError("JSON file changed; select it again")
+        if opened.st_size > MAX_RULE_IMPORT_BYTES:
+            raise RulesImportTooLarge("JSON file exceeds the 20 MB import limit")
+        with os.fdopen(descriptor, "rb", closefd=False) as reader:
+            content = reader.read(MAX_RULE_IMPORT_BYTES + 1)
+        if len(content) > MAX_RULE_IMPORT_BYTES:
+            raise RulesImportTooLarge("JSON file exceeds the 20 MB import limit")
+        try:
+            return content.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("JSON file must use UTF-8 encoding") from exc
+    finally:
+        os.close(descriptor)
+
+
 def parse_rules(payload):
+    from ModuleFolders.Infrastructure.SensitiveData import contains_sensitive_data
+    path = getattr(payload, "path", None)
+    content = _read_rules_import(path) if path is not None else payload.content
     if payload.repair:
         try:
             import json_repair
         except ImportError as exc:
             raise RuntimeError("JSON repair dependency is unavailable") from exc
-        value = json_repair.loads(payload.content)
+        value = json_repair.loads(content)
     else:
-        value = json.loads(payload.content)
+        value = json.loads(content)
+    if contains_sensitive_data(value):
+        raise ValueError("Rules cannot contain credential fields")
     if isinstance(value, list) and all(isinstance(item, dict) for item in value):
         value = {"prompt_dictionary_data": value}
-    return validate_rules(value)
+    return validate_rules(_normalize_import_sections(value))
 
 
-@profiles.config_transaction()
-def import_rules(payload):
+def _prepare_rules_import(payload):
     config = load_configuration(payload.profile, payload.rules_profile)
     if config["active_rules_profile"] == "None":
         raise ValueError("Select a writable rules profile before importing rules")
@@ -183,9 +315,10 @@ def import_rules(payload):
     rules = deepcopy(payload.rules)
     if payload.terms is not None:
         rules["prompt_dictionary_data"] = [term.model_dump() for term in payload.terms]
-    validate_rules(rules)
+    validate_rules(rules, config)
     analyzer = analyzer_for(config)
-    if any(isinstance(item, dict) and (item.get("_glossary_origin") == "mapped_from_legacy_translation" or item.get("_mapping_status") == "mapped")
+    if any(isinstance(item, dict) and item not in config.get(key, [])
+           and (item.get("_glossary_origin") == "mapped_from_legacy_translation" or item.get("_mapping_status") == "mapped")
            for key in ("prompt_dictionary_data", "characterization_data") for item in rules.get(key, [])):
         if not payload.legacy_mapping_confirmed:
             raise ValueError("Confirm review of legacy mapping before importing it")
@@ -197,12 +330,22 @@ def import_rules(payload):
         for key in ("pre_translation_data", "post_translation_data", *profiles.RULE_SWITCH_KEYS):
             if key in rules:
                 analyzer.config[key] = deepcopy(rules[key])
-    # Preserve profile selection and apply only the rule fields to the loaded snapshot.
-    for key in profiles.RULE_PROFILE_KEYS:
-        if key in analyzer.config:
-            config[key] = deepcopy(analyzer.config[key])
-    profiles.save_effective_config(config, write_root=False)
-    return {"summary": summary, "revision": profiles.config_revision(config)}
+    return config, analyzer.config, summary
+
+
+@profiles.config_transaction()
+def import_rules(payload):
+    config, updated, summary = _prepare_rules_import(payload)
+    changes = {key: deepcopy(updated[key]) for key in profiles.RULE_PROFILE_KEYS
+               if key in updated and updated[key] != config.get(key)}
+    revision = profiles.save_rules_snapshot(config, changes, expected_revision=payload.expected_revision)
+    return {"summary": summary, "revision": revision}
+
+
+@profiles.config_transaction()
+def preview_rules_import(payload):
+    config, updated, summary = _prepare_rules_import(payload)
+    return {**_inspect_rules(updated), "summary": summary, "revision": profiles.config_revision(config)}
 
 
 @profiles.config_transaction()
@@ -225,10 +368,18 @@ def create_rules_profile(payload):
     return {"profile": name, "activated": payload.activate, "revision": revision}
 
 
-def preview_rules(profile=None, rules_profile=None):
+def _inspect_rules(config):
     from ModuleFolders.UserInterface.RulePreview import RuleInspector
+    return {**RuleInspector(config, _Messages()).inspect(), "rules": rules_payload(config),
+            "profile": config.get("active_profile"), "rules_profile": config.get("active_rules_profile")}
+
+
+@profiles.config_transaction()
+def preview_rules(profile=None, rules_profile=None, rules=None):
     config = load_configuration(profile, rules_profile)
-    return {**RuleInspector(config, _Messages()).inspect(), "rules": rules_payload(config), "revision": profiles.config_revision(config)}
+    if rules is not None:
+        config.update(deepcopy(validate_rules(rules, config)))
+    return {**_inspect_rules(config), "revision": profiles.config_revision(config)}
 
 
 def export_rules(payload):
@@ -236,7 +387,7 @@ def export_rules(payload):
     rules = deepcopy(payload.rules) if payload.rules is not None else rules_payload(config)
     if payload.terms is not None:
         rules["prompt_dictionary_data"] = [term.model_dump() for term in payload.terms]
-    validate_rules(rules)
+    validate_rules(rules, validate_entries=False)
     value = rules if payload.format == "structured" else rules.get("prompt_dictionary_data", [])
     return {
         "filename": f"{config['active_rules_profile']}-{payload.format}.json",

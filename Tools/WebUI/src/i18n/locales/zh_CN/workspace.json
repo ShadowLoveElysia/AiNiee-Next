@@ -69,5 +69,9 @@
   "gui.submit.missingTaskId": "服务未返回任务编号，请查看任务状态",
   "gui.submit.prepareFailed": "任务准备失败，请查看运行日志",
   "gui.submit.uncertain": "尚未确认提交结果，请先查看任务，避免重复提交",
-  "gui.submit.noRunningTask": "当前没有运行中的任务。请先检查队列和最近运行记录，再决定是否重新提交。"
+  "gui.submit.noRunningTask": "当前没有运行中的任务。请先检查队列和最近运行记录，再决定是否重新提交。",
+  "gui.nav.glossary": "术语表",
+  "gui.workspace.rulesProfile": "规则方案",
+  "gui.workspace.noRules": "不使用规则",
+  "gui.workspace.loadingRulesProfiles": "正在加载规则方案"
 }

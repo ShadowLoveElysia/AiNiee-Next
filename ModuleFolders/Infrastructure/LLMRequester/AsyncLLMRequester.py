@@ -22,6 +22,7 @@ from ModuleFolders.Infrastructure.LLMRequester.AsyncOpenaiRequester import Async
 from ModuleFolders.Infrastructure.LLMRequester.ErrorClassifier import ErrorClassifier, ErrorType
 from ModuleFolders.Infrastructure.LLMRequester.AsyncSignalHub import get_signal_hub
 from ModuleFolders.Infrastructure.LLMRequester.SdkRequestMode import is_anthropic_sdk_mode, is_openai_sdk_mode
+from ModuleFolders.Infrastructure.LLMRequester.ModelConfigHelper import ModelConfigHelper
 
 
 class AsyncLLMRequester(Base):
@@ -247,6 +248,8 @@ class AsyncLLMRequester(Base):
                     "type": "enabled",
                     "budget_tokens": think_budget
                 }
+
+            ModelConfigHelper.apply_anthropic_model_parameters(request_body, platform_config)
 
             headers = {
                 "x-api-key": api_key,

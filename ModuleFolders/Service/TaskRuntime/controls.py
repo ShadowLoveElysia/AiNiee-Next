@@ -129,7 +129,7 @@ class WorkerControlClient:
             f"{self.endpoint}/api/internal/task-control/{operation}",
             headers={INTERNAL_AUTH_HEADER: self.token},
             json={"task_id": self.task_id, "context_id": self.context_id, **payload},
-            timeout=0.5, allow_redirects=False,
+            timeout=0.5, allow_redirects=False, proxies={"http": None, "https": None},
         ) as response:
             response.raise_for_status()
             return response.json()

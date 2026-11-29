@@ -1,0 +1,18 @@
+{
+  "gui.common.cancel": "算啦喵",
+  "gui.common.retry": "再试一次喵",
+  "gui.common.close": "关掉喵",
+  "gui.common.select": "就选它喵",
+  "gui.common.loading": "加载中，别催本喵",
+  "gui.common.none": "啥也没有喵",
+  "gui.common.inherit": "照配置来喵",
+  "gui.common.enabled": "开着呢喵",
+  "gui.common.disabled": "关掉啦喵",
+  "gui.common.automatic": "本喵看着办喵",
+  "gui.common.save": "存好啦喵",
+  "gui.common.undo": "反悔一下喵",
+  "gui.common.skipContent": "直接跳去正事喵",
+  "gui.common.languageLoadFailed": "语言包没加载出来，杂鱼主人先检查下网络再试喵",
+  "gui.common.runtimeChanged": "运行环境都变啦，本喵正在重读队列，乖乖等一下喵",
+  "gui.common.queueRefreshFailed": "队列没刷新出来，别盯着旧状态发呆啦，点重试喵"
+}

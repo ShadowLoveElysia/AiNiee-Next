@@ -19,6 +19,6 @@ export function Feedback({ message, retry, stale = false }: { message: string; r
   return <div className="feedback" role="alert">
     <AlertCircle size={18} aria-hidden="true" />
     <span>{stale && t('gui.controls.staleContent')}{message}</span>
-    {retry && <button className="text-button" onClick={retry}><RotateCw size={14} />{t('gui.common.retry')}</button>}
+    {retry && <button type="button" className="text-button" onClick={retry}><RotateCw size={14} />{t('gui.common.retry')}</button>}
   </div>;
 }

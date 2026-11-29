@@ -69,5 +69,9 @@
   "gui.submit.missingTaskId": "El servicio no devolvió un ID de tarea. Comprueba el estado de las tareas.",
   "gui.submit.prepareFailed": "No se pudo preparar la tarea. Consulta el registro de ejecución.",
   "gui.submit.uncertain": "No se ha confirmado el envío. Comprueba las tareas antes de volver a enviarla.",
-  "gui.submit.noRunningTask": "No hay ninguna tarea en ejecución. Revisa la cola y los registros recientes antes de decidir si debes reenviarla."
+  "gui.submit.noRunningTask": "No hay ninguna tarea en ejecución. Revisa la cola y los registros recientes antes de decidir si debes reenviarla.",
+  "gui.nav.glossary": "Glosario",
+  "gui.workspace.rulesProfile": "Perfil de reglas",
+  "gui.workspace.noRules": "No usar reglas",
+  "gui.workspace.loadingRulesProfiles": "Cargando perfiles de reglas"
 }

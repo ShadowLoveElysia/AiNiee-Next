@@ -8,6 +8,8 @@ import { usePageMotion } from './appearance/usePageMotion';
 import { Settings } from './pages/Settings';
 import { Tasks } from './pages/Tasks';
 import { CacheEditor } from './pages/CacheEditor';
+import { Glossary } from './pages/Glossary';
+import { ApiSettings } from './pages/ApiSettings';
 import type { TaskRow } from './api/taskRows';
 import { Workspace, type Draft } from './pages/Workspace';
 import { browserPlatform, type PlatformAdapter } from './platform/adapter';
@@ -16,7 +18,7 @@ import { Feedback } from './components/Feedback';
 
 function route(): Page {
   const path = window.location.hash.slice(2).split(/[/?]/)[0];
-  return path === 'polish' || path === 'tasks' || path === 'settings' ? path : 'translate';
+  return path === 'polish' || path === 'glossary' || path === 'tasks' || path === 'api-settings' || path === 'settings' ? path : 'translate';
 }
 
 function cacheTaskId(): string {
@@ -78,6 +80,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     <NavigationLayout page={page} mode={preferences.sidebar} animations={preferences.uiAnimations}>{ {
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
+        glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
         tasks: <>
           <div hidden={!!cacheId}><Tasks api={api} active={page === 'tasks' && !cacheId} onEditFile={(task) => {
             setEditingTask(task);
@@ -85,6 +88,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
           }} /></div>
           {cacheId && <CacheEditor taskId={cacheId} task={editingTask?.taskId === cacheId ? editingTask : undefined} />}
         </>,
+        'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>
   </div></ApiContext.Provider>;

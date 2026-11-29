@@ -1,0 +1,23 @@
+{
+  "gui.fields.pre_translation_data": "译前替换小本本喵",
+  "gui.fields.post_translation_data": "译后替换小本本喵",
+  "gui.fields.pre_translation_switch": "开译前替换喵",
+  "gui.fields.post_translation_switch": "开译后替换喵",
+  "gui.fields.enable_rate_limit": "自己管限流喵",
+  "gui.fields.custom_rpm_limit": "每分钟请求上限（RPM）喵",
+  "gui.fields.custom_tpm_limit": "每分钟 Token 上限（TPM）喵",
+  "gui.fields.api_failover_threshold": "连错几次换备用喵",
+  "gui.fields.critical_error_threshold": "连错几次喊停喵",
+  "label_category_data": "替换规则喵",
+  "choice_translate": "开翻喵",
+  "choice_polish": "润色喵",
+  "choice_all_in_one": "连翻带润喵",
+  "choice_rename": "换个名存喵",
+  "choice_overwrite": "直接盖掉喵",
+  "choice_scheduled": "到点就干喵",
+  "choice_queue_added": "一塞进队列就干喵",
+  "choice_queue_pending": "队列有活就干喵",
+  "choice_file": "单个文件喵",
+  "choice_folder": "整个文件夹喵",
+  "choice_both": "文件文件夹都要喵"
+}

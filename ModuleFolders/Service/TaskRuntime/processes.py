@@ -78,21 +78,26 @@ class OwnedProcessTree:
                 continue
         return members
 
-    def _marked_processes(self) -> list[psutil.Process]:
+    def _marked_processes(self, *, exclude_known: bool = False) -> list[psutil.Process]:
         """An inherited random run marker survives reparenting and new sessions."""
         if not self.owner_id:
             return []
         owned = []
         for process in psutil.process_iter(["create_time", "username"]):
             try:
-                if process.pid == os.getpid() or process.info["create_time"] < self.launched_at - 1:
+                if process.pid == os.getpid():
                     continue
-                if process.info["username"] != self.owner_user or not self._alive(process):
+                if exclude_known and process.pid in self._known:
+                    continue
+                create_time = process.info.get("create_time")
+                if create_time is None or create_time < self.launched_at - 1:
+                    continue
+                if process.info.get("username") != self.owner_user or not self._alive(process):
                     continue
                 marker = process.environ().get(PROCESS_OWNER_ENV, "")
                 if marker == self.owner_id or marker.startswith(self.owner_id + ":"):
                     owned.append(process)
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
+            except (psutil.NoSuchProcess, psutil.AccessDenied, OSError, MemoryError):
                 if process.pid in self._known and self._alive(self._known[process.pid]):
                     raise
                 continue
@@ -135,7 +140,7 @@ class OwnedProcessTree:
             # before taking another snapshot so cancellation cannot race a fork.
             while time.monotonic() <= deadline:
                 changed = False
-                for item in self._marked_processes():
+                for item in self._marked_processes(exclude_known=True):
                     if item.pid not in self._known:
                         self._known[item.pid] = item
                         item.suspend()

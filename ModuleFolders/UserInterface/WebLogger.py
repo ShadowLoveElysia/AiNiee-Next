@@ -23,15 +23,15 @@ class WebLogger:
         try:
             import httpx
 
-            httpx.post(
-                f"{internal_api_url}/api/internal/update_comparison",
-                json={
-                    "source": source, "translation": translation,
-                    "task_id": os.environ.get("AINIEE_WEB_TASK_ID") or None,
-                },
-                headers={INTERNAL_AUTH_HEADER: os.environ.get(INTERNAL_AUTH_ENV, "")},
-                timeout=1.0,
-            )
+            with httpx.Client(timeout=1.0, trust_env=False) as client:
+                client.post(
+                    f"{internal_api_url}/api/internal/update_comparison",
+                    json={
+                        "source": source, "translation": translation,
+                        "task_id": os.environ.get("AINIEE_WEB_TASK_ID") or None,
+                    },
+                    headers={INTERNAL_AUTH_HEADER: os.environ.get(INTERNAL_AUTH_ENV, "")},
+                )
         except Exception:
             pass
 

@@ -211,6 +211,7 @@ class TaskExecutor(Base):
                 json={"source": source_text, "translation": translated_text, "task_id": os.environ.get("AINIEE_WEB_TASK_ID") or None},
                 headers={INTERNAL_AUTH_HEADER: internal_api_token},
                 timeout=1,
+                proxies={"http": None, "https": None},
             )
         except Exception:
             pass

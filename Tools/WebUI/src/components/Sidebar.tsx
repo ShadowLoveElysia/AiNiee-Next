@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Languages, ListTodo, PenLine, Settings2 } from 'lucide-react';
+import { BookOpen, KeyRound, Languages, ListTodo, PenLine, Settings2 } from 'lucide-react';
 import { PAGE_ORDER, type Page } from '../appearance/navigation';
 import type { SidebarMode } from '../appearance/preferences';
 
@@ -8,7 +8,9 @@ export type { Page } from '../appearance/navigation';
 const navigation = {
   translate: { label: 'gui.nav.translate', icon: Languages },
   polish: { label: 'gui.nav.polish', icon: PenLine },
+  glossary: { label: 'gui.nav.glossary', icon: BookOpen },
   tasks: { label: 'gui.nav.tasks', icon: ListTodo },
+  'api-settings': { label: 'gui.providers.title', icon: KeyRound },
   settings: { label: 'gui.nav.settings', icon: Settings2 },
 } as const;
 

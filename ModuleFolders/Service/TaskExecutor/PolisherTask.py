@@ -403,7 +403,8 @@ class PolisherTask(Base):
                     f"{internal_api_base}/api/internal/update_comparison",
                     json={"source": all_source, "translation": all_res, "task_id": system_os.environ.get("AINIEE_WEB_TASK_ID") or None},
                     headers={INTERNAL_AUTH_HEADER: internal_api_token},
-                    timeout=1
+                    timeout=1,
+                    proxies={"http": None, "https": None},
                 )
             except:
                 pass

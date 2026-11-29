@@ -2,6 +2,7 @@ import json
 import os
 import re
 from typing import List, Dict, Tuple, Any, Optional
+from ModuleFolders.Domain.PromptBuilder.ExclusionRules import extract_exclusion_markers
 
 class TextProcessor():
     # 定义日语字符集的正则表达式
@@ -376,8 +377,8 @@ class TextProcessor():
             for item in exclusion_list_data:
                 if regex_str := item.get("regex"):
                     if regex_str: patterns.append(regex_str)
-                elif markers := item.get("markers"):
-                    if markers: patterns.append(re.escape(markers))
+                else:
+                    patterns.extend(re.escape(marker) for marker in extract_exclusion_markers(item))
         return patterns
 
     def _build_dynamic_pattern_strings(self, base_patterns: List[str], format_string: str) -> List[str]:

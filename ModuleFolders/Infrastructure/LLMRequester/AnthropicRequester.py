@@ -52,6 +52,9 @@ class AnthropicRequester(Base):
             "timeout": request_timeout,
             "max_tokens": platform_config.get("max_output_tokens") or ModelConfigHelper.get_claude_max_output_tokens(model_name)
         }
+        if str(model_name or "").strip().lower() == "claude-haiku-5-5":
+            ModelConfigHelper.apply_anthropic_model_parameters(params, platform_config)
+            return params
         if platform_config.get("think_switch"):
             budget = platform_config.get("thinking_budget", -1)
             if budget == -1:

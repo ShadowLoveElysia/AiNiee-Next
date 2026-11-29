@@ -5,6 +5,7 @@ from rich.panel import Panel
 from rich.prompt import Prompt
 from rich.table import Table
 from rich.text import Text
+from ModuleFolders.Domain.PromptBuilder.ExclusionRules import extract_exclusion_markers as _extract_exclusion_markers
 
 
 console = Console()
@@ -75,17 +76,6 @@ def build_rule_issue_panel(issues, i18n):
         title=i18n_text(i18n, "label_rule_issues", "Rule Issues"),
         border_style="yellow",
     )
-
-
-def _extract_exclusion_markers(item):
-    if not isinstance(item, dict):
-        return []
-    markers = item.get("markers", [])
-    if isinstance(markers, str):
-        return [markers.strip()] if markers.strip() else []
-    if isinstance(markers, (list, tuple, set)):
-        return [str(marker).strip() for marker in markers if str(marker).strip()]
-    return []
 
 
 def _is_legacy_reference_item(item):

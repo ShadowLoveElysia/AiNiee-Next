@@ -1,16 +1,16 @@
 """Typed, noninteractive entry points for the glossary and rules menus."""
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import ConfigConflictError
-from ModuleFolders.Service.TaskRuntime import review
+from ModuleFolders.Service.TaskRuntime import review, timeline
 from ModuleFolders.Service.TaskRuntime.jobs import JobConflict, get_job_manager
 from Tools.APIServer.job_contracts import JobResponse
 from Tools.APIServer.responses import ERROR_RESPONSES
 from Tools.APIServer.review_contracts import (
     GlossaryAnalyzeRequest, GlossaryFrequencyRequest, GlossaryScanRequest,
-    PromptPreviewResponse, PromptTestRequest, ReviewData, ReviewProfile,
-    RuleVolumeRequest, RulesCreateRequest, RulesCreateResponse, RulesExportRequest,
+    PromptPreviewResponse, PromptTestRequest, ReviewData, RulesPreviewRequest,
+    RuleVolumeRequest, RuleVolumeEditRequest, RulesCreateRequest, RulesCreateResponse, RulesExportRequest,
     RulesExportResponse, RulesImportRequest, RulesImportResponse, TermTranslateRequest,
     RulesParseRequest,
 )
@@ -26,6 +26,8 @@ def _approve_source(payload, request):
 def _invoke(function, *args):
     try:
         return function(*args)
+    except review.RulesImportTooLarge as exc:
+        raise HTTPException(status_code=413, detail="JSON file exceeds the 20 MB import limit") from exc
     except (ConfigConflictError, FileExistsError, JobConflict) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (ValueError, TypeError) as exc:
@@ -75,8 +77,8 @@ def translate_glossary(payload: TermTranslateRequest, request: Request):
 
 
 @router.post("/rules/preview", response_model=ReviewData, responses=ERROR_RESPONSES)
-def preview_rules(payload: ReviewProfile):
-    return {"data": _invoke(review.preview_rules, payload.profile, payload.rules_profile)}
+def preview_rules(payload: RulesPreviewRequest):
+    return {"data": _invoke(review.preview_rules, payload.profile, payload.rules_profile, payload.rules)}
 
 
 @router.post("/rules/volume", response_model=ReviewData, responses=ERROR_RESPONSES)
@@ -84,14 +86,41 @@ def rules_for_volume(payload: RuleVolumeRequest):
     return {"data": _invoke(review.volume_rules, payload)}
 
 
+@router.post("/rules/timeline", response_model=ReviewData, responses=ERROR_RESPONSES)
+def rules_timeline(payload: RulesPreviewRequest, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": _invoke(timeline.rules_timeline, payload.profile, payload.rules_profile, payload.rules)}
+
+
+@router.post("/rules/volume-edit", response_model=ReviewData, responses=ERROR_RESPONSES)
+def edit_rule_volume(payload: RuleVolumeEditRequest, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": _invoke(timeline.edit_rule_volume, payload)}
+
+
 @router.post("/rules/import", response_model=RulesImportResponse, responses=ERROR_RESPONSES)
 def import_rules(payload: RulesImportRequest):
     return _invoke(review.import_rules, payload)
 
 
+@router.post("/rules/import-preview", response_model=ReviewData, responses=ERROR_RESPONSES)
+def preview_rules_import(payload: RulesImportRequest):
+    return {"data": _invoke(review.preview_rules_import, payload)}
+
+
 @router.post("/rules/parse", response_model=ReviewData, responses=ERROR_RESPONSES)
-def parse_rules(payload: RulesParseRequest):
-    return {"data": _invoke(review.parse_rules, payload)}
+def parse_rules(payload: RulesParseRequest, request: Request, response: Response):
+    if payload.path is not None:
+        from Tools.APIServer import application
+        if is_mcp_request(request) or not application._has_valid_web_session(request):
+            raise HTTPException(403, "File import requires an authenticated Web session")
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return {"data": _invoke(review.parse_rules, payload)}
+    except PermissionError as exc:
+        raise HTTPException(403, "Cannot read the selected JSON file") from exc
+    except OSError as exc:
+        raise HTTPException(503, "Cannot read the selected JSON file") from exc
 
 
 @router.post("/rules/create", response_model=RulesCreateResponse, responses=ERROR_RESPONSES)

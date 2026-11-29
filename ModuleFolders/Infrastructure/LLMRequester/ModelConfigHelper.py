@@ -35,6 +35,26 @@ class ModelConfigHelper:
     GOOGLE_DEFAULT_LIMIT = 8192
 
     @staticmethod
+    def apply_openai_model_parameters(request_body: dict, platform_config: dict, *, tool_mode=False) -> None:
+        model = str(platform_config.get("model_name") or "").strip().lower()
+        if model not in {"gpt-6-luna", "grok-4.3"}:
+            return
+        thinking = platform_config.get("runtime_overrides", {}).get("think_switch", platform_config.get("think_switch"))
+        if thinking is False or (model == "gpt-6-luna" and tool_mode):
+            request_body["reasoning_effort"] = "none"
+
+    @staticmethod
+    def apply_anthropic_model_parameters(params: dict, platform_config: dict) -> None:
+        if str(platform_config.get("model_name") or "").strip().lower() != "claude-haiku-5-5":
+            return
+        for field in ("temperature", "top_p", "top_k"):
+            params.pop(field, None)
+        # Haiku 5.5 uses adaptive thinking; manual budgets and disabling are not assumed supported.
+        params["thinking"] = {"type": "adaptive"}
+        if platform_config.get("think_switch") and platform_config.get("think_depth"):
+            params["output_config"] = {"effort": platform_config["think_depth"]}
+
+    @staticmethod
     def _extract_claude_version_info(model_name: str) -> tuple[float, str]:
         """从 Claude 模型名称中提取版本号和模型类型
 

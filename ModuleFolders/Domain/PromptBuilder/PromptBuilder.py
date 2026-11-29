@@ -11,6 +11,7 @@ from ModuleFolders.Domain.PromptBuilder.DynamicGlossary import (
     filter_legacy_references_for_prompt,
 )
 from ModuleFolders.Domain.PromptBuilder.CharacterRecall import recall_characters
+from ModuleFolders.Domain.PromptBuilder.ExclusionRules import extract_exclusion_markers
 class PromptBuilder(Base):
     def __init__(self) -> None:
         super().__init__()
@@ -672,8 +673,8 @@ class PromptBuilder(Base):
 
         # 处理正则匹配
         for element in exclusion_list_data:
-            regex = element.get("regex", "").strip()
-            marker = element.get("markers", "").strip()
+            regex = element.get("regex") or ""
+            regex = regex.strip() if isinstance(regex, str) else ""
             info = element.get("info", "")
 
             # 检查是否写正则，如果写了，只处理正则
@@ -693,9 +694,9 @@ class PromptBuilder(Base):
                     pass
             # 没写正则，只处理标记符
             else:
-                found = any(marker in text for text in texts)
-                if found and marker not in exclusion_dict:  # 避免重复添加
-                    exclusion_dict[marker] = info
+                for marker in extract_exclusion_markers(element):
+                    if marker not in exclusion_dict and any(marker in text for text in texts):
+                        exclusion_dict[marker] = info
 
         # 检查内容是否为空
         if not exclusion_dict :

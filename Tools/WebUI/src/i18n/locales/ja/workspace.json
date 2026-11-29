@@ -69,5 +69,9 @@
   "gui.submit.missingTaskId": "サービスからタスク ID が返されませんでした。タスクの状態を確認してください。",
   "gui.submit.prepareFailed": "タスクの準備に失敗しました。実行ログを確認してください。",
   "gui.submit.uncertain": "送信結果を確認できません。重複送信を避けるため、先にタスクを確認してください。",
-  "gui.submit.noRunningTask": "実行中のタスクはありません。再送信する前に、キューと最近の実行記録を確認してください。"
+  "gui.submit.noRunningTask": "実行中のタスクはありません。再送信する前に、キューと最近の実行記録を確認してください。",
+  "gui.nav.glossary": "用語集",
+  "gui.workspace.rulesProfile": "ルールプロファイル",
+  "gui.workspace.noRules": "ルールを使用しない",
+  "gui.workspace.loadingRulesProfiles": "ルールプロファイルを読み込み中"
 }

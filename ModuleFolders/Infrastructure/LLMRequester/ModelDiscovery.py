@@ -19,12 +19,12 @@ def discover_models(platform_config: dict, api_format: str) -> list[str]:
     factory = LLMClientFactory()
     if api_format == "Anthropic":
         page = factory.get_anthropic_client(platform_config).models.list(limit=100, timeout=20)
-        models = getattr(page, "data", page)
+        models = page if hasattr(page, "iter_pages") else getattr(page, "data", page)
     elif api_format == "OpenAI":
         page = factory.get_openai_client(platform_config).models.list(timeout=20)
-        models = getattr(page, "data", page)
+        models = page if hasattr(page, "iter_pages") else getattr(page, "data", page)
     elif api_format == "Google":
-        models = factory.get_google_client(platform_config).models.list(config={"page_size": 100})
+        models = factory.get_google_client(platform_config).models.list(config={"page_size": 100, "http_options": {"timeout": 20_000}})
     else:
         raise ValueError("The selected provider does not support model discovery")
     names = []

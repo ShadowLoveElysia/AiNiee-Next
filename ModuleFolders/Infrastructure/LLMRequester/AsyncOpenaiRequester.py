@@ -25,6 +25,7 @@ from ModuleFolders.Infrastructure.LLMRequester.ProviderFingerprint import Provid
 from ModuleFolders.Infrastructure.LLMRequester.AsyncSignalHub import get_signal_hub
 from ModuleFolders.Infrastructure.LLMRequester.LLMClientFactory import LLMClientFactory
 from ModuleFolders.Infrastructure.LLMRequester.SdkRequestMode import is_openai_sdk_mode
+from ModuleFolders.Infrastructure.LLMRequester.ModelConfigHelper import ModelConfigHelper
 
 
 class AsyncOpenaiRequester(StreamSupportCache, Base):
@@ -314,6 +315,8 @@ class AsyncOpenaiRequester(StreamSupportCache, Base):
             if platform_config.get("runtime_overrides"):
                 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import apply_openai_runtime_request
                 apply_openai_runtime_request(request_body, platform_config)
+
+            ModelConfigHelper.apply_openai_model_parameters(request_body, platform_config)
 
             if use_sdk:
                 # ===== OpenAI SDK 模式 =====

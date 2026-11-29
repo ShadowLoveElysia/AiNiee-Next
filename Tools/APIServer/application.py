@@ -428,7 +428,13 @@ async def web_session_middleware(request: Request, call_next):
                     headers={AUTH_REQUIRED_HEADER: WEB_SESSION_AUTH_REQUIRED},
                 )
             if SYSTEM_MODE == "monitor" and (
-                request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
+                (request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
+                 and (request.method.upper(), path) not in {
+                     ("POST", "/api/review/rules/preview"),
+                     ("POST", "/api/review/rules/volume"),
+                     ("POST", "/api/review/rules/timeline"),
+                     ("POST", "/api/review/rules/export"),
+                 })
                 or path == "/api/queue/edit_file"
             ):
                 return JSONResponse(status_code=403, content={"detail": "Monitor mode is read-only."})
@@ -4134,7 +4140,8 @@ from Tools.APIServer.system_routes import router as system_router
 from Tools.APIServer.maintenance_routes import router as maintenance_router
 from Tools.APIServer.host_routes import router as host_router
 from Tools.APIServer.file_browser_routes import router as file_browser_router
+from Tools.APIServer.provider_routes import router as provider_router
 
-for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router):
+for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router, provider_router):
     app.include_router(domain_router)
 

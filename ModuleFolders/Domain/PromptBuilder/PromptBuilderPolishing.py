@@ -127,56 +127,7 @@ class PromptBuilderPolishing(Base):
 
     # 构造禁翻表
     def build_ntl_prompt(config: TaskConfig, source_text_dict) -> str:
-        filter_legacy_references_for_prompt(config)
-
-        # 获取禁翻表内容
-        exclusion_list_data = config.exclusion_list_data.copy()
-
-
-        exclusion_dict = {}  # 用字典存储并自动去重
-        texts = list(source_text_dict.values())
-
-        # 处理正则匹配
-        for element in exclusion_list_data:
-            regex = element.get("regex", "").strip()
-            marker = element.get("markers", "").strip()
-            info = element.get("info", "")
-
-            # 检查是否写正则，如果写了，只处理正则
-            if regex:
-                # 避免错误正则，导致崩溃
-                try:
-                    # 编译正则表达式字符串为模式对象
-                    pattern = re.compile(regex)
-                    # 寻找文本中所有符合正则的文本内容
-                    for text in texts:
-                        for match in pattern.finditer(text):
-                            markers = match.group(0)
-                            # 避免重复添加
-                            if markers not in exclusion_dict:
-                                exclusion_dict[markers] = info
-                except re.error:
-                    pass
-            # 没写正则，只处理标记符
-            else:
-                found = any(marker in text for text in texts)
-                if found and marker not in exclusion_dict:  # 避免重复添加
-                    exclusion_dict[marker] = info
-
-        # 检查内容是否为空
-        if not exclusion_dict :
-            return ""
-
-        # 构建结果字符串
-        if config.target_language in ("chinese_simplified", "chinese_traditional"):
-            result = "\n###禁翻表，以下特殊标记符无需翻译"+ "\n特殊标记符|备注"
-        else:
-            result = "\n###Non-Translation List,Leave the following marked content untranslated"+ "\nSpecial marker|Remarks"
-
-        for markers, info in exclusion_dict.items():
-            result += f"\n{markers}|{info}" if info else f"\n{markers}|"
-
-        return result
+        return PromptBuilder.build_ntl_prompt(config, source_text_dict)
 
 
     # 构造文风要求

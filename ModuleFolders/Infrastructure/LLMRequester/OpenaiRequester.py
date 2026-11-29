@@ -4,6 +4,7 @@ from ModuleFolders.Infrastructure.LLMRequester.LLMClientFactory import LLMClient
 from ModuleFolders.Infrastructure.LLMRequester.ErrorClassifier import ErrorClassifier, ErrorType
 from ModuleFolders.Infrastructure.LLMRequester.ProviderFingerprint import ProviderFingerprint, StreamSupportCache
 from ModuleFolders.Infrastructure.LLMRequester.SdkRequestMode import is_openai_sdk_mode
+from ModuleFolders.Infrastructure.LLMRequester.ModelConfigHelper import ModelConfigHelper
 
 
 # 接口请求器
@@ -343,6 +344,8 @@ class OpenaiRequester(StreamSupportCache, Base):
                 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import apply_openai_runtime_request
                 apply_openai_runtime_request(request_body, platform_config)
 
+            ModelConfigHelper.apply_openai_model_parameters(request_body, platform_config)
+
             if use_sdk:
                 # ===== OpenAI SDK 模式 =====
                 return self._do_request_sdk(client, request_body, request_timeout)
@@ -480,6 +483,8 @@ class OpenaiRequester(StreamSupportCache, Base):
             if platform_config.get("runtime_overrides"):
                 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import apply_openai_runtime_request
                 apply_openai_runtime_request(request_body, platform_config)
+
+            ModelConfigHelper.apply_openai_model_parameters(request_body, platform_config, tool_mode=True)
 
             if use_sdk and not is_deepseek:
                 client = LLMClientFactory().get_openai_client(platform_config)

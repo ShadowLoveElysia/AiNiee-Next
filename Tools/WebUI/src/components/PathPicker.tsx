@@ -95,7 +95,7 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
       <span className="path-picker-selected" title={selectedPath}>{selectedPath || t('gui.path.chooseFile')}</span>
       <button type="button" className="secondary-button" onClick={onClose}>{t('gui.common.cancel')}</button>
       <button type="button" className="primary-button" disabled={!selectedPath || loading || !!error || locationChanged} onClick={choose}>
-        {selected?.kind === 'file' ? <Check size={16} /> : <FolderOpen size={16} />}{t(selected?.kind === 'file' ? 'gui.path.selectFile' : 'gui.path.selectDirectory')}
+        {mode === 'file' || selected?.kind === 'file' ? <Check size={16} /> : <FolderOpen size={16} />}{t(mode === 'file' || selected?.kind === 'file' ? 'gui.path.selectFile' : 'gui.path.selectDirectory')}
       </button>
     </footer>
   </dialog>;

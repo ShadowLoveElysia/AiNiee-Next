@@ -14,6 +14,7 @@ export interface Draft { file?: DraftFile; taskType: TaskType; profile: string; 
 
 export function Workspace({ api, draft, onDraft, kind, active = true }: { api: ApiClient; draft: Draft; onDraft: Dispatch<SetStateAction<Draft>>; kind: 'translate' | 'polish'; active?: boolean }) {
   const profiles = useResource<string[]>(api, '/profiles', active);
+  const rules = useResource<string[]>(api, '/rules_profiles', active);
   const projects = useResource<RecentProjects>(api, '/system/recent-projects', active);
   const mode = useResource<SystemMode>(api, '/system/mode', active);
   const [uploading, setUploading] = useState(false);
@@ -65,7 +66,7 @@ export function Workspace({ api, draft, onDraft, kind, active = true }: { api: A
             onChange={(event) => update({ taskType: event.target.checked ? 'all_in_one' : 'translate' })} />{t('gui.workspace.translateAndPolish')}</label>}
           <div className="task-configuration-row">
           <div className="field"><label htmlFor={`${kind}-profile`}>{t('gui.workspace.profile')}</label>
-            <select id={`${kind}-profile`} value={draft.profile} aria-invalid={!!issues.profile} onChange={(event) => update({ profile: event.target.value, rulesProfile: undefined })}>
+            <select id={`${kind}-profile`} value={draft.profile} aria-invalid={!!issues.profile} onChange={(event) => update({ profile: event.target.value })}>
               <option value="">{t('gui.workspace.currentProfile')}</option>
               {draft.profile && !profiles.data?.includes(draft.profile) && <option value={draft.profile}>{draft.profile}</option>}
               {profiles.data?.map((profile) => <option key={profile} value={profile}>{profile.replace(/\.json$/, '')}</option>)}
@@ -78,6 +79,18 @@ export function Workspace({ api, draft, onDraft, kind, active = true }: { api: A
               onCustom={(customSource) => update({ customSource })} issue={issues.source_lang} />
             <LanguageField idPrefix={`${kind}-`} kind="target" value={draft.target} custom={draft.customTarget} onChange={(target) => update({ target })}
               onCustom={(customTarget) => update({ customTarget })} issue={issues.target_lang} />
+          </div>
+          <div className="field workspace-rules-profile"><label htmlFor={`${kind}-rules-profile`}>{t('gui.workspace.rulesProfile')}</label>
+            <select id={`${kind}-rules-profile`} value={draft.rulesProfile ?? ''} aria-invalid={!!issues.rules_profile}
+              disabled={(rules.loading && !rules.data) || !!rules.error} onChange={(event) => update({ rulesProfile: event.target.value })}>
+              <option value="">{t('gui.common.inherit')}</option>
+              <option value="None">{t('gui.workspace.noRules')}</option>
+              {draft.rulesProfile && draft.rulesProfile !== 'None' && !rules.data?.includes(draft.rulesProfile) && <option value={draft.rulesProfile}>{draft.rulesProfile.replace(/\.json$/, '')}</option>}
+              {rules.data?.filter((profile) => profile !== 'None').map((profile) => <option key={profile} value={profile}>{profile.replace(/\.json$/, '')}</option>)}
+            </select>
+            {issues.rules_profile && <span className="field-error">{issues.rules_profile}</span>}
+            {rules.loading && !rules.data && <QuietLoading label={t('gui.workspace.loadingRulesProfiles')} />}
+            {rules.error && <Feedback message={rules.error} retry={rules.retry} stale={!!rules.data} />}
           </div>
           <details ref={outputOptions} className="task-output-options">
             <summary>{t('gui.workspace.outputLocation')}</summary>

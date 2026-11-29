@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
 import { ApiClient, errorMessage } from '../api/client';
 import { Feedback } from './Feedback';
-import { getLocale, t } from '../i18n';
+import { getBaseLocale, isSimplifiedChineseLocale, t } from '../i18n';
 
 const clients: { name: string; url: string; labelKey?: string }[] = [
   { name: 'Codex CLI', url: 'https://developers.openai.com/codex/mcp/' },
@@ -17,6 +17,7 @@ const clients: { name: string; url: string; labelKey?: string }[] = [
 ];
 
 export function AgentPrompt({ api, disabled = false }: { api: ApiClient; disabled?: boolean }) {
+  const visibleClients = isSimplifiedChineseLocale() ? [...clients.slice(6), ...clients.slice(4, 6), ...clients.slice(0, 4)] : clients;
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,7 +29,7 @@ export function AgentPrompt({ api, disabled = false }: { api: ApiClient; disable
     const controller = new AbortController(); request.current = controller;
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await api.request<{ prompt: string }>(`/system/external-agent-prompt?language=${getLocale()}`, { signal: controller.signal });
+      const result = await api.request<{ prompt: string }>(`/system/external-agent-prompt?language=${getBaseLocale()}`, { signal: controller.signal });
       if (!controller.signal.aborted) setPrompt(result.prompt);
     } catch (failure) { if (!controller.signal.aborted) setError(errorMessage(failure)); }
     finally { if (!controller.signal.aborted) { request.current = null; setBusy(false); } }
@@ -43,7 +44,7 @@ export function AgentPrompt({ api, disabled = false }: { api: ApiClient; disable
       <ol className="agent-connection-steps">
         <li><strong>{t('gui.agentGuide.chooseClientTitle')}</strong>
           <p>{t('gui.agentGuide.chooseClientBody')}</p>
-          <div className="agent-client-examples">{clients.map((client) => <a key={client.name} href={client.url} target="_blank" rel="noopener noreferrer">
+          <div className="agent-client-examples">{visibleClients.map((client) => <a key={client.name} href={client.url} target="_blank" rel="noopener noreferrer">
             {client.labelKey ? t(client.labelKey) : client.name}<ExternalLink size={13} aria-hidden="true" />
           </a>)}</div>
         </li>

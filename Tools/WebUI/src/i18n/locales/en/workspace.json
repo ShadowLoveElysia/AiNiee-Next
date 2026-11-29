@@ -69,5 +69,9 @@
   "gui.submit.missingTaskId": "The service returned no task ID. Check the task status.",
   "gui.submit.prepareFailed": "Task preparation failed. Check the execution log.",
   "gui.submit.uncertain": "Submission is unconfirmed. Check tasks before submitting again.",
-  "gui.submit.noRunningTask": "No task is running. Check the queue and recent execution records before deciding whether to resubmit."
+  "gui.submit.noRunningTask": "No task is running. Check the queue and recent execution records before deciding whether to resubmit.",
+  "gui.nav.glossary": "Glossary",
+  "gui.workspace.rulesProfile": "Rules profile",
+  "gui.workspace.noRules": "Do not use rules",
+  "gui.workspace.loadingRulesProfiles": "Loading rules profiles"
 }
