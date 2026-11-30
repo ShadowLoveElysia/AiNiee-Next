@@ -30,7 +30,7 @@ export function entryFields(category: RuleCategory): EntryField[] {
   return [
     { key: 'src', label: 'source', required: true, multiline: category.id === 'examples' },
     { key: 'dst', label: 'target', multiline: category.id === 'examples', required: category.id === 'examples' },
-    ...(category.id === 'terms' ? [{ key: 'type', label: 'type' }, { key: 'info', label: 'info', multiline: true }] : []),
+    ...(category.id === 'terms' ? [{ key: 'type', label: 'type' }, { key: 'category', label: 'category' }, { key: 'info', label: 'info', multiline: true }] : []),
   ];
 }
 

@@ -12,6 +12,9 @@ import { fileName } from '../components/FileImport';
 import { QueueItemActions } from '../components/QueueItemActions';
 import { QueueTaskEditor } from '../components/QueueTaskEditor';
 import type { QueueRecord } from '../api/queueContracts';
+import { useResource } from '../api/useResource';
+import type { ExecutionRecord } from '../api/taskRecords';
+import { TaskRecordActions } from '../components/TaskRecordActions';
 
 const taskLabels: Record<string, string> = {
   translate: 'gui.tasks.type.translate', polish: 'gui.tasks.type.polish', all_in_one: 'gui.tasks.type.all_in_one',
@@ -64,7 +67,9 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
   const { queue, snapshot, queueError, statusError, mode, modeError, refreshing, retry } = useTasks(api, active);
   const actions = useQueueActions(api, retry);
   const observed = useSessionTasks(api);
-  const rows = buildTaskRows(queue, observed, snapshot);
+  const records = useResource<ExecutionRecord[]>(api, '/task-records', active);
+  const rows = buildTaskRows(queue, observed, snapshot, records.data);
+  useEffect(() => { if (active && snapshot?.status.finished_at) records.retry(); }, [active, snapshot?.status.finished_at]);
   const [selected, setSelected] = useState<string | null>(null);
   const [editor, setEditor] = useState<'new' | QueueRecord | null>(null);
   const [showSkeleton, setShowSkeleton] = useState(false);
@@ -159,9 +164,12 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
     </section>
     <aside className="execution-history" aria-labelledby="execution-history-title">
       <h2 id="execution-history-title">{t('gui.tasks.history')}</h2>
+      {records.error && <Feedback message={records.error} retry={records.retry} stale={!!records.data} />}
       {queue && rows.history.length === 0 && <p className="muted history-empty">{t('gui.tasks.no_history')}</p>}
       {rows.history.map((row) => <details className="history-entry" key={row.key}>
         <summary><FileText size={16} /><span title={row.name}>{fileName(row.name)}</span><StatusBadge status={row.status} />
+          {row.inputPath && <TaskRecordActions api={api} active={active} disabled={readOnly || queueRunning} reference={{ inputPath: row.inputPath,
+            outputPath: row.outputPath, profile: row.profile, taskId: row.taskId, record: row.execution }} />}
           {onEditFile && ['completed', 'polished'].includes(row.status) && <button type="button" className="icon-button" title={t('gui.tasks.edit_file')} aria-label={t('gui.tasks.edit_file_named', { name: fileName(row.name) })}
             onClick={(event) => { event.preventDefault(); event.stopPropagation(); onEditFile(row); }}><FilePenLine size={16} /></button>}
         </summary>

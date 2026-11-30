@@ -218,7 +218,7 @@ progress::-moz-progress-bar { background: var(--focus); }
 .output-choice { padding: 16px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; margin-bottom: 20px; }
 .output-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
-.page-viewport { height: 100dvh; overflow: hidden; position: relative; }
+.page-viewport { height: 100dvh; overflow: clip; position: relative; }
 .page-track { height: 100%; will-change: transform; }
 .page-slot { height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .page-viewport.is-moving .page-slot:not(.is-current) { pointer-events: none; }

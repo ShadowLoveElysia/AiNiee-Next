@@ -21,12 +21,16 @@ export interface RulePreview {
 }
 export type RulesSnapshot = RulePreview;
 export type ImportMode = 'merge' | 'replace';
+export interface RuleMergeOptions { enabled: boolean; new: boolean; replace: boolean; source_label?: string; source_volume?: number }
 export interface RulesImportRequest {
   rules_profile: string;
   rules: Rules;
   mode: ImportMode;
   expected_revision: string;
   legacy_mapping_confirmed?: boolean;
+  merge?: RuleMergeOptions;
+  analysis_job_id?: string;
+  analysis_selection?: Record<string, number[]>;
 }
 export interface ImportPreview extends RulePreview {
   summary: Record<string, number>;

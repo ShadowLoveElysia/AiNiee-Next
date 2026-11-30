@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
-from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import ConfigConflictError
+from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import ConfigConflictError, config_transaction
 from ModuleFolders.Service.TaskRuntime import review, timeline
 from ModuleFolders.Service.TaskRuntime.jobs import JobConflict, get_job_manager
 from Tools.APIServer.job_contracts import JobResponse
@@ -42,7 +42,11 @@ def _start(kind, payload, request, work):
     _approve_source(payload, request)
     if not payload.confirmed:
         raise HTTPException(status_code=409, detail="Confirm this model request before starting it")
-    config = _invoke(review.load_configuration, payload.profile, payload.rules_profile)
+    with config_transaction():
+        config = _invoke(review.load_configuration, payload.profile, payload.rules_profile)
+        if kind == "glossary_analysis":
+            from ModuleFolders.Service.TaskRuntime.extraction_review import rules_revision
+            config["_analysis_rules_revision"] = rules_revision(config["active_rules_profile"])
     if getattr(payload, "temp_platform_config", None):
         from ModuleFolders.Infrastructure.ApiSecurity import contains_redacted_secret
         if contains_redacted_secret(payload.temp_platform_config):

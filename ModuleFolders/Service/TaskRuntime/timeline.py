@@ -20,7 +20,7 @@ _ENTRY_IDENTITIES = {
 _VOLUME_LABEL = re.compile(r"(?:\d+\s*[卷册集部]?|第\s*\d+\s*[卷册集部]|(?:vol(?:ume)?|book|v)[\s._-]*\d+)", re.IGNORECASE)
 _TIMELINE_METADATA = {"history", "volume", "source", "updated_in", "updated_volume", CLEARED_FIELDS_KEY}
 _EDITABLE_FIELDS = {
-    "prompt_dictionary_data": {"dst", "info", "type"},
+    "prompt_dictionary_data": {"dst", "info", "type", "category"},
     "characterization_data": {"translated_name", "aliases", "gender", "age", "personality", "speech_style",
                               "pronouns", "speech_quirks", "additional_info"},
     "exclusion_list_data": {"markers", "regex", "info"},

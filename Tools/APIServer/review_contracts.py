@@ -87,6 +87,8 @@ class RulesImportRequest(ReviewProfile):
     merge: RuleMergeOptions = Field(default_factory=RuleMergeOptions)
     legacy_mapping_confirmed: bool = False
     mode: Literal["merge", "replace"] = "merge"
+    analysis_job_id: str | None = None
+    analysis_selection: dict[str, list[int]] = Field(default_factory=dict)
 
 
 class RulesParseRequest(ReviewRequest):

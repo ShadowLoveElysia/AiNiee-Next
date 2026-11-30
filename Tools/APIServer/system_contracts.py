@@ -69,6 +69,9 @@ class PlatformKeysRequest(PlatformRequest):
 class PlatformCallRequest(SystemRequest):
     platform: str | None = None
     confirmed: StrictBool = False
+    profile: str | None = None
+    expected_revision: str | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class PlatformSummary(BaseModel):

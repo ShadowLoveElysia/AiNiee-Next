@@ -6,9 +6,11 @@ import { GlossaryDialog } from './GlossaryDialog';
 import { Feedback } from './Feedback';
 import { displayValue, entryFields, type RuleCategory } from './glossaryFields';
 
-export function GlossaryEntryEditor({ category, entry, onApply, onClose, active, title, busy = false, error, readOnlyFields = [] }: {
+export function GlossaryEntryEditor({ category, entry, onApply, onClose, active, title, busy = false, error, readOnlyFields = [], allowEmptyTarget = false, showSourceHistory = true }: {
   category: RuleCategory; entry?: RuleEntry; onApply: (entry: RuleEntry) => void; onClose: () => void; active: boolean;
   title?: string; busy?: boolean; error?: string; readOnlyFields?: string[];
+  allowEmptyTarget?: boolean;
+  showSourceHistory?: boolean;
 }) {
   const [draft, setDraft] = useState<RuleEntry>(() => structuredClone(entry || {}));
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({});
@@ -16,7 +18,8 @@ export function GlossaryEntryEditor({ category, entry, onApply, onClose, active,
   const [discard, setDiscard] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const fields = entryFields(category);
-  const missing = fields.filter((field) => field.required && !displayValue(draft[field.key]).trim());
+  const required = (field: typeof fields[number]) => field.required && !(allowEmptyTarget && category.id === 'examples' && field.key === 'dst');
+  const missing = fields.filter((field) => required(field) && !displayValue(draft[field.key]).trim());
   const history = Array.isArray(entry?.history) ? entry.history : [];
   useEffect(() => {
     if (!touched) return;
@@ -46,7 +49,7 @@ export function GlossaryEntryEditor({ category, entry, onApply, onClose, active,
             else change(field.key, value);
           };
           return <div className={`field${field.multiline ? ' full-width' : ''}`} key={field.key}>
-            <label htmlFor={id}>{t(`gui.glossary.field.${field.label}`)}{field.required && <span aria-hidden="true"> *</span>}</label>
+            <label htmlFor={id}>{t(`gui.glossary.field.${field.label}`)}{required(field) && <span aria-hidden="true"> *</span>}</label>
             {field.multiline ? <textarea id={id} value={text} rows={field.list ? 3 : 4} aria-invalid={invalid} readOnly={readOnlyFields.includes(field.key)} onChange={(event) => update(event.target.value)} />
               : <input id={id} value={text} aria-invalid={invalid} readOnly={readOnlyFields.includes(field.key)} onChange={(event) => update(event.target.value)} />}
             {isList && <span className="field-hint">{t('gui.glossary.onePerLine')}</span>}
@@ -57,7 +60,7 @@ export function GlossaryEntryEditor({ category, entry, onApply, onClose, active,
           <div className="field"><label htmlFor="glossary-entry-regex">{t('gui.glossary.regex')}</label><input id="glossary-entry-regex" value={displayValue(draft.regex)}
             onChange={(event) => change('regex', event.target.value)} /></div></details>}
       </fieldset>
-      {(history.length > 0 || entry?.source != null || entry?.volume != null) && <details className="glossary-history">
+      {showSourceHistory && (history.length > 0 || entry?.source != null || entry?.volume != null) && <details className="glossary-history">
         <summary><History size={15} />{t('gui.glossary.sourceHistory')}</summary>
         {history.length > 0 && <p className="muted">{t('gui.glossary.historyHint')}</p>}
         <dl><div><dt>{t('gui.glossary.field.origin')}</dt><dd>{displayValue(entry?.source) || '—'}</dd></div>

@@ -43,3 +43,28 @@ export function textAtVolume(text: TimelineText | undefined, volume: number): st
   }
   return '';
 }
+
+export interface VolumeProjection { entries: { entry: TimelineEntry; shown: RuleEntry; marked: boolean; future: boolean }[]; text: string; marked: boolean; future: boolean }
+const projections = new WeakMap<GlossaryTimeline, Map<string, VolumeProjection>>();
+
+export function projectVolume(timeline: GlossaryTimeline, dataKey: string, volume?: number): VolumeProjection {
+  let cache = projections.get(timeline);
+  if (!cache) { cache = new Map(); projections.set(timeline, cache); }
+  const key = `${dataKey}:${volume ?? 'latest'}`;
+  const known = cache.get(key);
+  if (known) return known;
+  const text = timeline.texts[dataKey];
+  const projection: VolumeProjection = {
+    entries: (timeline.entries[dataKey] || []).map((entry) => ({ entry,
+      shown: volume === undefined ? entry.latest : entryAtVolume(entry, volume),
+      marked: volume !== undefined && entry.volumes.includes(volume),
+      future: volume !== undefined && entry.versions.length > 0 && entry.versions[0].volume > volume,
+    })),
+    text: volume === undefined ? text?.latest || '' : textAtVolume(text, volume),
+    marked: volume !== undefined && !!text?.volumes.includes(volume),
+    future: volume !== undefined && !!text?.versions.length && text.versions[0].volume > volume,
+  };
+  cache.set(key, projection);
+  if (cache.size > 72) cache.delete(cache.keys().next().value!);
+  return projection;
+}

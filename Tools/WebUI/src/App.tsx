@@ -15,10 +15,12 @@ import { Workspace, type Draft } from './pages/Workspace';
 import { browserPlatform, type PlatformAdapter } from './platform/adapter';
 import { getLanguageRevision, setLocale, subscribeLanguage, t } from './i18n';
 import { Feedback } from './components/Feedback';
+import { Notifications } from './components/Notifications';
+import { Prompts } from './pages/Prompts';
 
 function route(): Page {
   const path = window.location.hash.slice(2).split(/[/?]/)[0];
-  return path === 'polish' || path === 'glossary' || path === 'tasks' || path === 'api-settings' || path === 'settings' ? path : 'translate';
+  return path === 'polish' || path === 'glossary' || path === 'prompts' || path === 'tasks' || path === 'api-settings' || path === 'settings' ? path : 'translate';
 }
 
 function cacheTaskId(): string {
@@ -72,7 +74,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     const next = { ...preferences, ...changes };
     setPreferences(next); setStorageError(!savePreferences(next, platform.preferences));
   };
-  return <ApiContext.Provider value={api}><div className="app-shell">
+  return <ApiContext.Provider value={api}><Notifications><div className="app-shell">
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('gui.common.skipContent')}</a>
     {languageError && <div className="language-error"><Feedback message={t('gui.common.languageLoadFailed')} retry={() => {
       void setLocale(preferences.language).then(() => setLanguageError(false)).catch(() => setLanguageError(true));
@@ -81,6 +83,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
         glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
+        prompts: <Prompts api={api} active={page === 'prompts'} />,
         tasks: <>
           <div hidden={!!cacheId}><Tasks api={api} active={page === 'tasks' && !cacheId} onEditFile={(task) => {
             setEditingTask(task);
@@ -91,5 +94,5 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>
-  </div></ApiContext.Provider>;
+  </div></Notifications></ApiContext.Provider>;
 }

@@ -92,9 +92,16 @@ def analyze_glossary(payload, config, cancel):
     prompt = resolve_prompt(payload.prompt_file, "System") if payload.prompt_file else None
     if prompt is None and config.get("glossary_analysis_prompt_file"):
         prompt = resolve_prompt(config["glossary_analysis_prompt_file"], "System")
+    from .extraction_review import rules_revision
+    revision = config.get("_analysis_rules_revision") or rules_revision(config["active_rules_profile"])
     results = []
+    sources = payload.inputs
+    if payload.new or payload.replace:
+        if any(source.source_volume is None for source in sources):
+            raise ValueError("Mark every input's volume before starting incremental analysis")
+        sources = sorted(sources, key=lambda source: source.source_volume)
     with Base.independent_request_scope(cancel):
-        for source in payload.inputs:
+        for source in sources:
             if cancel.is_set():
                 raise CancelledJob()
             result = analyzer.execute_analysis(
@@ -113,6 +120,11 @@ def analyze_glossary(payload, config, cancel):
                 raise ValueError("Glossary analysis did not produce usable results")
             filtered = {key: value for key, value in result["term_freq"].items() if value["count"] >= payload.min_frequency}
             structured = analyzer._build_structured_rules_config(filtered, result["structured_analysis"])
+            for item in structured["prompt_dictionary_data"]:
+                metadata = filtered.get(item["src"], {})
+                for key in ("type", "category", "count"):
+                    if key in metadata:
+                        item[key] = deepcopy(metadata[key])
             options = result["incremental_options"]
             analyzer._annotate_text_history_legacy(structured, options, result["legacy_mode"])
             if options["enabled"]:
@@ -126,7 +138,25 @@ def analyze_glossary(payload, config, cancel):
                 "failed_batches": result.get("failed_batches", 0),
             })
             analyzer._merge_structured_rules_into_config(structured, merge_options=options)
-    return {"volumes": results, "merged_rules": rules_payload(analyzer.config),
+    extracted = analyzer_for({**config, **profiles.default_rules_payload()})
+    for result in results:
+        extracted._merge_structured_rules_into_config(result["rules"], merge_options=result["incremental_options"])
+    draft = rules_payload(extracted.config)
+    # Untranslated examples belong in the review draft; the committed rule validator still requires translations.
+    examples = {(item.get("src"), item.get("dst")) for item in draft["translation_example_data"]}
+    for result in results:
+        for item in result["rules"].get("translation_example_data", []):
+            key = (item.get("src"), item.get("dst"))
+            if key not in examples:
+                draft["translation_example_data"].append(deepcopy(item))
+                examples.add(key)
+    from .timeline import build_rules_timeline
+    projection = build_rules_timeline(draft)
+    for key in ("prompt_dictionary_data", "characterization_data"):
+        draft[key] = [{**item, **projection["entries"][key][index]["latest"]} for index, item in enumerate(draft[key])]
+    return {"volumes": results, "merged_rules": rules_payload(analyzer.config), "extracted_rules": rules_payload(extracted.config),
+            "review_rules": draft, "prompt_file": (prompt or Path(analyzer._resolve_prompt_file())).name,
+            "rules_profile": config["active_rules_profile"], "rules_revision": revision,
             "partial": any(result["failed_batches"] for result in results)}
 
 
@@ -316,12 +346,15 @@ def _prepare_rules_import(payload):
     if payload.terms is not None:
         rules["prompt_dictionary_data"] = [term.model_dump() for term in payload.terms]
     validate_rules(rules, config)
-    analyzer = analyzer_for(config)
     if any(isinstance(item, dict) and item not in config.get(key, [])
            and (item.get("_glossary_origin") == "mapped_from_legacy_translation" or item.get("_mapping_status") == "mapped")
            for key in ("prompt_dictionary_data", "characterization_data") for item in rules.get(key, [])):
         if not payload.legacy_mapping_confirmed:
             raise ValueError("Confirm review of legacy mapping before importing it")
+    if payload.analysis_job_id:
+        from .extraction_review import prepare_analysis_import
+        return prepare_analysis_import(payload, config)
+    analyzer = analyzer_for(config)
     if payload.mode == "replace":
         analyzer.config.update(deepcopy(rules))
         summary = {key: len(value) if isinstance(value, list) else int(bool(value)) for key, value in rules.items()}

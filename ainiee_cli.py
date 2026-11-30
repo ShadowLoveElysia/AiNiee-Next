@@ -1290,6 +1290,7 @@ class CLIMenu:
         )
 
     def run_task(self, task_mode, target_path=None, continue_status=False, non_interactive=False, web_mode=False, from_queue=False, skip_prompt_validation=False, save_runtime_config=True, skip_preflight=False, automation_progress=False, execution_mode=None, output_policy=None, output_policy_confirmed=False, export_format=None):
+        self._last_execution_record = None
         if execution_mode is None:
             execution_mode = self.config.get("translation_execution_mode", "default_api")
         if str(execution_mode or "default_api").strip().lower() == "external_agent":
@@ -2146,6 +2147,13 @@ class CLIMenu:
                 time.sleep(0.2)
 
             sys.stdout, sys.stderr = original_stdout, original_stderr
+            if from_queue:
+                try:
+                    from ModuleFolders.Service.TaskRuntime.task_records import completed_step
+                    self._last_execution_record = completed_step(self,
+                        "polish" if task_mode == TaskType.POLISH else "translate", target_path, opath, last_task_data)
+                except (AttributeError, TypeError, ValueError):
+                    self.ui.log("Execution statistics could not be recorded.")
             self.task_running = False; Base.print = self.original_print
             TUIHandler.clear()  # 清理 TUIHandler 的 UI 引用
             EventManager.get_singleton().unsubscribe(Base.EVENT.TASK_COMPLETED, on_complete)

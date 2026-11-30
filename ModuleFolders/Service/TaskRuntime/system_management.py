@@ -1,5 +1,6 @@
 """System management use cases shared by non-interactive adapters."""
 from dataclasses import asdict
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -128,10 +129,10 @@ def import_platform_keys(name, text, revision, caller):
         return update_configuration(changes, caller)
 
 
-def _platform_config(name):
+def _platform_config(name, config=None):
     from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import TaskConfig
     from ModuleFolders.Infrastructure.TaskConfig.TaskType import TaskType
-    config = profiles.load_effective_config(create_missing=False)
+    config = deepcopy(config) if config is not None else profiles.load_effective_config(create_missing=False)
     if name is not None:
         if name not in config.get("platforms", {}):
             raise KeyError("Unknown platform")
@@ -151,19 +152,33 @@ def _platform_config(name):
     return platform
 
 
-def validate_platform(name, cancel):
+@profiles.config_transaction()
+def prepare_platform_call(payload):
+    config = profiles.load_effective_config(active_profile_name=payload.profile, create_missing=False)
+    if payload.expected_revision is not None and profiles.config_revision(config) != payload.expected_revision:
+        raise profiles.ConfigConflictError()
+    platform = _platform_config(payload.platform, config)
+    if payload.model is not None:
+        platform["model"] = payload.model
+    return platform
+
+
+def validate_platform(name, cancel, platform=None):
     from ModuleFolders.Base.Base import Base
     from ModuleFolders.Infrastructure.LLMRequester.LLMRequester import LLMRequester
     from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob
     if cancel.is_set():
         raise CancelledJob()
+    import time
+    started = time.monotonic()
     with Base.independent_request_scope(cancel):
         skip, _, content, input_tokens, output_tokens = LLMRequester().sent_request(
-            [{"role": "user", "content": "Reply with OK."}], "", _platform_config(name),
+            [{"role": "user", "content": "Reply with OK."}], "", platform if platform is not None else _platform_config(name),
         )
     if skip:
         raise RuntimeError("The configured platform validation request failed")
-    return {"success": bool(content), "input_tokens": input_tokens, "output_tokens": output_tokens}
+    return {"success": bool(content), "input_tokens": input_tokens, "output_tokens": output_tokens,
+            "elapsed_ms": round((time.monotonic() - started) * 1000)}
 
 
 def platform_models(name, cancel):

@@ -73,6 +73,13 @@ def preview_task(spec: TaskSpec) -> dict:
                 ensure_ascii=False, sort_keys=True,
             ).encode()).hexdigest(),
         }
+        platform = effective.get("api_settings", {}).get(role) or effective.get("target_platform")
+        provider = effective.get("platforms", {}).get(platform, {})
+        steps[step_id]["summary"] = {
+            "role": role, "provider": provider.get("name") or platform,
+            "model": effective.get("model") or provider.get("model"),
+            "threads": effective.get("user_thread_counts"),
+        }
     request = spec.to_mapping(include_api_key=False)
     output = spec.output_path
     if spec.input_path and spec.task_type in {"translate", "polish", "all_in_one"} and not spec.manga:

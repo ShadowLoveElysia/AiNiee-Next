@@ -11,9 +11,9 @@ const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.s
 const difference = (before: Rules, after: Rules): Rules => Object.fromEntries(Object.entries(after).filter(([key, value]) => !equal(before[key], value)));
 const writable = (name: string) => !!name && name !== 'None';
 
-export function useGlossary(api: ApiClient, active: boolean, disabled = false) {
+export function useGlossary(api: ApiClient, active: boolean, disabled = false, initialProfile = '') {
   const [profiles, setProfiles] = useState<string[]>([]);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(initialProfile);
   const [snapshot, setSnapshot] = useState<RulePreview>();
   const [draft, setDraft] = useState<Rules>({});
   const [mode, setMode] = useState<SystemMode['mode']>();
@@ -270,12 +270,14 @@ export function useGlossary(api: ApiClient, active: boolean, disabled = false) {
     return created ? load(created, true) : false;
   };
 
-  const importPreview = async (rules: Rules, importMode: ImportMode, legacyMappingConfirmed = false): Promise<ImportPreview | undefined> => {
+  const importPreview = async (rules: Rules, importMode: ImportMode, legacyMappingConfirmed = false, merge?: import('./glossaryContracts').RuleMergeOptions,
+    analysis?: { jobId: string; selection: Record<string, number[]> }): Promise<ImportPreview | undefined> => {
     if (request.current || !canWrite() || !ensureClean() || state.current.pause !== 'none') return;
     const controller = begin('preview');
     if (!controller) return;
     const source: RulesImportRequest = { rules_profile: state.current.selected, rules: structuredClone(rules), mode: importMode,
-      expected_revision: state.current.snapshot!.revision, legacy_mapping_confirmed: legacyMappingConfirmed };
+      expected_revision: state.current.snapshot!.revision, legacy_mapping_confirmed: legacyMappingConfirmed, ...(merge ? { merge } : {}),
+      ...(analysis ? { analysis_job_id: analysis.jobId, analysis_selection: analysis.selection } : {}) };
     try {
       const result = await api.request<{ data: Omit<ImportPreview, 'source'> }>('/review/rules/import-preview', { method: 'POST', body: source, signal: controller.signal });
       controller.signal.throwIfAborted();

@@ -97,6 +97,7 @@ class TaskManager:
                 self.finished_at: Optional[str] = None
                 self.exit_code: Optional[int] = None
                 self.task_type: str | None = None
+                self.execution_detail: dict | None = None
                 self.logs = SequencedBuffer(500, lock=self._lock)
                 self.chart_data = SequencedBuffer(60, lock=self._lock)
                 self.stats: Dict[str, Any] = self._get_initial_stats()
@@ -356,6 +357,8 @@ class TaskManager:
             if self.task_conflict_detail() is not None:
                 return None
 
+            self._save_execution_record()
+            self.execution_detail = None
             self.task_id = str(uuid.uuid4())
             self.created_at = self._timestamp()
             self.started_at = None
@@ -388,6 +391,12 @@ class TaskManager:
                 return None
 
             self.task_type = spec.task_type
+            if spec.task_type != "queue" and not spec.manga:
+                try:
+                    from .task_records import capture
+                    self.execution_detail = capture(spec)
+                except (ValueError, OSError, ImportError):
+                    self.push_log("Execution settings could not be recorded.", "warning")
 
             if spec.execution_mode == "external_agent":
                 self.external_agent_input_path = spec.input_path
@@ -704,6 +713,16 @@ class TaskManager:
             self.finished_at = self._timestamp()
             self.process = None
             self.process_tree = None
+            self._save_execution_record()
+
+    def _save_execution_record(self):
+        if not self.finished_at:
+            return
+        try:
+            from .task_records import current, save
+            save(current(self))
+        except (OSError, ValueError):
+            self.push_log("Execution summary could not be saved.", "warning")
 
     def stop_task(self, task_id: str | None = None):
         """Return False for a stale task ID, incomplete cleanup or pending output."""

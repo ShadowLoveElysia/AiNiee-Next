@@ -9,6 +9,7 @@ import { useResource } from '../api/useResource';
 import { Feedback, QuietLoading } from '../components/Feedback';
 import { FileImport, fileName, type DraftFile } from '../components/FileImport';
 import { PathField } from '../components/PathField';
+import { TaskRecordActions } from '../components/TaskRecordActions';
 
 export interface Draft { file?: DraftFile; taskType: TaskType; profile: string; rulesProfile?: string; source: string; target: string; customSource: string; customTarget: string; outputPath: string }
 
@@ -134,10 +135,10 @@ export function Workspace({ api, draft, onDraft, kind, active = true }: { api: A
         {projects.loading && !projects.data && <QuietLoading label={t('gui.workspace.loadingRecent')} />}
         {projects.error && <Feedback message={projects.error} retry={projects.retry} stale={!!projects.data} />}
         {projects.data?.projects.length === 0 && <div className="recent-empty"><span className="empty-icon"><FolderHistoryIcon /></span><p>{t('gui.workspace.noRecentProjects')}</p></div>}
-        <div className="recent-list">{projects.data?.projects.map((project) => <button key={project.path} className="recent-project" onClick={() => selectProject(project)} disabled={uploading || submission.busy}>
+        <div className="recent-list">{projects.data?.projects.map((project) => <div key={project.path} className="recent-project-item"><button className="recent-project" onClick={() => selectProject(project)} disabled={uploading || submission.busy}>
           <FileText size={20} strokeWidth={1.5} /><span className="recent-info"><strong title={project.path}>{fileName(project.path)}</strong>
             <span>{project.profile.replace(/\.json$/, '')}</span></span>{project.pinned && <Pin size={13} aria-label={t('gui.workspace.pinned')} />}<ChevronRight size={15} />
-        </button>)}</div>
+        </button><TaskRecordActions api={api} active={active} disabled={disabled || uploading} reference={{ inputPath: project.path, profile: project.profile, rulesProfile: project.rules_profile }} /></div>)}</div>
       </section>
     </div>
   </div>;

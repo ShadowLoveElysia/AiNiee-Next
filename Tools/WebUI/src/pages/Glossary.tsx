@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, Download, FilePlus2, History, LoaderCircle, RefreshCw, RotateCcw, Upload } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Download, FilePlus2, History, LoaderCircle, RefreshCw, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import { ApiClient } from '../api/client';
 import { useGlossary } from '../api/useGlossary';
 import type { RuleEntry, Rules } from '../api/glossaryContracts';
@@ -15,6 +15,9 @@ import { GlossaryVolumeTextEditor } from '../components/GlossaryVolumeTextEditor
 import { ClosedRuleNotice } from '../components/GlossaryEntryDetails';
 import { closedRuleLabel, downloadRules, RULE_CATEGORIES, ruleCount, ruleEntries, type CategoryId } from '../components/glossaryFields';
 import { t } from '../i18n';
+import { useVersionMotion } from '../appearance/useVersionMotion';
+import { HorizontalTransition } from '../components/HorizontalTransition';
+import { GlossaryExtraction } from '../components/GlossaryExtraction';
 
 export function Glossary({ api, active, animations = true }: { api: ApiClient; active: boolean; animations?: boolean }) {
   const store = useGlossary(api, active);
@@ -30,6 +33,10 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
   const [volumeEditor, setVolumeEditor] = useState<VolumeEditTarget>();
   const [removing, setRemoving] = useState(false);
   const [heldRules, setHeldRules] = useState<Rules>();
+  const [extractionOpen, setExtractionOpen] = useState(false);
+  const [manualEmpty, setManualEmpty] = useState(false);
+  const extractionMotion = useVersionMotion(extractionOpen ? 1 : 0, animations);
+  useEffect(() => { setManualEmpty(false); }, [store.selected]);
   const pageElement = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   const visible = useRef(active); visible.current = active;
@@ -99,6 +106,7 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
   return <div ref={pageElement} className="page glossary-page">
     <header className="page-heading glossary-heading"><h1>{t('gui.glossary.title')}</h1>
       <div className="glossary-heading-actions"><button type="button" className="secondary-button" disabled={store.readonly || store.busy || store.dirty || removing} onClick={() => { setName(''); setNameAction('new'); }}><FilePlus2 size={16} />{t('gui.glossary.newProfile')}</button>
+        <button type="button" className="secondary-button" disabled={store.readonly || store.busy || store.dirty || store.paused || removing} onClick={() => setExtractionOpen(true)}><Sparkles size={16} />{t('gui.extraction.shortTitle')}</button>
         <button type="button" className="secondary-button" disabled={toolsBlocked} onClick={() => setImporting(true)}><Upload size={16} />{t('gui.glossary.import')}</button>
         <details className="glossary-export"><summary className="secondary-button"><Download size={16} />{t('gui.glossary.export')}<ChevronDown size={14} /></summary>
           <div className="glossary-export-menu"><button type="button" disabled={readBlocked} onClick={() => void exportData('glossary')}>{t('gui.glossary.exportTerms')}</button>
@@ -123,8 +131,13 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
     </section>
     {store.error && <Feedback message={store.error} retry={store.dirty && !store.conflict ? () => void store.save() : undefined} />}
     {store.readonly && <p className="glossary-mode-hint">{t('gui.glossary.readonly')}</p>}
+    <HorizontalTransition motion={extractionMotion} keepMounted views={[<div key="rules">
     {store.loading && !store.snapshot ? <Loading /> : !store.snapshot || store.selected === 'None' ? <section className="panel glossary-empty">
       <span className="empty-icon"><BookOpen size={25} /></span><h2>{t('gui.glossary.noProfile')}</h2><p>{t('gui.glossary.noProfileHint')}</p>
+    </section> : !manualEmpty && RULE_CATEGORIES.every((item) => ruleCount(shownRules, item) === 0) ? <section className="panel glossary-empty glossary-no-rules">
+      <span className="empty-icon"><BookOpen size={25} /></span><h2>{t('gui.extraction.noRules')}</h2><p>{t('gui.extraction.emptyQuestion')}</p>
+      <div className="empty-actions"><button type="button" className="primary-button" disabled={toolsBlocked} onClick={() => setExtractionOpen(true)}><Sparkles size={16} />{t('gui.extraction.open')}</button>
+        <button type="button" className="text-button" disabled={blocked} onClick={() => setManualEmpty(true)}>{t('gui.extraction.manual')}</button></div>
     </section> : <div className="glossary-layout">
       <nav className="glossary-categories" aria-label={t('gui.glossary.categories')}>
         {RULE_CATEGORIES.map((item) => <button key={item.id} type="button" disabled={removing} aria-current={!volumeOpen && item.id === categoryId ? 'page' : undefined} className={!volumeOpen && item.id === categoryId ? 'selected' : ''}
@@ -154,7 +167,9 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
           <ul>{store.snapshot.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></details>}
         </>}
       </section>
-    </div>}
+    </div>}</div>, <GlossaryExtraction api={api} rulesProfile={store.selected} active={active && extractionOpen}
+      disabled={store.readonly || !store.snapshot || store.busy || store.dirty || store.paused}
+      onMergedTarget={(name) => store.selectProfile(name, true)} onBack={() => setExtractionOpen(false)} />]} />
     {editor && <GlossaryEntryEditor category={category} entry={editor.entry} active={active} onClose={() => setEditor(undefined)} onApply={saveEntry} />}
     {volumeEditor?.entry && <GlossaryEntryEditor category={volumeEditor.category} entry={volumeEditor.entry} active={active}
       title={t('gui.glossary.editVolume', { volume: volumeEditor.volume })} busy={store.busy} error={store.error}

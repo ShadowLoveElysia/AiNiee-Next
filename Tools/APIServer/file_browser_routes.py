@@ -4,15 +4,51 @@ from __future__ import annotations
 import os
 import string
 from pathlib import Path
+from pydantic import BaseModel, Field
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel
 
 from Tools.APIServer.responses import ERROR_RESPONSES
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 MAX_DIRECTORY_ENTRIES = 5000
+
+
+class AnalysisFile(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+    name: str | None = Field(default=None, max_length=512)
+
+
+class AnalysisFilesRequest(BaseModel):
+    files: list[AnalysisFile] = Field(min_length=1, max_length=100)
+
+
+class AnalysisFileMetadata(BaseModel):
+    path: str
+    name: str
+    size: int
+    predicted_volume: int | None
+
+
+@router.post("/analysis-inputs", response_model=list[AnalysisFileMetadata], responses=ERROR_RESPONSES,
+             openapi_extra={"x-allowed-channels": ["web"]})
+def analysis_inputs(payload: AnalysisFilesRequest, request: Request, response: Response):
+    from Tools.APIServer import application
+    from Tools.APIServer.provider_routes import _web_caller
+    from ModuleFolders.Service.TaskRuntime.glossary_inputs import discover
+    _web_caller(request)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return discover(payload.files, list_directory, Path(application.PROJECT_ROOT))
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "A selected input no longer exists") from exc
+    except PermissionError as exc:
+        raise HTTPException(403, "A selected directory cannot be read") from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, "Input metadata is unavailable") from exc
 
 
 class PathLocation(BaseModel):

@@ -115,8 +115,9 @@ def import_platform_keys(payload: PlatformKeysRequest, request: Request):
 @router.post("/platforms/validate", response_model=JobResponse, responses=ERROR_RESPONSES)
 def validate_platform(payload: PlatformCallRequest):
     _confirmed(payload.confirmed)
+    platform = _call(service.prepare_platform_call, payload)
     return _call(get_job_manager().start, "platform-validation",
-                 lambda cancel: service.validate_platform(payload.platform, cancel))
+                 lambda cancel: service.validate_platform(payload.platform, cancel, platform))
 
 
 @router.post("/platforms/models", response_model=JobResponse, responses=ERROR_RESPONSES)

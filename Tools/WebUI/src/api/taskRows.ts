@@ -1,6 +1,7 @@
 import type { QueueItem } from './contracts';
 import type { ObservedTask } from './sessionTasks';
 import type { TaskSnapshot } from './taskSnapshot';
+import type { ExecutionRecord } from './taskRecords';
 
 export interface TaskRow {
   key: string;
@@ -17,6 +18,7 @@ export interface TaskRow {
   queueItem?: QueueItem;
   queueIndex?: number;
   stale: boolean;
+  execution?: ExecutionRecord;
 }
 
 const terminal = new Set(['completed', 'failed', 'error', 'stopped', 'cancelled', 'interrupted', 'partial', 'polished']);
@@ -35,7 +37,7 @@ function observedRow(task: ObservedTask): TaskRow {
   };
 }
 
-export function buildTaskRows(queue: QueueItem[] | undefined, observed: readonly ObservedTask[], snapshot?: TaskSnapshot): { active: TaskRow[]; history: TaskRow[] } {
+export function buildTaskRows(queue: QueueItem[] | undefined, observed: readonly ObservedTask[], snapshot?: TaskSnapshot, records: ExecutionRecord[] = []): { active: TaskRow[]; history: TaskRow[] } {
   const active: TaskRow[] = [];
   const history: TaskRow[] = [];
   const used = new Set<string>();
@@ -58,6 +60,22 @@ export function buildTaskRows(queue: QueueItem[] | undefined, observed: readonly
     // Queue worker status represents the whole run; its live stop control remains in the header.
     if (task.queueRun && !isTerminalStatus(task.status) && queue?.length) continue;
     (isTerminalStatus(task.status) || !task.current ? history : active).push(row);
+  }
+  const ids = new Set([...active, ...history].map((row) => row.taskId));
+  for (const record of records) {
+    const known = [...active, ...history].find((row) => row.taskId === record.task_id);
+    if (known) {
+      known.execution = record; known.outputPath ||= record.output_path;
+      known.inputPath = record.input_path; known.name = record.input_path; known.profile ||= record.profile;
+      continue;
+    }
+    if (ids.has(record.task_id) || !record.input_path) continue;
+    ids.add(record.task_id);
+    const row: TaskRow = { key: `record:${record.task_id}`, taskId: record.task_id, name: record.input_path,
+      inputPath: record.input_path, outputPath: record.output_path, profile: record.profile,
+      sourceLanguage: record.source_lang, targetLanguage: record.target_lang, taskType: record.task_type,
+      status: record.status, stale: false, execution: record };
+    (isTerminalStatus(row.status) ? history : active).unshift(row);
   }
   return { active, history: history.reverse() };
 }

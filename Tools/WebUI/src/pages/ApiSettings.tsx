@@ -11,6 +11,8 @@ import { ProviderLogo } from '../components/ProviderLogo';
 import { ProviderLogoPicker } from '../components/ProviderLogoPicker';
 import { ProviderList, isCustomProvider } from '../components/ProviderList';
 import { ProviderModelPicker } from '../components/ProviderModelPicker';
+import { useJob } from '../api/useJob';
+import { useNotify } from '../components/Notifications';
 
 function CredentialField({ credential, provider, values, disabled, onChange }: {
   credential: ProviderCredential; provider: Provider; values: ProviderChanges; disabled: boolean; onChange: (key: string, value: unknown) => void;
@@ -50,6 +52,17 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
   const dirty = Object.keys(changes).length > 0 || extraInvalid;
   const disabled = store.readonly || store.busy || store.conflict;
   const models = useProviderModels(api, template ? '' : selected?.id || '', store.profile, store.revision, active && !template);
+  const test = useJob<{ success: boolean; elapsed_ms: number }>(api, JSON.stringify([store.selectedId, store.profile, store.revision]), active && !template);
+  const [testingModel, setTestingModel] = useState('');
+  const notify = useNotify();
+  const testModel = async (model: string) => {
+    if (!selected || dirty || disabled || test.busy || models.loading) return;
+    setTestingModel(model);
+    const result = await test.start('/system/platforms/validate', { platform: selected.id, profile: store.profile,
+      expected_revision: store.revision, model, confirmed: true }, 60000);
+    setTestingModel('');
+    if (result) notify(t(result.success ? 'gui.providers.testSuccess' : 'gui.providers.testFailed', { model, ms: result.elapsed_ms }), !result.success);
+  };
   const scope = useRef({ selectedId: store.selectedId, revision: store.revision, dirty });
   scope.current = { selectedId: store.selectedId, revision: store.revision, dirty };
   useEffect(() => {
@@ -129,6 +142,7 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
                   <ProviderModelPicker key={selected.id} value={String(value('model'))} available={selected.available_models}
                     custom={Array.isArray(changes.custom_model_ids) ? changes.custom_model_ids as string[] : selected.custom_models}
                     disabled={disabled || models.loading} active={active}
+                    onTest={(model) => void testModel(model)} testingModel={test.busy ? testingModel : undefined} testDisabled={disabled || dirty || models.loading}
                     onChange={(model) => update('model', model)} onAdd={(model) => {
                       const current = Array.isArray(changes.custom_model_ids) ? changes.custom_model_ids as string[] : selected.custom_models;
                       update('custom_model_ids', [...new Set([...current, model])]); update('model', model);
@@ -138,6 +152,7 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
                     {models.loading ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}{t(models.loading ? 'gui.providers.fetchingModels' : 'gui.providers.fetchModels')}
                   </button>
                   {models.error && <Feedback message={models.error} />}
+                  {test.error && <Feedback message={test.error} />}
                 </div>
                 <details className="provider-advanced"><summary>{t('gui.providers.advanced')}<ChevronDown size={15} /></summary>
                   <div className="field"><label htmlFor="provider-api_format">{t('gui.providers.protocol')}</label><select id="provider-api_format" disabled={disabled || !selected.id.startsWith('custom_platform_')}

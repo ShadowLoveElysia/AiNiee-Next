@@ -2313,49 +2313,50 @@ async def switch_profile(request: ProfileSwitchRequest, http_request: Request):
 
 @app.post("/api/profiles/create", response_model=MessageResponse, response_model_exclude_unset=True, responses=ERROR_RESPONSES)
 async def create_profile(request: ProfileCreateRequest):
-    global _profiles_cache
+    with config_transaction():
+        global _profiles_cache
 
-    try:
-        new_path, new_name = resolve_profile_path(PROFILES_PATH, request.name)
-        base_name = sanitize_profile_name(request.base) if request.base else None
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    # Use injected handler if available
-    if profile_handlers["create"]:
         try:
-            profile_handlers["create"](new_name, base_name)
-            _profiles_cache = None
-            return {"message": f"Profile '{new_name}' created successfully (via host)"}
+            new_path, new_name = resolve_profile_path(PROFILES_PATH, request.name)
+            base_name = sanitize_profile_name(request.base) if request.base else None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+        # Use injected handler if available
+        if profile_handlers["create"]:
+            try:
+                profile_handlers["create"](new_name, base_name)
+                _profiles_cache = None
+                return {"message": f"Profile '{new_name}' created successfully (via host)"}
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=str(e))
+
+        if os.path.exists(new_path):
+            raise HTTPException(status_code=409, detail="Profile already exists")
+
+        # Determine base profile to copy from
+        if not base_name:
+            # Use active profile as base
+            _, config = get_config_mode()
+            base_name = config.get("active_profile", "default")
+
+        base_path, _ = resolve_profile_path(PROFILES_PATH, base_name)
+
+        try:
+            # Robust Creation Logic: Preset + Base -> New
+            final_config = load_master_preset()
+            if os.path.exists(base_path):
+                final_config = deep_merge(final_config, load_json_file(base_path, {}))
+            settings_only, _, _ = split_effective_config(final_config)
+            settings_only[PROFILE_ORIGIN_KEY] = profile_origin_for_new_profile(
+                load_effective_config(create_missing=False)
+            )
+            atomic_write_json(new_path, settings_only)
+
+            _profiles_cache = None # Invalidate cache
+            return {"message": f"Profile '{new_name}' created successfully"}
         except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
-
-    if os.path.exists(new_path):
-        raise HTTPException(status_code=409, detail="Profile already exists")
-
-    # Determine base profile to copy from
-    if not base_name:
-        # Use active profile as base
-        _, config = get_config_mode()
-        base_name = config.get("active_profile", "default")
-
-    base_path, _ = resolve_profile_path(PROFILES_PATH, base_name)
-
-    try:
-        # Robust Creation Logic: Preset + Base -> New
-        final_config = load_master_preset()
-        if os.path.exists(base_path):
-            final_config = deep_merge(final_config, load_json_file(base_path, {}))
-        settings_only, _, _ = split_effective_config(final_config)
-        settings_only[PROFILE_ORIGIN_KEY] = profile_origin_for_new_profile(
-            load_effective_config(create_missing=False)
-        )
-        atomic_write_json(new_path, settings_only)
-
-        _profiles_cache = None # Invalidate cache
-        return {"message": f"Profile '{new_name}' created successfully"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create profile: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to create profile: {e}")
 
 @app.post("/api/profiles/rename", response_model=MessageResponse, response_model_exclude_unset=True, responses=ERROR_RESPONSES)
 async def rename_profile(request: ProfileRenameRequest):
@@ -2622,9 +2623,11 @@ async def upload_file(file: UploadFile = File(...), policy: str = "default"):
     """Stage an upload without overwriting names or deleting before a successful save."""
     if policy not in {"default", "buffer", "overwrite"}:
         raise HTTPException(status_code=422, detail="Unknown upload policy.")
-    filename = Path((file.filename or "").replace("\\", "/")).name
-    if not filename or filename in {".", ".."} or any(c in filename for c in ("\0", ":")):
-        raise HTTPException(status_code=400, detail="Invalid file name.")
+    from ModuleFolders.Service.TaskRuntime.upload_staging import upload_name, write_upload
+    try:
+        filename = upload_name(file.filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid file name.") from exc
     config = _load_active_config_payload()
     try:
         limit = max(1, int(config.get("temp_file_limit", 10)))
@@ -2652,11 +2655,7 @@ async def upload_file(file: UploadFile = File(...), policy: str = "default"):
         staging = tempfile.TemporaryDirectory(prefix=".upload-", dir=root)
         staged_path = Path(staging.name) / "content"
         try:
-            with staged_path.open("xb") as output:
-                while chunk := await file.read(1024 * 1024):
-                    output.write(chunk)
-                output.flush()
-                os.fsync(output.fileno())
+            await write_upload(file, staged_path)
             from ModuleFolders.Service.Agent.ExternalAgentWriterLease import _interprocess_lock
             # Staging and publication share a filesystem. Serialize publishers
             # across loops/processes without requiring hard-link support.
@@ -4141,7 +4140,10 @@ from Tools.APIServer.maintenance_routes import router as maintenance_router
 from Tools.APIServer.host_routes import router as host_router
 from Tools.APIServer.file_browser_routes import router as file_browser_router
 from Tools.APIServer.provider_routes import router as provider_router
+from Tools.APIServer.prompt_routes import router as prompt_router
+from Tools.APIServer.task_record_routes import router as task_record_router
+from Tools.APIServer.upload_batch_routes import router as upload_batch_router
 
-for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router, provider_router):
+for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router, provider_router, prompt_router, task_record_router, upload_batch_router):
     app.include_router(domain_router)
 

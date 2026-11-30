@@ -17,8 +17,9 @@ console = Console()
 class ExportFlow:
     """缓存导出流程。"""
 
-    def __init__(self, host):
+    def __init__(self, host, output_console=None):
         self.host = host
+        self.console = output_console or console
 
     @property
     def i18n(self):
@@ -42,7 +43,7 @@ class ExportFlow:
             elif item.polished_text and item.polished_text.strip():
                 item.translation_status = TranslationStatus.POLISHED
 
-    def run_export_only(self, target_path=None, non_interactive=False, strict_export=None, glossary_impact=None, glossary_impact_suggestions=False, export_format=None):
+    def run_export_only(self, target_path=None, non_interactive=False, strict_export=None, glossary_impact=None, glossary_impact_suggestions=False, export_format=None, *, destination_path=None, source_path=None):
         from ModuleFolders.Infrastructure.Cache.CacheManager import CacheManager
 
         if target_path is None:
@@ -56,9 +57,9 @@ class ExportFlow:
         if selected_cache:
             cache_path = selected_cache
             output_path = os.path.dirname(os.path.dirname(cache_path))
-            target_path = self._infer_source_target(output_path)
+            target_path = source_path or self._infer_source_target(output_path)
             if not target_path and not glossary_impact:
-                console.print(
+                self.console.print(
                     f"[red]Unable to locate the original input for cache: {cache_path}[/red]"
                 )
                 return 1
@@ -66,7 +67,7 @@ class ExportFlow:
             target_path = self._maybe_switch_to_single_file(target_path)
 
         if not (selected_cache and glossary_impact) and not os.path.exists(target_path):
-            console.print(f"[red]Error: Input path '{target_path}' not found.[/red]")
+            self.console.print(f"[red]Error: Input path '{target_path}' not found.[/red]")
             return 1
 
         if not selected_cache:
@@ -94,14 +95,17 @@ class ExportFlow:
             return 1 if non_interactive else 0
 
         try:
-            with console.status(f"[cyan]{self.i18n.get('msg_export_started')}[/cyan]"):
+            if destination_path is not None:
+                output_path = os.path.abspath(destination_path)
+                os.makedirs(output_path, exist_ok=False)
+            with self.console.status(f"[cyan]{self.i18n.get('msg_export_started')}[/cyan]"):
                 if hasattr(self.host.cache_manager, "flush_pending_save"):
                     self.host.cache_manager.flush_pending_save()
                 project = CacheManager.read_from_file(cache_path)
                 if glossary_impact:
                     from ModuleFolders.Service.GlossaryAnalysis.GlossaryImpact import write_glossary_impact
                     report_path = write_glossary_impact(project, *glossary_impact, output_path)
-                    console.print(f"Glossary impact: {report_path}")
+                    self.console.print(f"Glossary impact: {report_path}")
                     if glossary_impact_suggestions:
                         import json
                         from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import TaskConfig
@@ -115,7 +119,7 @@ class ExportFlow:
                             project, json.loads(Path(report_path).read_text(encoding="utf-8")),
                             glossary_impact[1], config, output_path,
                         )
-                        console.print(f"Review suggestions generated: {result['suggestions']}; cache unchanged")
+                        self.console.print(f"Review suggestions generated: {result['suggestions']}; cache unchanged")
                     return 0
                 if self._is_proofread_cache(cache_path):
                     self._normalize_ai_proofread_status_for_export(project)
@@ -145,10 +149,10 @@ class ExportFlow:
                               allow_non_series_prompt=not non_interactive)
                 self._convert_output_format(output_path, target_path, non_interactive, export_format)
 
-            console.print(f"\n[green]✓ {self.i18n.get('msg_export_completed')}[/green]")
-            console.print(f"[dim]Output: {output_path}[/dim]")
+            self.console.print(f"\n[green]✓ {self.i18n.get('msg_export_completed')}[/green]")
+            self.console.print(f"[dim]Output: {output_path}[/dim]")
         except Exception as exc:
-            console.print(f"[red]Export Error: {exc}[/red]")
+            self.console.print(f"[red]Export Error: {exc}[/red]")
             return 1
 
         if not non_interactive:
@@ -217,11 +221,11 @@ class ExportFlow:
         elif non_interactive:
             return
         else:
-            console.print(f"\n[cyan]{self.i18n.get('msg_format_conversion_hint')}[/cyan]")
+            self.console.print(f"\n[cyan]{self.i18n.get('msg_format_conversion_hint')}[/cyan]")
             formats = ["epub", "mobi", "azw3", "fb2", "pdf", "txt", "docx", "htmlz"]
             for index, fmt in enumerate(formats, 1):
-                console.print(f"  [cyan]{index}.[/] {fmt.upper()}")
-            console.print(f"  [dim]0.[/] {self.i18n.get('opt_none')}")
+                self.console.print(f"  [cyan]{index}.[/] {fmt.upper()}")
+            self.console.print(f"  [dim]0.[/] {self.i18n.get('opt_none')}")
             choice = IntPrompt.ask(
                 self.i18n.get("prompt_select_output_format"),
                 choices=[str(index) for index in range(len(formats) + 1)],
@@ -245,7 +249,7 @@ class ExportFlow:
         if not calibre_path:
             if export_format is not None:
                 raise RuntimeError("Requested ebook conversion requires Calibre")
-            console.print("[dim]Format conversion skipped: Calibre unavailable.[/dim]")
+            self.console.print("[dim]Format conversion skipped: Calibre unavailable.[/dim]")
             return
         for epub_name in epub_files:
             src_path = os.path.join(output_path, epub_name)
@@ -260,28 +264,28 @@ class ExportFlow:
                     timeout=300,
                 )
                 if result.returncode == 0:
-                    console.print(f"[green]✓ Converted: {os.path.basename(dst_path)}[/green]")
+                    self.console.print(f"[green]✓ Converted: {os.path.basename(dst_path)}[/green]")
                 else:
                     if export_format is not None:
                         raise RuntimeError("Requested ebook conversion failed")
                     detail = (result.stderr or result.stdout or "").strip()[:200]
-                    console.print(f"[yellow]Conversion warning: {detail}[/yellow]")
+                    self.console.print(f"[yellow]Conversion warning: {detail}[/yellow]")
             except Exception as exc:
                 if export_format is not None:
                     raise RuntimeError("Requested ebook conversion failed") from exc
-                console.print(f"[yellow]Conversion error: {exc}[/yellow]")
+                self.console.print(f"[yellow]Conversion error: {exc}[/yellow]")
 
     def _select_target_path(self):
         last_path = self.host.config.get("label_input_path")
         can_resume = last_path and os.path.exists(last_path)
 
-        console.clear()
+        self.console.clear()
         menu_text = f"1. {self.i18n.get('mode_single_file')}\n2. {self.i18n.get('mode_batch_folder')}"
         if can_resume:
             short_path = last_path if len(last_path) < 40 else "..." + last_path[-37:]
             menu_text += f"\n3. {self.i18n.get('mode_resume').format(short_path)}"
 
-        console.print(Panel(menu_text, title=f"[bold]{self.i18n.get('menu_export_only')}[/bold]", expand=False))
+        self.console.print(Panel(menu_text, title=f"[bold]{self.i18n.get('menu_export_only')}[/bold]", expand=False))
 
         choices = ["0", "1", "2"]
         if can_resume:
@@ -319,14 +323,14 @@ class ExportFlow:
             default=True,
         ):
             target_path = candidates[0]
-            console.print(f"[dim]Switched target to file: {target_path}[/dim]")
+            self.console.print(f"[dim]Switched target to file: {target_path}[/dim]")
         return target_path
 
     def _resolve_cache_path(self, cache_path, proofread_cache_path, non_interactive):
         while not os.path.exists(cache_path):
-            console.print(f"\n[yellow]Cache not found at default path: {cache_path}[/yellow]")
+            self.console.print(f"\n[yellow]Cache not found at default path: {cache_path}[/yellow]")
             if non_interactive:
-                console.print("[red]Aborting in non-interactive mode.[/red]")
+                self.console.print("[red]Aborting in non-interactive mode.[/red]")
                 return None
 
             output_path = Prompt.ask(self.i18n.get("msg_enter_output_path")).strip().strip('"').strip("'")
@@ -343,12 +347,12 @@ class ExportFlow:
             proofread_cache_path = os.path.join(output_path, "cache", "AinieeCacheData_proofread.json")
 
         if os.path.exists(proofread_cache_path) and not non_interactive:
-            console.print("\n[cyan]检测到AI校对版本的cache文件[/cyan]")
-            console.print("  [1] 使用原始翻译版本")
-            console.print("  [2] 使用AI校对版本 (推荐)")
+            self.console.print("\n[cyan]检测到AI校对版本的cache文件[/cyan]")
+            self.console.print("  [1] 使用原始翻译版本")
+            self.console.print("  [2] 使用AI校对版本 (推荐)")
             cache_choice = IntPrompt.ask("请选择", choices=["1", "2"], default=2, show_choices=False)
             if cache_choice == 2:
-                console.print("[green]将使用AI校对版本导出[/green]")
+                self.console.print("[green]将使用AI校对版本导出[/green]")
                 return proofread_cache_path
 
         return cache_path

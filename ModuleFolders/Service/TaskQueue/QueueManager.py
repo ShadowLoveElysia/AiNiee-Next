@@ -2097,6 +2097,12 @@ class QueueManager(Base):
                 output_policy_confirmed=getattr(task, "output_policy_confirmed", False),
                 export_format=getattr(task, "export_format", None),
             )
+            if getattr(cli_menu, "_last_execution_record", None):
+                try:
+                    from ModuleFolders.Service.TaskRuntime.task_records import save_queue_step
+                    save_queue_step(task, cli_menu._last_execution_record, bool(task_ok))
+                except (OSError, ValueError):
+                    self.warning("Execution statistics could not be saved.")
             if not task_ok:
                 if getattr(task, "execution_mode", "default_api") == "external_agent":
                     task.status = "waiting_for_agent"
