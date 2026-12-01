@@ -294,5 +294,8 @@
   "setting_webserver_allowed_origins": "WebServer 允许来源（防 CSRF 边界）",
   "setting_webserver_allowed_origins_desc": "反向代理场景下可选的可信 HTTP/HTTPS 来源（逗号分隔）；请仅填入明确受控的域名以防跨域风险。",
   "setting_webserver_port": "WebServer 端口（1–65535，重启生效）",
-  "setting_webserver_port_desc": "WebServer 监听端口号（1–65535）；修改后通常需重启服务且确认目标端口未被占用。"
+  "setting_webserver_port_desc": "WebServer 监听端口号（1–65535）；修改后通常需重启服务且确认目标端口未被占用。",
+  "setting_batch_parallel_enabled": "多本并发处理（默认关闭）",
+  "setting_max_parallel_books": "书籍并发上限（默认值）",
+  "setting_batch_concurrency_warning_threshold": "API 总并发警告阈值（非硬上限）"
 }
