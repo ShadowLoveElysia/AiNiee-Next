@@ -1,4 +1,8 @@
 export interface ExecutionRecord {
+  is_batch?: boolean;
+  batch_id?: string;
+  books?: unknown[];
+  batch_snapshot?: unknown;
   task_id: string;
   input_path: string;
   output_path?: string | null;

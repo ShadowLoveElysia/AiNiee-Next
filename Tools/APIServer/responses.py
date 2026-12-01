@@ -294,6 +294,7 @@ class QueueRawResponse(ResponseRecord):
 
 
 class QueueItemResponse(ResponseRecord):
+    batch: dict[str, Any] | None = None
     workflow_steps: list[dict[str, Any]] = []
     strict_export: bool | None = None
     output_policy: str | None = None

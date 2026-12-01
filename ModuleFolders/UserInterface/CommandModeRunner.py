@@ -154,11 +154,24 @@ def _skills_task_argument_names(args) -> list[str]:
         ("tokens", "--tokens"),
         ("pre_lines", "--pre-lines"),
         ("_task_api_key_ephemeral", "AINIEE_WEB_TASK_API_KEY"),
+        ("multi_book", "--multi-book"),
+        ("batch_input", "--batch-input"),
+        ("batch_manifest", "--batch-manifest"),
+        ("batch_resume", "--batch-resume"),
+        ("batch_volumes", "--batch-volumes"),
+        ("max_parallel_books", "--max-parallel-books"),
+        ("batch_book_policy", "--batch-book-policy"),
+        ("batch_risk_policy", "--batch-risk-policy"),
+        ("batch_risk_confirmed", "--batch-risk-confirmed"),
+        ("batch_incremental_policy", "--batch-incremental-policy"),
+        ("batch_confirm", "--batch-confirm"),
+        ("batch_preflight_only", "--batch-preflight-only"),
+        ("batch_enqueue", "--batch-enqueue"),
     )
     invalid = []
     for attribute, label in candidates:
         value = getattr(args, attribute, None)
-        if value not in (None, False, ""):
+        if value not in (None, False, "", [], {}):
             invalid.append(label)
     transport = getattr(args, "mcp_transport", "stdio")
     if transport not in (None, "", "stdio"):
@@ -384,6 +397,14 @@ class CommandModeRunner:
         if getattr(args, "glossary_impact", None) and args.task != "export":
             console.print("[red]--glossary-impact requires export and a cached project.[/red]")
             return 2
+        from ModuleFolders.UserInterface.BatchTaskTerminal import BatchTaskTerminal, batch_requested
+        try:
+            use_batch = batch_requested(args, self.host.config)
+        except TaskContractError as exc:
+            console.print(str(exc), style="red", markup=False)
+            return 2
+        if use_batch:
+            return BatchTaskTerminal(self.host, console=console).run(args)
         if (getattr(args, "runtime_overrides", None) or getattr(args, "step_overrides", None)
                 or getattr(args, "workflow_file", None) or getattr(args, "workflow_steps", None)
                 or (args.task == "queue" and getattr(args, "strict_export", False))) and not getattr(args, "manga", False):

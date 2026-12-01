@@ -6,6 +6,7 @@ import os
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import apply_runtime_overrides, task_runtime_overrides
+from ModuleFolders.Infrastructure.SensitiveData import sanitize_sensitive_data
 
 
 def capture(spec):
@@ -28,10 +29,12 @@ def current(manager):
     detail = getattr(manager, "execution_detail", None)
     if not detail or not manager.task_id:
         return None
-    return {**deepcopy(detail), "task_id": manager.task_id, "status": manager._canonical_status(),
+    if isinstance(detail.get("batch"), dict):
+        detail = {**capture_batch(detail["batch"]), "batch_snapshot": deepcopy(detail.get("batch_snapshot"))}
+    return sanitize_sensitive_data({**deepcopy(detail), "task_id": manager.task_id, "status": manager._canonical_status(),
             "started_at": manager.started_at, "finished_at": manager.finished_at,
             "elapsed_seconds": manager.stats.get("elapsedTime") if manager.started_at else None,
-            "total_tokens": manager.stats.get("totalTokens") if manager.started_at else None}
+            "total_tokens": manager.stats.get("totalTokens") if manager.started_at else None})
 
 
 def _path():
@@ -50,7 +53,25 @@ def save(record):
     if not record or not record.get("input_path"):
         return
     records = [item for item in saved_records() if item["task_id"] != record["task_id"]]
-    profiles.atomic_write_json(str(_path()), {"records": (records + [record])[-100:]})
+    profiles.atomic_write_json(str(_path()), {"records": (records + [sanitize_sensitive_data(record)])[-100:]})
+
+
+def capture_batch(approved):
+    books = [{key: deepcopy(book.get(key)) for key in (
+        "child_id", "input_path", "output_path", "volume", "series", "phase_concurrency",
+    )} for book in approved.get("books", [])]
+    return {"input_path": books[0]["input_path"] if books else None, "task_type": approved.get("task_type"),
+            "is_batch": True, "batch_id": approved.get("batch_id"), "book_limit": approved.get("book_limit"),
+            "preflight_version": approved.get("preflight_version"), "books": books}
+
+
+def save_batch(approved, snapshot, *, task_id=None, run_id=None):
+    record = {**capture_batch(approved), "task_id": task_id or approved.get("batch_id"), "run_id": run_id,
+              "status": snapshot.get("status", "failed"), "batch_snapshot": deepcopy(snapshot),
+              "finished_at": datetime.now(timezone.utc).isoformat()}
+    counters = snapshot.get("stats", snapshot.get("metrics", {}))
+    record["total_tokens"] = counters.get("total_tokens", counters.get("totalTokens"))
+    save(record)
 
 
 def completed_step(host, role, input_path, output_path, statistics):

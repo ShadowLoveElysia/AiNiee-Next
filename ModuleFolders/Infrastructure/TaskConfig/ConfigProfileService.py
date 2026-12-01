@@ -428,6 +428,9 @@ def load_effective_config(
 
         effective["active_profile"] = profile_name
         effective["active_rules_profile"] = rules_profile_name
+        from ModuleFolders.Infrastructure.TaskConfig.ConfigRegistry import get_default_value
+        for key in ("batch_parallel_enabled", "max_parallel_books", "batch_concurrency_warning_threshold"):
+            effective.setdefault(key, get_default_value(key))
         if interface_language and not effective.get("interface_language"):
             effective["interface_language"] = interface_language
         sync_sdk_request_mode_config(

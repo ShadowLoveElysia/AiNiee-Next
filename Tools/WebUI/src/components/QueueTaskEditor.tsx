@@ -9,6 +9,7 @@ import { Feedback } from './Feedback';
 import { SchemaField } from './SchemaField';
 import { QueueRuntimeOverrides } from './QueueRuntimeOverrides';
 import { CUSTOM_LANGUAGE, isKnownLanguage, LanguageField } from './LanguageField';
+import { BatchQueueTaskEditor } from './BatchQueueTaskEditor';
 
 type Values = Partial<QueueTaskParameters>;
 type Choice = readonly [string, string];
@@ -64,10 +65,10 @@ function QueueLanguage({ kind, value, disabled, issue, onChange }: {
   </div>;
 }
 
-export function QueueTaskEditor({ api, item, disabled = false, onClose, onSaved }: {
-  api: ApiClient; item?: QueueRecord; disabled?: boolean; onClose: () => void; onSaved: () => void;
+function SingleQueueTaskEditor({ api, item, disabled = false, onClose, onSaved, onBatch, active = true }: {
+  api: ApiClient; item?: QueueRecord; disabled?: boolean; onClose: () => void; onSaved: () => void; onBatch?: () => void; active?: boolean;
 }) {
-  const taskTypes: readonly Choice[] = [['translate', t('gui.tasks.type.translate')], ['polish', t('gui.tasks.type.polish')], ['all_in_one', t('gui.tasks.type.all_in_one')]];
+  const taskTypes: readonly Choice[] = [['translate', t('gui.tasks.type.translate')], ['polish', t('gui.tasks.type.polish')], ['all_in_one', t('gui.tasks.type.all_in_one')], ...(onBatch ? [['batch', t('gui.tasks.type.batch')] as const] : [])];
   const numericFields: EditorField[] = [
     { key: 'threads', label: t('gui.queue.threads'), type: 'int' }, { key: 'retry', label: t('gui.queue.retry'), type: 'int' },
     { key: 'timeout', label: t('gui.queue.timeout'), type: 'int' }, { key: 'rounds', label: t('gui.queue.rounds'), type: 'int' },
@@ -96,10 +97,12 @@ export function QueueTaskEditor({ api, item, disabled = false, onClose, onSaved 
   const platforms = useResource<{ name: string }[]>(api, '/system/platforms');
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
-    return () => { request.current?.abort(); element?.close(); };
-  }, []);
+    if (active) element?.showModal(); else element?.close();
+    return () => element?.close();
+  }, [active]);
+  useEffect(() => () => request.current?.abort(), []);
   const change = (key: QueueFieldKey, value: unknown) => {
+    if (key === 'task_type' && value === 'batch') { onBatch?.(); return; }
     setValues((current) => ({ ...current, [key]: value,
       ...(['output_policy', 'output_path'].includes(key) ? { output_policy_confirmed: false } : {}),
     }));
@@ -193,4 +196,10 @@ export function QueueTaskEditor({ api, item, disabled = false, onClose, onSaved 
       </footer>
     </form>
   </dialog>;
+}
+
+export function QueueTaskEditor(props: { api: ApiClient; item?: QueueRecord; disabled?: boolean; active?: boolean; onClose: () => void; onSaved: () => void }) {
+  const [batch, setBatch] = useState(!!props.item?.batch);
+  return batch ? <BatchQueueTaskEditor {...props} onSingle={!props.item ? () => setBatch(false) : undefined} />
+    : <SingleQueueTaskEditor {...props} onBatch={!props.item ? () => setBatch(true) : undefined} />;
 }

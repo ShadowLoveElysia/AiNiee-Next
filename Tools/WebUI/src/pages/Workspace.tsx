@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { ChevronRight, FileText, History, Languages, ListPlus, LoaderCircle, PenLine, Pin, Play } from 'lucide-react';
+import { ChevronRight, FileText, History, Languages, ListPlus, LoaderCircle, PenLine, Pin, Play, X } from 'lucide-react';
 import { ApiClient } from '../api/client';
 import type { RecentProjects, RecentProject, SystemMode, TaskRequest, TaskType } from '../api/contracts';
 import { useTaskSubmission } from '../api/useTaskSubmission';
@@ -10,45 +10,76 @@ import { Feedback, QuietLoading } from '../components/Feedback';
 import { FileImport, fileName, type DraftFile } from '../components/FileImport';
 import { PathField } from '../components/PathField';
 import { TaskRecordActions } from '../components/TaskRecordActions';
+import { BatchPreflightDialog, type BatchCheckDraft } from '../components/BatchPreflightDialog';
+import { ImportedFileCard } from '../components/ImportedFileCard';
+import type { BatchRequest } from '../api/batchContracts';
 
-export interface Draft { file?: DraftFile; taskType: TaskType; profile: string; rulesProfile?: string; source: string; target: string; customSource: string; customTarget: string; outputPath: string }
+export interface Draft {
+  file?: DraftFile; taskType: TaskType; profile: string; rulesProfile?: string; source: string; target: string;
+  customSource: string; customTarget: string; outputPath: string; batchEnabled?: boolean; batchFiles?: DraftFile[];
+  batchBookLimit?: string; batchCheck?: BatchCheckDraft;
+}
 
 export function Workspace({ api, draft, onDraft, kind, active = true }: { api: ApiClient; draft: Draft; onDraft: Dispatch<SetStateAction<Draft>>; kind: 'translate' | 'polish'; active?: boolean }) {
   const profiles = useResource<string[]>(api, '/profiles', active);
   const rules = useResource<string[]>(api, '/rules_profiles', active);
   const projects = useResource<RecentProjects>(api, '/system/recent-projects', active);
   const mode = useResource<SystemMode>(api, '/system/mode', active);
+  const config = useResource<Record<string, unknown>>(api, '/config', active);
   const [uploading, setUploading] = useState(false);
   const outputOptions = useRef<HTMLDetailsElement>(null);
   const submission = useTaskSubmission(api);
   const [localIssues, setLocalIssues] = useState<Record<string, string>>({});
+  const [batchDestination, setBatchDestination] = useState<'run' | 'queue'>();
+  const [batchRequest, setBatchRequest] = useState<BatchRequest>();
   const issues = { ...submission.issues, ...localIssues };
   useEffect(() => { if (issues.output_path && outputOptions.current) outputOptions.current.open = true; }, [issues.output_path]);
   const invalidate = () => { submission.reset(); setLocalIssues({}); };
-  const update = (value: Partial<Draft>) => { invalidate(); onDraft((current) => ({ ...current, ...value })); };
+  const update = (value: Partial<Draft>) => { invalidate(); onDraft((current) => ({ ...current, ...value,
+    batchCheck: { volumes: current.batchCheck?.volumes || {}, decisions: {} },
+  })); };
   const readOnly = mode.data?.mode !== 'full' || !!mode.error;
   const disabled = readOnly || submission.busy;
+  const batchEnabled = draft.batchEnabled ?? config.data?.batch_parallel_enabled === true;
+  const batchFiles = draft.batchFiles ?? (draft.file ? [draft.file] : []);
+  const bookLimit = draft.batchBookLimit ?? (typeof config.data?.max_parallel_books === 'number' ? String(config.data.max_parallel_books) : '');
+  const batchCheck = draft.batchCheck || { volumes: {}, decisions: {} };
+  const changeBatchFiles = (files: DraftFile[]) => {
+    invalidate();
+    onDraft((current) => ({ ...current, batchFiles: files, batchCheck: { volumes: current.batchCheck?.volumes || {},
+      decisions: { incremental_policy: current.batchCheck?.decisions.incremental_policy,
+        risk_policy: current.batchCheck?.decisions.risk_policy === 'auto' ? 'auto' : undefined },
+    } }));
+  };
+  const addBatchFiles = (files: DraftFile[]) => changeBatchFiles([...batchFiles, ...files.filter((file) => !batchFiles.some((existing) => existing.path === file.path))]);
   const selectProject = (project: RecentProject) => update({
     file: { name: fileName(project.path), path: project.path }, profile: project.profile,
+    ...(batchEnabled ? { batchFiles: [{ name: fileName(project.path), path: project.path }] } : {}),
     rulesProfile: project.rules_profile, source: 'auto', target: '', customSource: '', customTarget: '',
   });
   const start = (destination: 'run' | 'queue') => {
     if (disabled || uploading) return;
     const errors: Record<string, string> = {};
-    if (!draft.file) errors.input_path = t('gui.workspace.selectInput');
+    if (batchEnabled ? !batchFiles.length : !draft.file) errors.input_path = t('gui.workspace.selectInput');
+    if (batchEnabled && (!/^[1-9]\d*$/.test(bookLimit) || !Number.isSafeInteger(Number(bookLimit)))) errors.batch_limit = t('gui.batch.invalidLimit');
     const source = draft.source === CUSTOM_LANGUAGE ? draft.customSource.trim() : draft.source;
     const target = draft.target === CUSTOM_LANGUAGE ? draft.customTarget.trim() : draft.target;
     if (!source) errors.source_lang = t('gui.workspace.enterSource');
     if (draft.target === CUSTOM_LANGUAGE && !target) errors.target_lang = t('gui.workspace.enterTarget');
     setLocalIssues(errors);
-    if (Object.keys(errors).length || !draft.file) return;
+    if (Object.keys(errors).length || (!draft.file && !batchEnabled)) return;
     const body: TaskRequest = {
-      task_type: draft.taskType, input_path: draft.file.path, source_lang: source,
+      task_type: draft.taskType, input_path: batchEnabled ? batchFiles[0].path : draft.file!.path, source_lang: source,
       ...(target ? { target_lang: target } : {}),
       ...(draft.profile ? { profile: draft.profile } : {}),
       ...(draft.rulesProfile ? { rules_profile: draft.rulesProfile } : {}),
       ...(draft.outputPath.trim() ? { output_path: draft.outputPath.trim() } : {}),
     };
+    if (batchEnabled) {
+      const { input_path: _input, ...shared } = body;
+      setBatchRequest({ ...shared, inputs: batchFiles.map((file) => ({ input_path: file.path })), max_parallel_books: Number(bookLimit) });
+      setBatchDestination(destination); return;
+    }
     void submission.submit(body, destination);
   };
 
@@ -59,12 +90,33 @@ export function Workspace({ api, draft, onDraft, kind, active = true }: { api: A
         <div className="panel-heading"><span className="section-icon">{kind === 'translate' ? <Languages size={20} /> : <PenLine size={20} />}</span><h2 id={`${kind}-prepare-title`}>{t(kind === 'translate' ? 'gui.workspace.prepareTranslate' : 'gui.workspace.preparePolish')}</h2></div>
         {mode.error && <Feedback message={mode.error} retry={mode.retry} />}
         {mode.data?.mode === 'monitor' && <Feedback message={t('gui.workspace.readOnly')} />}
-        <FileImport api={api} file={draft.file} disabled={disabled} onFile={(file) => update({ file })}
-          onBusy={setUploading} issue={issues.input_path} onInvalidate={invalidate} />
+        {config.error && <Feedback message={config.error} retry={config.retry} />}
+        <FileImport api={api} file={batchEnabled ? undefined : draft.file} disabled={disabled} onFile={(file) => batchEnabled ? file && addBatchFiles([file]) : update({ file })}
+          onFiles={batchEnabled ? addBatchFiles : undefined} batchUpload={batchEnabled} onBusy={setUploading} issue={issues.input_path} onInvalidate={invalidate} />
+        {batchEnabled && batchFiles.length > 0 && <div className="workspace-batch-files" aria-label={t('gui.batch.selectedCount', { count: batchFiles.length })}>
+          {batchFiles.map((file) => <ImportedFileCard key={file.path} file={file} disabled={disabled || uploading} hideActions onReplace={() => {}} onRemove={() => {}}>
+            <button type="button" className="icon-button" aria-label={t('gui.fileImport.remove') + ': ' + file.name} disabled={disabled || uploading}
+              onClick={() => changeBatchFiles(batchFiles.filter((existing) => existing.path !== file.path))}><X size={17} /></button>
+          </ImportedFileCard>)}
+        </div>}
         <form onSubmit={(event) => { event.preventDefault(); start('run'); }}>
           <fieldset disabled={disabled} className="task-fields">
           {kind === 'translate' && <label className="combined-task-option"><input type="checkbox" checked={draft.taskType === 'all_in_one'}
             onChange={(event) => update({ taskType: event.target.checked ? 'all_in_one' : 'translate' })} />{t('gui.workspace.translateAndPolish')}</label>}
+          <div className="workspace-batch-options">
+            <label className="combined-task-option"><input type="checkbox" checked={batchEnabled} disabled={disabled || uploading || (!config.data && config.loading)}
+              onChange={(event) => update({ batchEnabled: event.target.checked })} />{t('gui.batch.enabled')}</label>
+          </div>
+          {batchEnabled && <label className="workspace-book-limit workspace-book-limit-row" htmlFor={`${kind}-book-limit`}>{t('gui.batch.bookLimit')}
+            <input id={`${kind}-book-limit`} inputMode="numeric" value={bookLimit} disabled={disabled || uploading} aria-invalid={!!issues.batch_limit}
+              onChange={(event) => {
+                invalidate(); const value = event.target.value;
+                onDraft((current) => ({ ...current, batchBookLimit: value, batchCheck: { ...current.batchCheck, volumes: current.batchCheck?.volumes || {},
+                  decisions: { ...current.batchCheck?.decisions, book_policy: undefined, risk_policy: current.batchCheck?.decisions.risk_policy === 'auto' ? 'auto' : undefined, risk_confirmed: false },
+                } }));
+              }} />
+          </label>}
+          {issues.batch_limit && <Feedback message={issues.batch_limit} />}
           <div className="task-configuration-row">
           <div className="field"><label htmlFor={`${kind}-profile`}>{t('gui.workspace.profile')}</label>
             <select id={`${kind}-profile`} value={draft.profile} aria-invalid={!!issues.profile} onChange={(event) => update({ profile: event.target.value })}>
@@ -141,6 +193,8 @@ export function Workspace({ api, draft, onDraft, kind, active = true }: { api: A
         </button><TaskRecordActions api={api} active={active} disabled={disabled || uploading} reference={{ inputPath: project.path, profile: project.profile, rulesProfile: project.rules_profile }} /></div>)}</div>
       </section>
     </div>
+    <BatchPreflightDialog api={api} active={active && !!batchDestination} request={batchRequest} destination={batchDestination || 'run'} draft={batchCheck}
+      onDraft={(value) => onDraft((current) => ({ ...current, batchCheck: value }))} onClose={() => setBatchDestination(undefined)} />
   </div>;
 }
 

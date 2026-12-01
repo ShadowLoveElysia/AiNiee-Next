@@ -1,0 +1,14 @@
+.task-lists { display: contents; }
+.tasks-layout.has-batch-console { grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr); gap: 22px; }
+.has-batch-console > .task-lists { display: grid; gap: 24px; min-width: 0; }
+.has-batch-console .queue-panel { min-width: 0; padding: 20px; }
+.has-batch-console .queue-heading { flex-wrap: wrap; gap: 10px; }
+.has-batch-console .queue-heading h2 { margin-right: auto; }
+.has-batch-console .queue-add-button { margin-left: 0; }
+.has-batch-console .queue-header, .has-batch-console .queue-row { grid-template-columns: minmax(0, 1fr) 62px 74px 24px; gap: 6px; padding-left: 6px; padding-right: 6px; font-size: 12px; }
+.has-batch-console .queue-name button { gap: 7px; }
+.has-batch-console .queue-name svg { flex-shrink: 0; }
+.has-batch-console .queue-row > span, .has-batch-console .queue-header > span { min-width: 0; overflow-wrap: anywhere; }
+.has-batch-console .status-badge { max-width: 100%; white-space: normal; line-height: 1.4; }
+.history-batch-open { margin: 12px 0 0; }
+@media (max-width: 1060px) { .tasks-layout.has-batch-console { grid-template-columns: minmax(0, 1fr); } .has-batch-console > .task-lists { grid-template-columns: minmax(0, 1fr); } }

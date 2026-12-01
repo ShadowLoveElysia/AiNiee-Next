@@ -96,7 +96,8 @@ class QueueTaskItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_type: str | int
-    input_path: str
+    input_path: str | None = None
+    batch: Optional[Dict[str, Any]] = None
     execution_mode: Optional[str] = "default_api"
     output_path: Optional[str] = None
     profile: Optional[str] = None
@@ -132,7 +133,7 @@ class QueueTaskItem(BaseModel):
     status: Optional[str] = "waiting"
 
     def to_task_spec(self) -> TaskSpec:
-        payload = self.model_dump(exclude={"status"}, exclude_none=True)
+        payload = self.model_dump(exclude={"status", "batch"}, exclude_none=True)
         return TaskSpec.from_mapping(payload)
 
 
@@ -142,6 +143,7 @@ class QueueTaskUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_type: Optional[str | int] = None
+    batch: Optional[Dict[str, Any]] = None
     input_path: Optional[str] = None
     execution_mode: Optional[str] = None
     output_path: Optional[str] = None

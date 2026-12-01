@@ -36,6 +36,10 @@ class TaskQueueMenu:
     def i18n(self):
         return self.host.i18n
 
+    def _batch_text(self, key, default):
+        value = self.i18n.get(key)
+        return default if not value or value == key else value
+
     def show(self):
         from ModuleFolders.Service.TaskQueue.QueueManager import QueueManager
 
@@ -82,7 +86,9 @@ class TaskQueueMenu:
         for index, task in enumerate(queue_manager.tasks):
             status_style = "green" if task.status == "completed" else "yellow" if task.status in {"running", "workflow", "partial"} else "dim"
             type_str = self._get_task_type_tag(task.task_type)
-            if getattr(task, "workflow_steps", None):
+            if getattr(task, "batch", None) is not None:
+                details = f"{len(task.batch.get('books', []))} books | {task.batch.get('book_limit')} parallel"
+            elif getattr(task, "workflow_steps", None):
                 details = (
                     f"{task.profile or 'def'}/{task.rules_profile or 'def'} | "
                     f"{describe_workflow_steps(task.workflow_steps, self.i18n)}"
@@ -147,6 +153,14 @@ class TaskQueueMenu:
             3: TaskType.TRANSLATE_AND_POLISH,
         }
         task_type = type_map[task_choice]
+        mode = IntPrompt.ask(
+            self._batch_text("batch_queue_mode", "1. Single input / 2. Multi-book batch"),
+            choices=["1", "2"], default=1, show_choices=False,
+        )
+        if mode == 2:
+            from ModuleFolders.UserInterface.BatchTaskTerminal import BatchTaskTerminal
+            BatchTaskTerminal(self.host).run_interactive(task_type, enqueue=True)
+            return
         start_path = self.config.get("label_input_path", ".")
         input_path = self.host.file_selector.select_path(start_path=start_path)
         if input_path:
@@ -175,6 +189,19 @@ class TaskQueueMenu:
                 return
             revision = queue_manager.revision
             task = copy.deepcopy(queue_manager.tasks[index])
+        if getattr(task, "batch", None) is not None:
+            from ModuleFolders.Service.TaskQueue.QueueManager import QueueTaskItem
+            from ModuleFolders.UserInterface.BatchTaskTerminal import BatchTaskTerminal
+            payload = copy.deepcopy(task.batch.get("request", {}))
+            payload["decisions"] = {key: value for key, value in payload.get("decisions", {}).items()
+                                    if key not in {"confirmed", "risk_confirmed"}}
+            approved = BatchTaskTerminal(self.host).review_payload(payload, enqueue=True)
+            if approved is not None:
+                replacement = QueueTaskItem.from_batch(approved, task_id=task.task_id)
+                saved = queue_manager.update_task(task.task_id, replacement, expected_revision=revision)
+                message = "msg_queue_task_added_default" if saved else "msg_operation_failed"
+                console.print(self.i18n.get(message), style="green" if saved else "red", markup=False)
+            return
         console.print(
             Panel(
                 f"[bold]{self.i18n.get('menu_queue_edit_fine')}[/bold]: "

@@ -174,7 +174,7 @@ class QueueTaskItem:
                  trigger_file_path=None, trigger_file_name=None, trigger_detected_at=None,
                  series_incremental=False, series_key=None, series_volume=None, extra=None,
                  task_id=None, runtime_overrides=None, step_overrides=None, strict_export=None,
-                 output_policy=None, output_policy_confirmed=False, export_format=None):
+                 output_policy=None, output_policy_confirmed=False, export_format=None, batch=None):
         spec = TaskSpec.from_mapping(
             {
                 "task_type": task_type,
@@ -218,7 +218,7 @@ class QueueTaskItem:
             setattr(self, field_name, value)
         self.resume_explicit = bool(resume_explicit) if resume_explicit is not None else None
         self.workflow_steps = spec.workflow_steps
-        if not self.workflow_steps and (spec.runtime_overrides or spec.step_overrides):
+        if batch is None and not self.workflow_steps and (spec.runtime_overrides or spec.step_overrides):
             kinds = ["translate", "polish"] if spec.task_type == "all_in_one" else [spec.task_type]
             self.workflow_steps = [{"id": kind, "type": kind} for kind in kinds]
         self.source = source
@@ -233,7 +233,19 @@ class QueueTaskItem:
         self.series_key = series_key
         self.series_volume = series_volume
         self.extra = copy.deepcopy(extra) if isinstance(extra, dict) else {}
-        if (self.runtime_overrides or self.step_overrides or any(step.get("runtime_overrides") for step in self.workflow_steps)) and "runtime_snapshot" not in self.extra:
+        self.batch = copy.deepcopy(batch) if batch is not None else None
+        if self.batch is not None:
+            from ModuleFolders.Service.BatchTask.preflight import validate_approval_integrity
+            try:
+                self.batch = validate_approval_integrity(self.batch)
+                approved_spec = TaskSpec.from_mapping(self.batch["books"][0]["task_spec"])
+            except (ValueError, TypeError, KeyError, IndexError) as exc:
+                raise TaskContractError("Queue batches require an intact approved preflight declaration") from exc
+            if spec.to_mapping() != approved_spec.to_mapping():
+                raise TaskContractError("Batch parameters changed; run preflight again")
+            if self.execution_mode != "default_api":
+                raise TaskContractError("Queue batches require the default API execution mode")
+        if self.batch is None and (self.runtime_overrides or self.step_overrides or any(step.get("runtime_overrides") for step in self.workflow_steps)) and "runtime_snapshot" not in self.extra:
             from ModuleFolders.Infrastructure.TaskConfig.RuntimeSnapshot import snapshot_for_task
             self.extra["runtime_snapshot"] = snapshot_for_task({**spec.to_mapping(), "workflow_steps": self.workflow_steps})
         
@@ -253,9 +265,18 @@ class QueueTaskItem:
         except (AttributeError, TypeError, ValueError):
             return str(uuid.uuid4())
 
+    @classmethod
+    def from_batch(cls, approved, *, task_id=None):
+        if not isinstance(approved, dict) or not approved.get("books"):
+            raise TaskContractError("An approved batch requires at least one book")
+        fields = TaskSpec.from_mapping(approved["books"][0]["task_spec"]).to_queue_fields()
+        return cls(**fields, task_id=task_id, batch=approved)
+
     def to_runtime_dict(self):
         """Return the full in-memory task, including temporary credential overrides."""
         data = copy.deepcopy({k: v for k, v in vars(self).items() if not k.startswith('_')})
+        if self.batch is None:
+            data.pop("batch", None)
         if self.resume_explicit is False or (
             self.resume_explicit is None and self.workflow_steps
         ):
@@ -516,7 +537,7 @@ class QueueManager(Base):
                 backup_temporary_path = f"{backup_path}.{os.getpid()}.{threading.get_ident()}.tmp"
                 try:
                     shutil.copyfile(queue_path, backup_temporary_path)
-                    with open(backup_temporary_path, "rb") as backup_file:
+                    with open(backup_temporary_path, "r+b") as backup_file:
                         os.fsync(backup_file.fileno())
                     os.replace(backup_temporary_path, backup_path)
                 finally:
@@ -757,8 +778,13 @@ class QueueManager(Base):
             if not self.can_modify_task(index):
                 self.last_save_error = "locked"
                 return False
+            old_batch = getattr(self.tasks[index], "batch", None)
+            if old_batch is not None and task_item.batch == old_batch:
+                if task_item.to_task_spec().to_mapping() != self.tasks[index].to_task_spec().to_mapping():
+                    self.last_save_error = "batch_preflight_required"
+                    return False
             try:
-                if task_item.runtime_overrides or task_item.step_overrides:
+                if task_item.batch is None and (task_item.runtime_overrides or task_item.step_overrides):
                     if not task_item.workflow_steps:
                         kind = task_item.to_task_spec().task_type
                         kinds = ["translate", "polish"] if kind == "all_in_one" else [kind]
@@ -1621,8 +1647,28 @@ class QueueManager(Base):
     def request_automation_stop(self):
         self._automation_stop_requested = True
 
+    def _process_ordered_queue(self, cli_menu):
+        from .BatchQueue import process_ordered_queue
+        return process_ordered_queue(self, cli_menu)
+
+    def _run_ordered_single(self, cli_menu, task, previous_status):
+        from .BatchQueue import run_ordered_single
+        return run_ordered_single(self, cli_menu, task, previous_status)
+
+    @_worker_update
+    def _record_batch_snapshot(self, index, snapshot):
+        from .BatchQueue import record_snapshot
+        return record_snapshot(self, index, snapshot)
+
+    def _run_batch_task(self, cli_menu, task):
+        from .BatchQueue import run_batch_task
+        return run_batch_task(self, cli_menu, task)
+
     def _process_queue_steps(self, cli_menu, automation_background=False):
         self.info("Starting task queue processing with full API overrides...")
+
+        if any(getattr(task, "batch", None) is not None for task in self.tasks):
+            return self._process_ordered_queue(cli_menu)
 
         if automation_background:
             return self._process_background_queue(cli_menu)
@@ -1782,6 +1828,8 @@ class QueueManager(Base):
                     self.last_run_error = self.last_run_error or "QUEUE_EXECUTION_FAILED"
                     self.error("Failed to persist stale queue-lock cleanup; stopping background queue processing.")
                     break
+                if any(getattr(task, "batch", None) is not None for task in self.tasks):
+                    return self._process_ordered_queue(cli_menu)
                 if self._ensure_background_workflow_tasks() is False:
                     self.last_run_error = self.last_run_error or "QUEUE_EXECUTION_FAILED"
                     break
@@ -1811,6 +1859,8 @@ class QueueManager(Base):
         previous_tasks = copy.deepcopy(self.tasks)
         changed = False
         for task in self.tasks:
+            if getattr(task, "batch", None) is not None:
+                continue
             if self._is_external_agent_task(task):
                 # Background automation is an API worker path.  Never attach
                 # workflow steps to an external-Agent item, otherwise the
@@ -1854,7 +1904,7 @@ class QueueManager(Base):
         return False
 
     def _task_has_workflow(self, task):
-        return bool(getattr(task, "workflow_steps", None))
+        return getattr(task, "batch", None) is None and bool(getattr(task, "workflow_steps", None))
 
     def _get_next_workflow_task(self):
         for i, task in enumerate(self.tasks):

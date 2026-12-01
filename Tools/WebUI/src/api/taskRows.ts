@@ -2,8 +2,11 @@ import type { QueueItem } from './contracts';
 import type { ObservedTask } from './sessionTasks';
 import type { TaskSnapshot } from './taskSnapshot';
 import type { ExecutionRecord } from './taskRecords';
+import { batchDescription } from './batchLabel';
 
 export interface TaskRow {
+  isBatch?: boolean;
+  batchId?: string;
   key: string;
   taskId: string;
   name: string;
@@ -21,7 +24,7 @@ export interface TaskRow {
   execution?: ExecutionRecord;
 }
 
-const terminal = new Set(['completed', 'failed', 'error', 'stopped', 'cancelled', 'interrupted', 'partial', 'polished']);
+const terminal = new Set(['completed', 'failed', 'error', 'stopped', 'cancelled', 'interrupted', 'partial', 'partial_failed', 'partial_failure', 'polished']);
 export const isTerminalStatus = (status: string) => terminal.has(status);
 
 function observedRow(task: ObservedTask): TaskRow {
@@ -76,6 +79,11 @@ export function buildTaskRows(queue: QueueItem[] | undefined, observed: readonly
       sourceLanguage: record.source_lang, targetLanguage: record.target_lang, taskType: record.task_type,
       status: record.status, stale: false, execution: record };
     (isTerminalStatus(row.status) ? history : active).unshift(row);
+  }
+  for (const row of [...active, ...history]) {
+    const batch = batchDescription(row.queueItem?.batch) || batchDescription(row.execution?.batch_snapshot)
+      || batchDescription(row.execution) || batchDescription(row.snapshot?.status.batch);
+    if (batch) { row.isBatch = true; row.batchId = batch.batchId || row.taskId; row.name = batch.name; row.taskType = 'batch'; }
   }
   return { active, history: history.reverse() };
 }

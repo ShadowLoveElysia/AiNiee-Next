@@ -3887,6 +3887,8 @@ def _queue_rows(qm, request):
             }
             if task_contract_error:
                 task_dict["task_contract_error"] = task_contract_error
+            if serialized.get("batch") is not None:
+                task_dict["batch"] = serialized["batch"]
             tasks.append(task_dict)
         if is_mcp_request(request):
             return sanitize_data_for_mcp(tasks, path="/api/queue")
@@ -3918,7 +3920,12 @@ async def add_to_queue(item: QueueTaskItem, request: Request):
         qm = get_queue_manager()
         from ModuleFolders.Service.TaskQueue.QueueManager import QueueTaskItem as QueueTaskItemImpl
 
-        task = QueueTaskItemImpl(**item.to_task_spec().to_queue_fields())
+        if item.batch is not None:
+            from Tools.APIServer.batch_routes import prepare_queue_batch
+            approved = prepare_queue_batch(item.batch, task_type=item.task_type)
+            task = QueueTaskItemImpl.from_batch(approved)
+        else:
+            task = QueueTaskItemImpl(**item.to_task_spec().to_queue_fields())
 
         # Ensure the task has proper defaults
         task.status = "waiting"
@@ -3960,7 +3967,17 @@ def _update_queue_fields(qm, index, item, request):
     try:
         task = deepcopy(qm.tasks[index])
 
+        if item.batch is not None:
+            from Tools.APIServer.batch_routes import prepare_queue_batch
+            from ModuleFolders.Service.TaskQueue.QueueManager import QueueTaskItem as QueueTaskItemImpl
+            approved = prepare_queue_batch(item.batch, task_type=item.task_type or task.task_type)
+            replacement = QueueTaskItemImpl.from_batch(approved, task_id=task.task_id)
+            return _queue_write_result(qm, qm.update_task(index, replacement))
+        if getattr(task, "batch", None) is not None:
+            raise HTTPException(409, "Batch inputs and parameters require a new preflight confirmation before editing.")
+
         fields_to_update = set(item.model_fields_set)
+        fields_to_update.discard("batch")
         preserve_api_key = item.api_key == "" or (
             is_mcp_request(request) and item.api_key == MCP_SECRET_PLACEHOLDER
         )
@@ -4143,7 +4160,8 @@ from Tools.APIServer.provider_routes import router as provider_router
 from Tools.APIServer.prompt_routes import router as prompt_router
 from Tools.APIServer.task_record_routes import router as task_record_router
 from Tools.APIServer.upload_batch_routes import router as upload_batch_router
+from Tools.APIServer.batch_routes import router as batch_router
 
-for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router, provider_router, prompt_router, task_record_router, upload_batch_router):
+for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router, provider_router, prompt_router, task_record_router, upload_batch_router, batch_router):
     app.include_router(domain_router)
 

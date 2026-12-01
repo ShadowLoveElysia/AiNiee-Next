@@ -913,10 +913,10 @@ class CLIMenu:
 
     def _main_menu_actions(self):
         return {
-            "start_translation": lambda: self.run_task(TaskType.TRANSLATION),
+            "start_translation": lambda: self._run_text_task_entry(TaskType.TRANSLATION),
             "start_manga_translation": self.run_manga_translation,
-            "start_polishing": lambda: self.run_task(TaskType.POLISH),
-            "start_all_in_one": self.run_all_in_one,
+            "start_polishing": lambda: self._run_text_task_entry(TaskType.POLISH),
+            "start_all_in_one": lambda: self._run_text_task_entry(TaskType.TRANSLATE_AND_POLISH),
             "export_only": self.run_export_only,
             "editor": self.editor_menu_handler.show,
             "settings": self.settings_menu,
@@ -937,6 +937,22 @@ class CLIMenu:
             "start_live_translation": self.start_live_translation,
             "start_video_translation": self.start_video_translation,
         }
+
+    def _run_text_task_entry(self, task_type):
+        from ModuleFolders.UserInterface.BatchTaskTerminal import BatchTaskTerminal
+
+        choice = Prompt.ask(
+            self._i18n_text("batch_cli_mode_choice", "1. Single book / folder  2. Multiple books  3. Resume a batch"),
+            choices=["1", "2", "3"],
+            default="2" if self.config.get("batch_parallel_enabled", False) else "1",
+        )
+        if choice == "2":
+            return BatchTaskTerminal(self, console=console).run_interactive(task_type)
+        if choice == "3":
+            return BatchTaskTerminal(self, console=console).resume_interactive(task_type)
+        if task_type == TaskType.TRANSLATE_AND_POLISH:
+            return self.run_all_in_one()
+        return self.run_task(task_type)
 
     def _log_main_menu_action(self, label: str):
         self.operation_logger.log(f"主菜单 -> {label}", "MENU")
@@ -1252,7 +1268,7 @@ class CLIMenu:
         value = self._i18n_text(key, key)
         return value if value != key else mode
 
-    def _select_polishing_mode(self):
+    def _select_polishing_mode(self, *, persist=True):
         current_mode = normalize_polishing_mode(self.config.get("polishing_mode_selection"))
         options = [
             (POLISH_TRANSLATED_TEXT, "prompt_polishing_mode_translated_hint"),
@@ -1282,12 +1298,14 @@ class CLIMenu:
             show_choices=False,
         )
         selected_mode = options[choice - 1][0]
-        self.config["polishing_mode_selection"] = selected_mode
-        self.save_config()
+        if persist:
+            self.config["polishing_mode_selection"] = selected_mode
+            self.save_config()
         console.print(
             f"[cyan]{self._i18n_text('label_polishing_mode', 'Polishing Mode')}: "
             f"{self._polishing_mode_label(selected_mode)}[/cyan]"
         )
+        return selected_mode
 
     def run_task(self, task_mode, target_path=None, continue_status=False, non_interactive=False, web_mode=False, from_queue=False, skip_prompt_validation=False, save_runtime_config=True, skip_preflight=False, automation_progress=False, execution_mode=None, output_policy=None, output_policy_confirmed=False, export_format=None):
         self._last_execution_record = None
@@ -2586,6 +2604,8 @@ def main():
     parser.add_argument('-p', '--profile', dest='profile', help=i18n.get('help_profile'))
     parser.add_argument('--rules-profile', dest='rules_profile', help="Rules profile to use (Glossary, Characterization, etc.)")
     parser.add_argument('--queue-file', dest='queue_file', help="Path to the task queue JSON file")
+    from ModuleFolders.UserInterface.BatchTaskTerminal import add_batch_cli_arguments
+    add_batch_cli_arguments(parser)
     parser.add_argument('-s', '--source', dest='source_lang', help=i18n.get('help_source'))
     parser.add_argument('-t', '--target', dest='target_lang', help=i18n.get('help_target'))
     parser.add_argument('--type', dest='project_type', help="Project type (Txt, Epub, MTool, RenPy, etc.)")
@@ -2804,6 +2824,12 @@ def main():
         args.mcp_transport = 'stdio'
     elif args.mcp_http:
         args.mcp_transport = 'streamable-http'
+
+    from ModuleFolders.UserInterface.BatchTaskTerminal import validate_batch_cli_task
+    try:
+        validate_batch_cli_task(args)
+    except TaskContractError as exc:
+        parser.error(str(exc))
 
     cli = CLIMenu()
     exit_code = 0

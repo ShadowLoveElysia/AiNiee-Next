@@ -18,6 +18,9 @@
   --focus: #64876d;
   --danger: #9c4350;
   --danger-bg: #fcf0f0;
+  --warning: #805a0c;
+  --warning-bg: #fff4d6;
+  --warning-border: #dcc480;
   --shadow: 0 4px 24px #493b4210, 0 1px 2px #493b4204;
 }
 :root[data-theme="dark"] {
@@ -36,6 +39,9 @@
   --focus: #a8caaf;
   --danger: #f0a7b1;
   --danger-bg: #402c31;
+  --warning: #edcc7b;
+  --warning-bg: #3e3524;
+  --warning-border: #786644;
   --shadow: 0 4px 24px #00000015;
 }
 * { box-sizing: border-box; }

@@ -99,6 +99,76 @@ class TaskExecutor(Base):
         self._task_session_id = None
         self._stop_lock = threading.Lock()
         self._stop_reason = "stop"
+        self._batch_work_lock = threading.RLock()
+        self._batch_work_phase = None
+        self._batch_work_unit = None
+        self._batch_work_weights = {}
+        self._batch_completed_work = set()
+        self._batch_work_total = 0
+        self._batch_work_done = 0
+        self._batch_counter_offsets = {}
+
+    def _prepare_batch_work(self) -> None:
+        if not os.environ.get("AINIEE_BATCH_CHILD_ID"):
+            return
+        phase = "polish" if self.current_mode == TaskType.POLISH else "translate"
+        with self._batch_work_lock:
+            if self._batch_work_phase and self._batch_work_phase != phase:
+                stats = self.project_status_data.to_dict()
+                self._batch_counter_offsets = {
+                    name: stats.get(name, 0)
+                    for name in ("success_requests", "error_requests", "total_requests", "token")
+                }
+            self._batch_work_phase = phase
+            if self._batch_work_unit is None:
+                self._batch_work_unit = "tokens" if getattr(self.config, "tokens_limit_switch", False) else "lines"
+            token_mode = self._batch_work_unit == "tokens"
+            self._batch_work_weights = {
+                id(item): max(1, item.token_count) if token_mode else 1
+                for item in self.cache_manager.project.items_iter()
+                if item.translation_status != TranslationStatus.EXCLUDED
+            }
+            completed_statuses = (
+                {TranslationStatus.POLISHED, TranslationStatus.USER_PROOFREAD, TranslationStatus.AI_PROOFREAD}
+                if phase == "polish" else
+                {TranslationStatus.TRANSLATED, TranslationStatus.POLISHED, TranslationStatus.USER_PROOFREAD, TranslationStatus.AI_PROOFREAD}
+            )
+            self._batch_completed_work = {
+                id(item) for item in self.cache_manager.project.items_iter()
+                if item.translation_status in completed_statuses
+            }
+            self._batch_work_total = sum(self._batch_work_weights.values())
+            self._batch_work_done = sum(self._batch_work_weights.get(key, 0) for key in self._batch_completed_work)
+
+    def _record_batch_task_work(self, task) -> None:
+        if not os.environ.get("AINIEE_BATCH_CHILD_ID"):
+            return
+        with self._batch_work_lock:
+            for item in getattr(task, "items", ()):
+                key = id(item)
+                if key not in self._batch_completed_work:
+                    self._batch_completed_work.add(key)
+                    self._batch_work_done += self._batch_work_weights.get(key, 0)
+
+    def emit(self, event: int, data: dict) -> None:
+        if event == Base.EVENT.TASK_UPDATE and os.environ.get("AINIEE_BATCH_CHILD_ID"):
+            phase = "polish" if self.current_mode == TaskType.POLISH else "translate"
+            if getattr(self, "_batch_work_phase", None) != phase:
+                return
+        if event == Base.EVENT.TASK_UPDATE and getattr(self, "_batch_work_phase", None) and isinstance(data, dict):
+            with self._batch_work_lock:
+                data = dict(data)
+                for name, baseline in self._batch_counter_offsets.items():
+                    if name in data:
+                        data[name] = max(0, data[name] - baseline)
+                data.update({
+                    "phase": self._batch_work_phase,
+                    "work_unit": self._batch_work_unit,
+                    "work_total": self._batch_work_total,
+                    "work_completed": self._batch_work_done,
+                    "configured_concurrency": self.config.actual_thread_counts,
+                })
+        super().emit(event, data)
 
     def _run_with_task_session(self, session_id, target, *args) -> None:
         token = Base.set_task_session(session_id)
@@ -177,6 +247,8 @@ class TaskExecutor(Base):
                     return None # Skip execution
             self._emit_task_progress_info(task)
             result = task.start()
+            if isinstance(result, dict) and result.get("check_result"):
+                self._record_batch_task_work(task)
             if not Base.is_task_session_active(session_id):
                 return None
             if isinstance(result, dict):
@@ -196,6 +268,8 @@ class TaskExecutor(Base):
             return
 
         self.emit(Base.EVENT.TUI_RESULT_DATA, {"source": source_text, "data": translated_text})
+        if os.environ.get("AINIEE_BATCH_CHILD_ID"):
+            return
         if not Base.is_task_session_active():
             return
 
@@ -478,6 +552,9 @@ class TaskExecutor(Base):
                 # 获取平台配置
                 platform_config = executor_self.config.get_platform_configuration("translationReq")
 
+                if os.environ.get("AINIEE_BATCH_CHILD_ID") and not await executor_self._wait_request_rate_limit_async(task):
+                    return None
+
                 # 发起异步请求
                 requester = AsyncLLMRequester()
                 skip, error_type, content, pt, ct = await requester.send_request_async(
@@ -603,6 +680,7 @@ class TaskExecutor(Base):
 
                         # 打印成功日志
                         executor_self.print(f"[green]√ [{task_id}] Done ({len(task.items)} lines) | {elapsed:.2f}s | {pt}+{ct}T[/green]")
+                        executor_self._record_batch_task_work(task)
 
                         return {
                             "check_result": True,
@@ -631,7 +709,14 @@ class TaskExecutor(Base):
             # 初始化连接池，传入线程数以保护系统资源
             await AsyncLLMRequester.get_session(max_concurrency)
 
-            tasks = [run_single_task(task) for task in tasks_list]
+            async def run_and_report(task):
+                result = await run_single_task(task)
+                if result and os.environ.get("AINIEE_BATCH_CHILD_ID"):
+                    self._process_async_result(result)
+                    return None
+                return result
+
+            tasks = [run_and_report(task) for task in tasks_list]
             results = await asyncio.gather(*tasks, return_exceptions=True)
 
             # 处理结果
@@ -676,6 +761,24 @@ class TaskExecutor(Base):
             sparse_request.required_numbers,
         )
         return merged, prompt_tokens, completion_tokens
+
+    @staticmethod
+    async def _wait_request_rate_limit_async(task, timeout: float = 600) -> bool:
+        if task.request_limiter is None:
+            return True
+        import asyncio
+
+        started = time.monotonic()
+        estimated = max(0, _safe_int(getattr(task, "request_tokens_consume", 0)))
+        while Base.work_status != Base.STATUS.STOPING and Base.is_task_session_active(
+            getattr(task, "task_session_id", Base.current_task_session())
+        ):
+            if task.request_limiter.check_limiter(estimated):
+                return True
+            if time.monotonic() - started >= timeout:
+                return False
+            await asyncio.sleep(0.1)
+        return False
 
     @staticmethod
     async def _wait_sparse_completion_rate_limit_async(task, sparse_request, timeout: float = 600) -> bool:
@@ -767,6 +870,7 @@ class TaskExecutor(Base):
             self.config.prepare_for_translation(self.current_mode)
 
             # Update limiter with new limits
+            self.request_limiter.bind_configuration(self.config)
             self.request_limiter.set_limit(
                 self.config.tpm_limit, self.config.rpm_limit,
                 getattr(self.config, 'enable_rate_limit', False),
@@ -990,6 +1094,7 @@ class TaskExecutor(Base):
                     self.warning("建议将单次翻译行数提高到 200-400 行，以减少一致性增强带来的额外提示词往返 ...")
 
             # 配置请求限制器
+            self.request_limiter.bind_configuration(self.config)
             self.request_limiter.set_limit(
                 self.config.tpm_limit, self.config.rpm_limit,
                 getattr(self.config, 'enable_rate_limit', False),
@@ -1039,6 +1144,7 @@ class TaskExecutor(Base):
             # tracks only rows that can actually be translated, while keeping raw counts for UI hints.
             self.project_status_data.total_line = self._get_non_excluded_item_count()
             self.project_status_data.line = self.cache_manager.get_item_count_by_status(TranslationStatus.TRANSLATED)
+            self._prepare_batch_work()
             self.emit(Base.EVENT.TASK_UPDATE, self._with_filter_progress_info(self.project_status_data.to_dict()))
 
             # 根据最大轮次循环
@@ -1333,6 +1439,7 @@ class TaskExecutor(Base):
             self.config.prepare_for_translation(TaskType.POLISH)
 
             # 配置请求限制器
+            self.request_limiter.bind_configuration(self.config)
             self.request_limiter.set_limit(
                 self.config.tpm_limit, self.config.rpm_limit,
                 getattr(self.config, 'enable_rate_limit', False),
@@ -1376,6 +1483,7 @@ class TaskExecutor(Base):
                 self.project_status_data.line = self.cache_manager.get_item_count_by_status(TranslationStatus.UNTRANSLATED)
             else:
                 self.project_status_data.line = self.cache_manager.get_item_count_by_status(TranslationStatus.POLISHED)
+            self._prepare_batch_work()
             self.emit(Base.EVENT.TASK_UPDATE, self._with_filter_progress_info(self.project_status_data.to_dict()))
 
 

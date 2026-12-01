@@ -409,6 +409,24 @@ register_config(ConfigItem(
     category="translation"
 ))
 
+register_config(ConfigItem(
+    key="batch_parallel_enabled", default=False, level=ConfigLevel.USER,
+    config_type=ConfigType.BOOL, i18n_key="setting_batch_parallel_enabled",
+    category="translation",
+))
+
+register_config(ConfigItem(
+    key="max_parallel_books", default=5, level=ConfigLevel.USER,
+    config_type=ConfigType.INT, min_value=1, validator=lambda value: not isinstance(value, bool),
+    i18n_key="setting_max_parallel_books", category="translation",
+))
+
+register_config(ConfigItem(
+    key="batch_concurrency_warning_threshold", default=100, level=ConfigLevel.USER,
+    config_type=ConfigType.INT, min_value=1, validator=lambda value: not isinstance(value, bool),
+    i18n_key="setting_batch_concurrency_warning_threshold", category="translation",
+))
+
 # --- 输出配置 (USER) ---
 register_config(ConfigItem(
     key="enable_bilingual_output",

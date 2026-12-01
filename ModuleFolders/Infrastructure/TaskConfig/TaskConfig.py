@@ -39,6 +39,8 @@ RULE_RUNTIME_DATA_KEYS = (
     "translation_example_data",
 )
 
+DEFAULT_LOCAL_THREAD_COUNT = 4
+
 # 接口请求器
 class TaskConfig(Base):
 
@@ -493,7 +495,7 @@ class TaskConfig(Base):
         # 如果是本地类接口，尝试访问slots数
         elif target_platform in ("sakura","LocalLLM","murasaki"):
             num = self.get_llama_cpp_slots_num(self.platforms.get(target_platform).get("api_url"))
-            actual_thread_counts = num if num > 0 else 4
+            actual_thread_counts = num if num > 0 else DEFAULT_LOCAL_THREAD_COUNT
             self.info(f"根据 llama.cpp 接口信息，自动设置同时执行的翻译任务数量为 {actual_thread_counts} 个 ...")
 
         # 如果用户没有指定线程数，则自动计算

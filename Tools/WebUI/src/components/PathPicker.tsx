@@ -19,15 +19,17 @@ const locationKeys: Record<string, string> = {
 };
 const locationLabel = (name: string) => locationKeys[name] ? t(locationKeys[name]) : name;
 
-export function PathPicker({ api, mode = 'directory', initialPath = '', title = t('gui.path.title'), onSelect, onClose }: {
+export function PathPicker({ api, mode = 'directory', initialPath = '', title = t('gui.path.title'), onSelect, onSelectMany, onClose }: {
   api: ApiClient; mode?: PathSelectionMode; initialPath?: string; title?: string;
   onSelect: (path: string) => void; onClose: () => void;
+  onSelectMany?: (paths: string[]) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const [listing, setListing] = useState<DirectoryListing>();
   const [location, setLocation] = useState(initialPath);
   const [selected, setSelected] = useState<PathEntry>();
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [showHidden, setShowHidden] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +56,11 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
   const selectedPath = selected && (mode !== 'file' || selected.kind === 'file') ? selected.path
     : mode !== 'file' ? listing?.path : undefined;
   const locationChanged = !!listing && location !== listing.path;
-  const choose = () => { if (selectedPath && !loading && !error && !locationChanged) onSelect(selectedPath); };
+  const choose = () => {
+    if (loading || error || locationChanged) return;
+    if (onSelectMany && selectedPaths.length) onSelectMany(selectedPaths);
+    else if (selectedPath) onSelect(selectedPath);
+  };
 
   return <dialog ref={dialog} className="path-picker" aria-label={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header className="dialog-heading"><div><h2>{title}</h2><p className="path-picker-hint">{t('gui.path.hostHint')}</p></div>
@@ -77,7 +83,9 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
       <div className="path-picker-entries" aria-busy={loading} aria-label={t('gui.path.contents')}>
         {loading && <div className="loading" role="status"><LoaderCircle size={16} className="spin" />{t('gui.path.reading')}</div>}
         {!loading && !error && listing?.entries.length === 0 && <p className="muted path-picker-empty">{t('gui.path.empty')}</p>}
-        {!error && listing?.entries.map((entry) => <div key={entry.path + entry.name} className={`path-picker-entry ${selected?.path === entry.path ? 'selected' : ''}`}>
+        {!error && listing?.entries.map((entry) => <div key={entry.path + entry.name} className={`path-picker-entry ${selected?.path === entry.path || selectedPaths.includes(entry.path) ? 'selected' : ''}`}>
+          {onSelectMany && <input type="checkbox" checked={selectedPaths.includes(entry.path)} disabled={loading || locationChanged}
+            aria-label={t('gui.path.selectFile') + ': ' + entry.name} onChange={(event) => setSelectedPaths((paths) => event.target.checked ? [...paths, entry.path] : paths.filter((path) => path !== entry.path))} />}
           <button type="button" className="path-entry-name" disabled={loading || locationChanged} aria-pressed={selected?.path === entry.path}
             onClick={() => setSelected(entry)} onDoubleClick={() => entry.kind === 'directory' ? void browse(entry.path) : onSelect(entry.path)}>
             {entry.kind === 'directory' ? <Folder size={18} /> : <FileText size={18} />}<span title={entry.path}>{entry.name}</span>
@@ -92,10 +100,11 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
       </div>}
     </div>
     <footer className="dialog-footer path-picker-footer">
-      <span className="path-picker-selected" title={selectedPath}>{selectedPath || t('gui.path.chooseFile')}</span>
+      <span className="path-picker-selected" title={selectedPath}>{onSelectMany && selectedPaths.length ? t('gui.batch.selectedCount', { count: selectedPaths.length }) : selectedPath || t('gui.path.chooseFile')}</span>
       <button type="button" className="secondary-button" onClick={onClose}>{t('gui.common.cancel')}</button>
-      <button type="button" className="primary-button" disabled={!selectedPath || loading || !!error || locationChanged} onClick={choose}>
-        {mode === 'file' || selected?.kind === 'file' ? <Check size={16} /> : <FolderOpen size={16} />}{t(mode === 'file' || selected?.kind === 'file' ? 'gui.path.selectFile' : 'gui.path.selectDirectory')}
+      <button type="button" className="primary-button" disabled={(!selectedPath && !selectedPaths.length) || loading || !!error || locationChanged} onClick={choose}>
+        {mode === 'file' || selected?.kind === 'file' || selectedPaths.length ? <Check size={16} /> : <FolderOpen size={16} />}
+        {t(onSelectMany && selectedPaths.length ? 'gui.batch.selectFiles' : mode === 'file' || selected?.kind === 'file' ? 'gui.path.selectFile' : 'gui.path.selectDirectory')}
       </button>
     </footer>
   </dialog>;

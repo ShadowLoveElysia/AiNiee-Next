@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getIntlLocale, t } from '../i18n';
 import { ChevronDown, FilePenLine, FileText, ListTodo, LoaderCircle, Play, Plus, Square } from 'lucide-react';
-import { ApiClient } from '../api/client';
+import { ApiClient, errorMessage } from '../api/client';
 import type { QueueItem, TaskStatus } from '../api/contracts';
 import { useTasks } from '../api/useTasks';
 import { useSessionTasks } from '../api/sessionTasks';
@@ -15,18 +15,26 @@ import type { QueueRecord } from '../api/queueContracts';
 import { useResource } from '../api/useResource';
 import type { ExecutionRecord } from '../api/taskRecords';
 import { TaskRecordActions } from '../components/TaskRecordActions';
+import { BatchDashboard } from '../components/BatchDashboard';
+import { isBatchResumable, isBatchTask } from '../api/batchStatus';
+import { batchDescription } from '../api/batchLabel';
+import { batchResumeRequest } from '../api/batch';
+import type { BatchRequest } from '../api/batchContracts';
+import { BatchPreflightDialog, type BatchCheckDraft } from '../components/BatchPreflightDialog';
+import './batchTasks.css';
 
 const taskLabels: Record<string, string> = {
   translate: 'gui.tasks.type.translate', polish: 'gui.tasks.type.polish', all_in_one: 'gui.tasks.type.all_in_one',
-  workflow: 'gui.tasks.type.workflow', queue: 'gui.tasks.type.queue',
+  workflow: 'gui.tasks.type.workflow', queue: 'gui.tasks.type.queue', batch: 'gui.tasks.type.batch',
 };
 const statusLabels: Record<string, string> = Object.fromEntries([
   'idle', 'waiting', 'pending', 'queued', 'running', 'preparing', 'starting', 'processing', 'completed', 'failed', 'error',
   'stopped', 'stopping', 'paused', 'cancelled', 'interrupted', 'waiting_for_agent', 'agent_disconnected', 'committed',
-  'partial', 'translating', 'translated', 'polishing', 'polished', 'workflow', 'staging',
+  'partial', 'partial_failed', 'partial_failure', 'translating', 'translated', 'polishing', 'polished', 'workflow', 'staging',
 ].map((status) => [status, `gui.tasks.status.${status}`]));
 
 function StatusBadge({ status }: { status: string }) {
+  if (status === 'partial_failed' || status === 'partial_failure') status = 'partial';
   const tone = ['failed', 'error'].includes(status) ? 'error' : ['running', 'processing', 'completed'].includes(status) ? 'green' : '';
   return <span className={`status-badge ${tone}`}><span />{statusLabels[status] ? t(statusLabels[status]) : status}</span>;
 }
@@ -72,8 +80,17 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
   useEffect(() => { if (active && snapshot?.status.finished_at) records.retry(); }, [active, snapshot?.status.finished_at]);
   const [selected, setSelected] = useState<string | null>(null);
   const [editor, setEditor] = useState<'new' | QueueRecord | null>(null);
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState('');
+  const [resume, setResume] = useState<{ batch_id: string; request: BatchRequest }>();
+  const [resumeDraft, setResumeDraft] = useState<BatchCheckDraft>({ volumes: {}, decisions: {} });
   const [showSkeleton, setShowSkeleton] = useState(false);
   const status = snapshot?.status;
+  const currentBatchId = status?.task_id && isBatchTask(status) ? batchDescription(status.batch)?.batchId || status.task_id : null;
+  const [batchTarget, setBatchTarget] = useState<string | null>(null);
+  const [batchVisible, setBatchVisible] = useState(true);
+  useEffect(() => { setBatchTarget(null); }, [snapshot?.runtime.runtime_id]);
+  useEffect(() => { if (currentBatchId) { setBatchTarget(currentBatchId); setBatchVisible(true); } }, [currentBatchId, snapshot?.runtime.runtime_id]);
   const queueRun = observed.find((task) => task.current && task.queueRun && task.running && task.snapshot);
   useEffect(() => { setSelected(null); }, [snapshot?.runtime.runtime_id]);
   useEffect(() => { if (selected && !rows.active.some((row) => row.key === selected)) setSelected(null); }, [rows.active, selected]);
@@ -82,14 +99,24 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
   const busy = !!actions.pending;
   const queueRunning = !!status?.running || !!queue?.some((item) => item.is_actually_processing);
   const protectedItem = (item: QueueItem) => item.protected || item.locked || item.is_actually_processing || !item.revision;
-  const cannotEdit = readOnly || stale || busy || queueRunning;
+  const cannotEdit = readOnly || stale || busy || queueRunning || resuming || !!resume;
   const cannotStart = cannotEdit || actions.uncertainStart || !rows.active.some((row) => row.queueItem) || !!queue?.some(protectedItem);
-  useEffect(() => { if (!active) setEditor(null); }, [active]);
   useEffect(() => {
     if (!active || queue) { setShowSkeleton(false); return; }
     const timer = setTimeout(() => setShowSkeleton(true), 350);
     return () => clearTimeout(timer);
   }, [active, queue]);
+
+  const continueBatch = async (taskId: string) => {
+    if (cannotEdit || editor) return;
+    setResuming(true); setResumeError('');
+    try {
+      const value = await batchResumeRequest(api, taskId);
+      setResumeDraft({ volumes: Object.fromEntries(value.request.inputs.map(book => [book.input_path, book.volume ? String(book.volume) : ''])), decisions: value.request.decisions || {} });
+      setResume(value);
+    } catch (failure) { setResumeError(errorMessage(failure)); }
+    finally { setResuming(false); }
+  };
 
   return <div className="page tasks-page">
     <header className="page-heading tasks-heading"><h1>{t('gui.tasks.title')}</h1>
@@ -102,6 +129,7 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
     {modeError && <Feedback message={modeError} retry={retry} stale={!!mode} />}
     {mode === 'monitor' && <p className="muted task-readonly">{t('gui.tasks.readonly')}</p>}
     {actions.error && <Feedback message={actions.error} />}
+    {resumeError && <Feedback message={resumeError} />}
     {actions.uncertainStart && <div className="queue-start-recovery">
       {!actions.error && <Feedback message={t('gui.tasks.start_unconfirmed')} />}
       <button className="text-button" onClick={retry} disabled={refreshing}>{t('gui.tasks.refresh_status')}</button>
@@ -109,7 +137,13 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
         onClick={actions.acknowledgeStart}>{t('gui.tasks.allow_restart')}</button>
     </div>}
     {statusError && <Feedback message={statusError} retry={retry} stale={!!snapshot} />}
-    <div className="tasks-layout">
+    {batchTarget && !batchVisible && <button type="button" className="secondary-button batch-dashboard-trigger" onClick={() => setBatchVisible(true)}>
+      <ListTodo size={16} aria-hidden="true" />{t('gui.batch.board.show')}
+    </button>}
+    <div className={`tasks-layout ${batchTarget && batchVisible ? 'has-batch-console' : ''}`}>
+    {batchTarget && batchVisible && <BatchDashboard api={api} taskId={batchTarget} active={active} onHide={() => setBatchVisible(false)}
+      onResume={() => void continueBatch(batchTarget)} resumeDisabled={cannotEdit || !!editor} />}
+    <div className="task-lists">
     <section className="panel queue-panel" aria-labelledby="queue-title">
       <div className="panel-heading queue-heading"><span className="section-icon"><ListTodo size={20} /></span><h2 id="queue-title">{t('gui.tasks.queue')}</h2>
         {!readOnly && <button className="secondary-button queue-add-button" disabled={cannotEdit || !!editor} onClick={() => setEditor('new')}><Plus size={16} />{t('gui.tasks.add')}</button>}
@@ -141,7 +175,7 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
             && queue.slice(Math.min(index, target), Math.max(index, target) + 1).every((entry) => !protectedItem(entry));
           return <div className="queue-item" key={row.key} role="rowgroup">
             <div className={`queue-row ${expanded ? 'selected' : ''}`} role="row">
-              <div role="cell" className="queue-name"><button onClick={() => setSelected(expanded ? null : row.key)} aria-expanded={expanded}>
+              <div role="cell" className="queue-name"><button onClick={() => { setSelected(expanded ? null : row.key); if (row.isBatch && ['running', 'starting', 'preparing', 'translating', 'polishing', 'processing', 'stopping'].includes(row.status)) { setBatchTarget(row.batchId || row.taskId); setBatchVisible(true); } }} aria-expanded={expanded}>
                 <FileText size={18} /><span title={row.name}>{name}</span>
               </button></div>
               <span role="cell">{row.taskType ? (taskLabels[row.taskType] ? t(taskLabels[row.taskType]) : row.taskType) : '—'}</span>
@@ -168,17 +202,23 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
       {queue && rows.history.length === 0 && <p className="muted history-empty">{t('gui.tasks.no_history')}</p>}
       {rows.history.map((row) => <details className="history-entry" key={row.key}>
         <summary><FileText size={16} /><span title={row.name}>{fileName(row.name)}</span><StatusBadge status={row.status} />
-          {row.inputPath && <TaskRecordActions api={api} active={active} disabled={readOnly || queueRunning} reference={{ inputPath: row.inputPath,
+          {row.inputPath && !row.isBatch && <TaskRecordActions api={api} active={active} disabled={readOnly || queueRunning} reference={{ inputPath: row.inputPath,
             outputPath: row.outputPath, profile: row.profile, taskId: row.taskId, record: row.execution }} />}
-          {onEditFile && ['completed', 'polished'].includes(row.status) && <button type="button" className="icon-button" title={t('gui.tasks.edit_file')} aria-label={t('gui.tasks.edit_file_named', { name: fileName(row.name) })}
+          {onEditFile && !row.isBatch && ['completed', 'polished'].includes(row.status) && <button type="button" className="icon-button" title={t('gui.tasks.edit_file')} aria-label={t('gui.tasks.edit_file_named', { name: fileName(row.name) })}
             onClick={(event) => { event.preventDefault(); event.stopPropagation(); onEditFile(row); }}><FilePenLine size={16} /></button>}
         </summary>
+        {row.isBatch && <button type="button" className="text-button history-batch-open" onClick={() => { setBatchTarget(row.batchId || row.taskId); setBatchVisible(true); }}>{t('gui.batch.board.show')}</button>}
+        {row.isBatch && isBatchResumable(row.status) && !readOnly && <button type="button" className="text-button history-batch-resume" disabled={cannotEdit || !!editor}
+          onClick={() => void continueBatch(row.batchId || row.taskId)}>{t('gui.batch.board.resume')}</button>}
         <TaskDetails row={row} />
       </details>)}
     </aside>
     </div>
-    {editor && active && <QueueTaskEditor api={api} item={editor === 'new' ? undefined : editor}
+    </div>
+    {editor && <QueueTaskEditor api={api} active={active} item={editor === 'new' ? undefined : editor}
       disabled={cannotEdit || (editor !== 'new' && !queue?.some((item) => item.task_id === editor.task_id && !protectedItem(item)))}
       onClose={() => setEditor(null)} onSaved={() => { setEditor(null); retry(); }} />}
+    {resume && <BatchPreflightDialog api={api} active={active} request={resume.request} destination="run" draft={resumeDraft} onDraft={setResumeDraft}
+      onClose={() => setResume(undefined)} onSubmitted={() => { setBatchTarget(resume.batch_id); setBatchVisible(true); retry(); records.retry(); }} />}
   </div>;
 }

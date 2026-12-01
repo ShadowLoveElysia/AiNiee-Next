@@ -19,7 +19,9 @@ async function responseError(response: Response): Promise<ApiError> {
     return new ApiError(t('gui.errors.checkSettings'), response.status, issues);
   }
   const fallback = response.status === 413 ? t('gui.errors.fileTooLarge') : t('gui.errors.requestFailed', { status: response.status });
-  return new ApiError(typeof detail === 'string' ? detail : fallback, response.status);
+  const message = typeof detail === 'string' ? detail : detail && typeof detail === 'object' && 'message' in detail && typeof detail.message === 'string'
+    ? detail.message : fallback;
+  return new ApiError(message, response.status);
 }
 
 export class ApiClient {

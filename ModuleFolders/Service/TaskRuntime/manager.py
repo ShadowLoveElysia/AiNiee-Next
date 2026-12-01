@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -97,6 +98,8 @@ class TaskManager:
                 self.finished_at: Optional[str] = None
                 self.exit_code: Optional[int] = None
                 self.task_type: str | None = None
+                self.batch_snapshot: dict | None = None
+                self._batch_host_auth = ""
                 self.execution_detail: dict | None = None
                 self.logs = SequencedBuffer(500, lock=self._lock)
                 self.chart_data = SequencedBuffer(60, lock=self._lock)
@@ -296,6 +299,7 @@ class TaskManager:
             comparison_changed = comparison_reset or self.comparison_seq > comparison_cursor
             return {
                 "task_type": self.task_type,
+                "batch": copy.deepcopy(self.batch_snapshot),
                 "stats": copy.deepcopy(self.stats),
                 "logs": logs,
                 "chart_data": chart,
@@ -359,6 +363,8 @@ class TaskManager:
 
             self._save_execution_record()
             self.execution_detail = None
+            self.batch_snapshot = None
+            self._batch_host_auth = ""
             self.task_id = str(uuid.uuid4())
             self.created_at = self._timestamp()
             self.started_at = None
@@ -522,6 +528,119 @@ class TaskManager:
                 self.finished_at = self._timestamp()
                 return None
 
+    def start_batch(self, approved: dict, *, api_key: str | None = None) -> str | None:
+        """Launch one scheduling mother in the existing exclusive task slot."""
+        from ModuleFolders.Service.BatchTask.preflight import BatchPreflightService
+        from ModuleFolders.Service.BatchTask.metrics import BatchMetrics
+        from ModuleFolders.Service.BatchTask.runtime import HOST_AUTH_ENV
+
+        with self._lock:
+            if self.task_conflict_detail() is not None:
+                return None
+            approved = BatchPreflightService(project_root=self.project_root,
+                load_config=self._load_task_config).validate_approved(approved)
+            worker_python = resolve_task_worker_python(self.project_root)
+            self._save_execution_record()
+            self.execution_detail = {"batch": copy.deepcopy(approved)}
+            self.task_id = approved["batch_id"]
+            self.task_type = "batch"
+            self.created_at = self._timestamp()
+            self.started_at = None
+            self.finished_at = None
+            self.exit_code = None
+            self.process_tree = None
+            self.status = "running"
+            self.lifecycle_status = "starting"
+            self.logs.clear()
+            self.chart_data.clear()
+            self.reset_comparison()
+            self.stats = self._get_initial_stats()
+            self.stats.update(status="running", task_id=self.task_id)
+            self.batch_snapshot = BatchMetrics(approved).snapshot()
+            self._batch_host_auth = secrets.token_hex(32)
+            self.external_agent_cache_path = self.external_agent_input_path = self.external_agent_output_path = None
+            env = os.environ.copy()
+            env.update({HOST_AUTH_ENV: self._batch_host_auth, "AINIEE_BACKEND_WORKER": "1", "PYTHONIOENCODING": "utf-8"})
+            env.pop(WEB_TASK_API_KEY_ENV, None)
+            if api_key:
+                env[WEB_TASK_API_KEY_ENV] = api_key
+            owner_id = mark_worker_environment(env, nested=bool(env.get("AINIEE_PROCESS_OWNER_ID")))
+            launched_at = time.time()
+            try:
+                self.process = subprocess.Popen(
+                    [worker_python, "-m", "ModuleFolders.Service.BatchTask.runtime"], cwd=self.project_root,
+                    env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True, encoding="utf-8", errors="replace", bufsize=1, **launch_options())
+                self.process_tree = OwnedProcessTree(self.process, owner_id=owner_id, launched_at=launched_at)
+                self._output_pending = True
+                self.monitor_thread = threading.Thread(target=self._process_monitor, args=(self.process,), daemon=True)
+                self.started_at = self._timestamp()
+                self.lifecycle_status = "running"
+                self.monitor_thread.start()
+                json.dump(approved, self.process.stdin, ensure_ascii=False, allow_nan=False)
+                self.process.stdin.close()
+                return self.task_id
+            except (OSError, ValueError, RuntimeError):
+                if self.process_tree is not None and not self.process_tree.terminate(timeout=5):
+                    self.status = self.lifecycle_status = "stopping"
+                    self.stats["status"] = "stopping"
+                    self.push_log("Batch launch failed; owned processes are still stopping.", "error")
+                    return None
+                self.process = self.process_tree = None
+                self._output_pending = False
+                self.status = "error"
+                self.lifecycle_status = "failed"
+                self.stats["status"] = "error"
+                self.finished_at = self._timestamp()
+                self._finish_batch_snapshot("failed")
+                self.push_log("Batch scheduler could not be started.", "error")
+                return None
+
+    def batch_status(self, task_id: str | None = None) -> dict | None:
+        with self._lock:
+            if self.batch_snapshot is None or (task_id and task_id not in {self.task_id, self.batch_snapshot.get("task_id")}):
+                return None
+            result = copy.deepcopy(self.batch_snapshot)
+            result.update(task_id=result.get("task_id") or self.task_id,
+                          running=self.lifecycle_status in TASK_ACTIVE_STATUSES and result.get("status") not in {"completed", "partial", "failed", "stopped", "cancelled", "interrupted"},
+                          parent_task_id=self.task_id,
+                          created_at=self.created_at, started_at=self.started_at, finished_at=self.finished_at)
+            return result
+
+    def _apply_batch_snapshot(self, snapshot: dict) -> None:
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("stats"), dict):
+            return
+        self.batch_snapshot = copy.deepcopy(snapshot)
+        metrics = snapshot["stats"]
+        self.stats.update(metrics)
+        self.stats.update(totalProgress=metrics.get("work_total", 0), completedProgress=metrics.get("work_completed", 0),
+                          totalTokens=metrics.get("total_tokens", 0), currentFile="Batch",
+                          configuredConcurrency=metrics.get("configured_concurrency", 0),
+                          successRequests=metrics.get("success_requests", 0), errorRequests=metrics.get("error_requests", 0))
+        if self.execution_detail is not None and self.task_type == "batch":
+            self.execution_detail["batch_snapshot"] = copy.deepcopy(snapshot)
+
+    def _finish_batch_snapshot(self, status: str) -> None:
+        if self.batch_snapshot is None:
+            return
+        snapshot = copy.deepcopy(self.batch_snapshot)
+        snapshot.update(status=status, running=False)
+        for book in snapshot.get("children", []):
+            if book.get("status") not in {"completed", "failed", "stopped", "cancelled", "interrupted"}:
+                book["status"] = "cancelled" if book.get("status") == "waiting" else "stopped" if status == "stopped" else "interrupted"
+                book["configured_concurrency"] = 0
+                book["finished_at"] = time.time()
+                book.setdefault("history", []).append({"timestamp": book["finished_at"], "phase": book.get("phase", ""),
+                                                        "status": book["status"], "seq": -1, "message": ""})
+                for stage in book.get("stages", []):
+                    if stage.get("phase") == book.get("phase"):
+                        stage.update(status=book["status"], finished_at=book["finished_at"])
+                if isinstance(book.get("stats"), dict):
+                    book["stats"]["configured_concurrency"] = 0
+        snapshot["books"] = copy.deepcopy(snapshot.get("children", []))
+        snapshot["stats"]["configured_concurrency"] = snapshot["configured_concurrency"] = 0
+        self._apply_batch_snapshot(snapshot)
+
     def _external_agent_output_path(self, spec: TaskSpec) -> str:
         config = self._load_task_config(spec)
         configured = spec.output_path or config.get("label_output_path")
@@ -587,6 +706,28 @@ class TaskManager:
                     with self._lock:
                         if self.process is not process:
                             break
+                        if self.task_type == "batch":
+                            try:
+                                message = json.loads(line)
+                                if (message.get("kind") == "batch_snapshot" and
+                                        secrets.compare_digest(str(message.get("auth", "")), self._batch_host_auth)):
+                                    snapshot = message.get("snapshot", {})
+                                    if snapshot.get("task_id") == self.task_id:
+                                        self._apply_batch_snapshot(snapshot)
+                            except (ValueError, TypeError, AttributeError):
+                                self.push_log("Batch scheduler emitted an invalid structured update.", "warning")
+                            continue
+                        if self.task_type == "queue" and line.startswith("[BATCH_SNAPSHOT] "):
+                            try:
+                                message = json.loads(line[len("[BATCH_SNAPSHOT] "):])
+                                if message.get("parent_task_id") == self.task_id:
+                                    if message.get("snapshot") is None:
+                                        self.batch_snapshot = None
+                                    else:
+                                        self._apply_batch_snapshot(message["snapshot"])
+                            except (ValueError, TypeError, KeyError):
+                                self.push_log("Queue batch emitted an invalid structured update.", "warning")
+                            continue
                         self.push_log(line)
 
                         if self.task_type == "queue" and line.startswith(QUEUE_RESULT_PREFIX):
@@ -692,7 +833,12 @@ class TaskManager:
                 return
             if self.status == "running":
                 summary = self.stats.get("queue_summary") if self.task_type == "queue" else None
-                if not output_failed and summary and summary["outcome"] == "stopped":
+                batch_status = (self.batch_snapshot or {}).get("status") if self.task_type == "batch" else None
+                if not output_failed and batch_status in {"completed", "partial", "failed", "stopped"}:
+                    self.lifecycle_status = batch_status
+                    self.status = "idle" if batch_status == "stopped" else "error" if batch_status == "failed" else batch_status
+                    self.stats["status"] = self.status
+                elif not output_failed and summary and summary["outcome"] == "stopped":
                     self.status = "idle"
                     self.lifecycle_status = "stopped"
                     self.stats["status"] = "idle"
@@ -710,6 +856,8 @@ class TaskManager:
                 self.stats["status"] = "idle"
                 self.push_log("Task stopped.")
             self.exit_code = process.returncode if process else None
+            if self.task_type == "batch":
+                self._finish_batch_snapshot(self.lifecycle_status)
             self.finished_at = self._timestamp()
             self.process = None
             self.process_tree = None
@@ -789,6 +937,9 @@ class TaskManager:
             self.exit_code = process.returncode
             self.finished_at = self._timestamp()
             self.push_log("Task stopped.")
+            if self.task_type == "batch":
+                self._finish_batch_snapshot("stopped")
+                self._save_execution_record()
             return True
 
     def update_external_agent_status(

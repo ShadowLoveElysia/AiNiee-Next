@@ -28,6 +28,7 @@ export type UploadResult = { path: string; info: string } | {
   status: 'limit_reached'; limit: number; oldest: string; buffer_available: boolean;
 };
 export interface QueueItem {
+  batch?: unknown;
   task_id: string;
   revision: string;
   protected: boolean;
@@ -43,6 +44,7 @@ export interface QueueItem {
 }
 export interface TaskLog { timestamp: number; message: string; type: string; seq: number }
 export interface TaskStatus {
+  batch?: unknown;
   task_id: string | null;
   task_type?: string | null;
   status: string;

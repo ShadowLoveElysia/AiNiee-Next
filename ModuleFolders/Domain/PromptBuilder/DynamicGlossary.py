@@ -122,6 +122,9 @@ def _select_timeline_item(item, current_volume, key_field, tracked_fields):
     selected.pop("history", None)
     selected.pop("updated_in", None)
     selected.pop("updated_volume", None)
+    # Historical fields must not inherit newer values from the materialized root.
+    for field in tracked_fields:
+        selected.pop(field, None)
     if base_key:
         selected[key_field] = base_key
     for field in tracked_fields:
