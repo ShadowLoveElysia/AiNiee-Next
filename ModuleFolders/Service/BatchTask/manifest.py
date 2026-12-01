@@ -16,6 +16,19 @@ def load_batch_manifest(root: Path) -> dict:
     return validate_approval_integrity(json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8-sig")))
 
 
+def _resume_content(snapshots: dict) -> dict:
+    result = copy.deepcopy(snapshots)
+    if not isinstance(result, dict):
+        raise ValueError("Invalid batch phase snapshots")
+    for snapshot in result.values():
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("values"), dict):
+            raise ValueError("Invalid batch phase snapshot")
+        # Request capacity may change on resume; source-processing settings stay frozen.
+        snapshot.pop("fingerprint", None)
+        snapshot["values"].pop("user_thread_counts", None)
+    return result
+
+
 def write_batch_manifest(approved: dict) -> None:
     from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import atomic_write_json
     from .preflight import validate_approval_integrity
@@ -45,7 +58,8 @@ def resume_declaration(books: list[dict]) -> dict:
             previous = old[book["child_id"]]
             if (Path(previous["output_path"]).resolve() != Path(book["output_path"]).resolve()
                     or previous["source_fingerprint"] != book["source_fingerprint"]
-                    or previous["phase_snapshots"] != book["phase_snapshots"]):
+                    or (previous.get("volume") or None) != (book.get("volume") or None)
+                    or _resume_content(previous["phase_snapshots"]) != _resume_content(book["phase_snapshots"])):
                 raise ValueError("A source or rule snapshot changed")
         if not any((Path(book["output_path"]) / "cache" / "AinieeCacheData.json").is_file() for book in books):
             raise ValueError("No saved book cache is available")

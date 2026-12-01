@@ -133,4 +133,4 @@ def resume_preview(task_id: str, response: Response):
         raise HTTPException(404, "Batch execution record not found")
     if record.get("status") not in {"stopped", "cancelled", "interrupted", "failed", "error", "partial", "partial_failed", "partial_failure"}:
         raise HTTPException(409, "Only stopped or incomplete batches can be resumed")
-    return {"batch_id": record["batch_id"], "request": sanitize_sensitive_data(_call(service().resume_request, record))}
+    return {"batch_id": record["batch_id"], "request": sanitize_sensitive_data(_call(service().resume_request, record, keep_concurrency=True))}

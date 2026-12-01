@@ -103,11 +103,11 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
           <div><dt>{t('gui.batch.check.parallelBooks')}</dt><dd>{report.book_limit}</dd></div>
           <div><dt>{t('gui.batch.check.totalConcurrency')}</dt><dd>{report.total_concurrency}</dd></div>
         </dl>
-        <div className="batch-phase-summary">{phases.map((phase) => <p key={phase}>
+        {!request?.resume && <div className="batch-phase-summary">{phases.map((phase) => <p key={phase}>
           <strong>{t(phase === 'translate' ? 'gui.nav.translate' : 'gui.nav.polish')}</strong>
           <span>{t('gui.batch.check.phaseBudget', { budget: report.phase_budgets[phase] ?? 0, total: report.phase_totals[phase] ?? 0 })}</span>
-        </p>)}</div>
-        {report.book_count > report.configured_book_limit && <fieldset className="batch-preflight-choice" disabled={busy}>
+        </p>)}</div>}
+        {!request?.resume && report.book_count > report.configured_book_limit && <fieldset className="batch-preflight-choice" disabled={busy}>
           <legend>{t('gui.batch.check.bookLimitQuestion', { count: report.book_count, limit: report.configured_book_limit })}</legend>
           <div className="output-actions">
             <button type="button" className="secondary-button" aria-pressed={draft.decisions.book_policy === 'match'}
@@ -118,15 +118,15 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
               {t('gui.batch.check.keepLimit')}</button>
           </div>
         </fieldset>}
-        <section className={report.total_concurrency > report.warning_threshold ? 'batch-preflight-warning' : 'batch-preflight-allocation'} aria-label={t('gui.batch.check.concurrencySettings')}>
+        {!request?.resume && <section className={report.total_concurrency > report.warning_threshold ? 'batch-preflight-warning' : 'batch-preflight-allocation'} aria-label={t('gui.batch.check.concurrencySettings')}>
           <div className="batch-warning-heading">{report.total_concurrency > report.warning_threshold ? <AlertTriangle size={19} /> : <Settings size={19} />}<strong>{t(report.total_concurrency > report.warning_threshold ? 'gui.batch.check.highConcurrency' : report.allocation_mode === 'auto' ? 'gui.batch.check.autoApplied' : 'gui.batch.check.concurrencySettings', {
             count: report.total_concurrency, threshold: report.warning_threshold,
           })}</strong></div>
           {report.budget_exceeded && <p>{t('gui.batch.check.minimumOne')}</p>}
           <div className="output-actions">
             <button type="button" className="secondary-button" disabled={busy} aria-expanded={budgetEditing} onClick={() => setBudgetEditing(value => !value)}><Settings size={15} />{t('gui.batch.check.setBudget')}</button>
-            <button type="button" className="secondary-button" disabled={busy} aria-pressed={report.allocation_mode === 'auto'}
-              onClick={() => decide({ risk_policy: 'auto', risk_confirmed: false })}>{t('gui.batch.check.autoAllocate')}</button>
+            {!request?.resume && <button type="button" className="secondary-button" disabled={busy} aria-pressed={report.allocation_mode === 'auto'}
+              onClick={() => decide({ risk_policy: 'auto', risk_confirmed: false })}>{t('gui.batch.check.autoAllocate')}</button>}
             <button type="button" className="secondary-button" disabled={busy}
               aria-pressed={!needsRisk && (draft.decisions.risk_confirmed === true || draft.decisions.risk_policy === 'accept')} onClick={() => decide(report.allocation_mode === 'auto' ? { risk_policy: 'auto', risk_confirmed: true } : { risk_policy: 'accept', risk_confirmed: true })}>
               <Check size={15} />{t('gui.batch.check.acceptRisk')}</button>
@@ -137,7 +137,7 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
               onChange={event => onDraft({ ...draft, budgets: { ...Object.fromEntries(phases.map(key => [key, String(report.phase_budgets[key] ?? 1)])), ...draft.budgets, [phase]: event.target.value },
                 decisions: { ...draft.decisions, risk_policy: 'auto', risk_confirmed: false, confirmed: false } })} />
           </label>)}{budgetError && <Feedback message={t('gui.batch.check.invalidBudget')} />}</div>}
-        </section>
+        </section>}
         <section className="batch-terminology" aria-labelledby={`${id}-terminology`}>
           <h3 id={`${id}-terminology`}>{t('gui.batch.check.terminology')}</h3>
           <p><strong>{report.terminology.name || t('gui.batch.check.noTable')}</strong><span className="batch-table-status">{t(report.terminology.enabled ? 'gui.common.enabled' : 'gui.common.disabled')}</span></p>
@@ -167,6 +167,7 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
             <ImportedFileCard file={{ name: book.name, path: book.input_path }} disabled={busy} onReplace={() => {}} onRemove={() => {}} hideActions>
               <div className="batch-book-volume"><label htmlFor={`${id}-volume-${index}`}>{t('gui.batch.check.volume')}</label>
                 <input id={`${id}-volume-${index}`} type="text" inputMode="numeric" autoComplete="off" disabled={busy}
+                  readOnly={request?.resume === true}
                   value={draft.volumes[book.input_path] ?? (book.volume === null ? '' : String(book.volume))}
                   aria-invalid={!validVolume(draft.volumes[book.input_path] || '')}
                   onChange={(event) => onDraft({ ...draft, volumes: { ...draft.volumes, [book.input_path]: event.target.value } })} />

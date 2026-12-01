@@ -355,7 +355,7 @@ class BatchPreflightService:
         approved["approval_digest"] = _digest(approved)
         return approved
 
-    def resume_request(self, record: Mapping) -> dict:
+    def resume_request(self, record: Mapping, *, keep_concurrency: bool = False) -> dict:
         """Rebuild a reviewable resume draft from the recorded batch's own manifest."""
         from .manifest import load_batch_manifest
 
@@ -380,6 +380,13 @@ class BatchPreflightService:
             decisions.update(confirmed=False, risk_confirmed=False)
             if decisions.get("risk_policy") != "auto":
                 decisions.pop("risk_policy", None)
+            if keep_concurrency:
+                request["max_parallel_books"] = approved["book_limit"]
+                request["concurrency_budget"] = {
+                    phase: sum(book["phase_concurrency"][phase] for book in approved["books"])
+                    for phase in approved["books"][0]["phase_concurrency"]
+                }
+                decisions.update(book_policy="keep", risk_policy="auto", risk_confirmed=True)
             self.preview(request)
             return BatchSpec.from_mapping(request).to_mapping()
         except (OSError, KeyError, TypeError, ValueError) as exc:
