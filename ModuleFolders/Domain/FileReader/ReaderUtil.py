@@ -3,19 +3,19 @@ import pathlib
 import re
 import sys
 import time
-from typing import Union
+from typing import TYPE_CHECKING, Union
 
 import chardet
 import charset_normalizer
 import rich
 from bs4 import BeautifulSoup
-from mediapipe.tasks.python import text, BaseOptions
-from mediapipe.tasks.python.text import LanguageDetector
-
 from ModuleFolders.Infrastructure.Cache.CacheFile import CacheFile
 from ModuleFolders.Infrastructure.Cache.CacheItem import CacheItem
 
-_LANG_DETECTOR_INSTANCE: LanguageDetector | None = None
+if TYPE_CHECKING:
+    from mediapipe.tasks.python.text import LanguageDetector
+
+_LANG_DETECTOR_INSTANCE: "LanguageDetector | None" = None
 """语言检测器单例实现"""
 
 VARIOUS_LETTERS_RANGE = r'a-zA-Z\uFF21-\uFF3A\uFF41-\uFF5A'
@@ -81,6 +81,8 @@ def get_lang_detector():
     """获取语言检测器的全局单例实例"""
     global _LANG_DETECTOR_INSTANCE
     if _LANG_DETECTOR_INSTANCE is None:
+        from mediapipe.tasks.python import text, BaseOptions
+
         _print("[[green]INFO[/]] 加载 MediaPipe 文本语言检测器中...")
         # Record start time
         start_time = time.time()

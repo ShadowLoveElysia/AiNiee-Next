@@ -17,17 +17,20 @@ def submit_control(request: ControlRequest):
         if manager.process is None or manager.status != "running":
             raise HTTPException(409, "Task cannot accept interactive controls")
         try:
-            return mailbox.submit(request.task_id, request.action)
+            return mailbox.submit(request.task_id, request.action, request.expected_context_id, request.expected_file)
         except ControlConflict as exc:
             raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("/task/control/{command_id}", response_model=ControlResponse, responses=ERROR_RESPONSES)
 def control_status(command_id: str):
-    try:
-        return mailbox.status(command_id)
-    except KeyError as exc:
-        raise HTTPException(404, "Control command not found") from exc
+    manager = TaskManager()
+    with manager._lock:
+        try:
+            owner = manager.task_id if manager.process is not None else None
+            return mailbox.status(command_id, owner, check_owner=True)
+        except KeyError as exc:
+            raise HTTPException(404, "Control command not found") from exc
 
 
 @router.post("/internal/task-control/{operation}", response_model=dict, responses=ERROR_RESPONSES)
@@ -38,12 +41,13 @@ def worker_control(operation: str, request: WorkerControlRequest):
             raise HTTPException(409, "Worker no longer owns the task")
         try:
             if operation == "ready":
-                mailbox.ready(request.task_id, request.context_id)
+                mailbox.ready(request.task_id, request.context_id, request.state)
             elif operation == "poll":
-                return {"command": mailbox.poll(request.task_id, request.context_id)}
+                return {"command": mailbox.poll(request.task_id, request.context_id, request.state)}
             elif operation == "ack":
-                receipt = mailbox.acknowledge(request.task_id, request.context_id, request.command_id, request.state)
-                manager.push_stats({"control_state": receipt["state"]})
+                receipt = mailbox.acknowledge(request.task_id, request.context_id, request.command_id,
+                                              request.state or {}, request.applied, request.reason)
+                manager.stats["control_state"] = receipt["state"]
                 return receipt
             elif operation == "close":
                 mailbox.close(request.task_id, request.context_id)

@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "Загрузка недавних проектов",
   "gui.workspace.noRecentProjects": "Недавних проектов нет",
   "gui.workspace.pinned": "Закреплено",
-  "gui.cacheEditor.backToTasks": "Назад к задачам",
-  "gui.cacheEditor.title": "Редактор кэша",
-  "gui.cacheEditor.taskFile": "Файл задачи",
-  "gui.cacheEditor.unavailable": "Редактирование кэша пока недоступно",
-  "gui.cacheEditor.inputPath": "Путь к исходному файлу",
-  "gui.cacheEditor.taskId": "ID задачи",
   "gui.fileImport.cancelled": "Загрузка отменена. Файл уже мог быть временно сохранён; повторный импорт сохранит существующие файлы.",
   "gui.fileImport.singleFile": "Выбирайте по одному файлу",
   "gui.fileImport.limitReached": "Достигнут лимит временных файлов ({count}). Удалите ненужные файлы через управление файлами и повторите импорт.",
   "gui.fileImport.importing": "Импорт",
   "gui.fileImport.replace": "Заменить",
   "gui.fileImport.remove": "Убрать файл",
-  "gui.fileImport.dropHere": "Перетащите файл сюда",
+  "gui.fileImport.dropHere": "Перетащите сюда файлы или папку",
   "gui.fileImport.selectPath": "Выбрать файл или папку",
   "gui.fileImport.selectInputPath": "Выбрать исходный путь",
   "gui.language.source": "Исходный язык",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "Глоссарий",
   "gui.workspace.rulesProfile": "Профиль правил",
   "gui.workspace.noRules": "Не использовать правила",
-  "gui.workspace.loadingRulesProfiles": "Загрузка профилей правил"
+  "gui.workspace.loadingRulesProfiles": "Загрузка профилей правил",
+  "gui.fileImport.noFiles": "В выбранном расположении нет файлов для импорта."
 }

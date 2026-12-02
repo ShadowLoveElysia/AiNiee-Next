@@ -2,6 +2,7 @@
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from ModuleFolders.Infrastructure.TaskContract import TaskSpec
+from .control_contracts import ControlSnapshot
 
 # --- Pydantic Models for API Requests ---
 
@@ -342,6 +343,7 @@ class TaskChartPoint(BaseModel):
     rpm: float
     tpm: float
     seq: int
+    totalTokens: int | None = None
 
 
 class TaskComparison(BaseModel):
@@ -358,6 +360,7 @@ class TaskStatusResponse(TaskLifecycleResponse):
     cursors_reset: TaskCursorReset
     comparison: Optional[TaskComparison] = None
     comparison_updated_at: float
+    control: Optional[ControlSnapshot] = None
 
 
 class TaskPreviewResponse(BaseModel):

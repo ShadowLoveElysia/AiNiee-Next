@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "最近のプロジェクトを読み込み中",
   "gui.workspace.noRecentProjects": "最近のプロジェクトはありません",
   "gui.workspace.pinned": "固定済み",
-  "gui.cacheEditor.backToTasks": "タスクに戻る",
-  "gui.cacheEditor.title": "キャッシュ編集",
-  "gui.cacheEditor.taskFile": "タスクのファイル",
-  "gui.cacheEditor.unavailable": "キャッシュ編集機能はまだ利用できません",
-  "gui.cacheEditor.inputPath": "入力パス",
-  "gui.cacheEditor.taskId": "タスク ID",
   "gui.fileImport.cancelled": "アップロードをキャンセルしました。ファイルはすでに一時保存されている場合があります。再度取り込んでも既存のファイルは保持されます。",
   "gui.fileImport.singleFile": "一度に選択できるファイルは 1 つです",
   "gui.fileImport.limitReached": "一時ファイル数が上限（{count} 個）に達しました。ファイル管理で整理してから再度取り込んでください。",
   "gui.fileImport.importing": "取り込み中",
   "gui.fileImport.replace": "変更",
   "gui.fileImport.remove": "ファイルを外す",
-  "gui.fileImport.dropHere": "ここにファイルをドロップ",
+  "gui.fileImport.dropHere": "ファイルやフォルダーをここにドロップ",
   "gui.fileImport.selectPath": "ファイルまたはフォルダーを選択",
   "gui.fileImport.selectInputPath": "入力パスを選択",
   "gui.language.source": "原文の言語",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "用語集",
   "gui.workspace.rulesProfile": "ルールプロファイル",
   "gui.workspace.noRules": "ルールを使用しない",
-  "gui.workspace.loadingRulesProfiles": "ルールプロファイルを読み込み中"
+  "gui.workspace.loadingRulesProfiles": "ルールプロファイルを読み込み中",
+  "gui.fileImport.noFiles": "選択した場所にインポートできるファイルがありません。"
 }

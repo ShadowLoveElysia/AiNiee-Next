@@ -1,6 +1,7 @@
 """Safe execution summaries and explicit re-export jobs for the browser workspace."""
 from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import ConfigConflictError
 from ModuleFolders.Service.TaskRuntime import exports, task_records
@@ -19,10 +20,11 @@ class ExportPreview(BaseModel):
     output_path: str | None = None
     profile: str | None = None
     rules_profile: str | None = None
-    cache_variant: Literal["main", "proofread"] = "main"
+    cache_variant: Literal["main", "proofread"] | None = "main"
 
 
 class ExportRequest(ExportPreview):
+    cache_variant: Literal["main", "proofread"] = "main"
     output_path: str = Field(min_length=1)
     destination_path: str = Field(min_length=1)
     expected_cache_revision: str = Field(min_length=1)
@@ -38,6 +40,7 @@ class ExportPlan(BaseModel):
     cache_variant: str
     cache_revision: str
     config_revision: str
+    available_variants: list[Literal["main", "proofread"]]
 
 
 def _call(function, *args):
@@ -47,6 +50,8 @@ def _call(function, *args):
         raise HTTPException(409, "The task, cache or configuration changed; reload before exporting") from exc
     except FileNotFoundError as exc:
         raise HTTPException(404, "The source or selected cache is missing; choose the project's output directory") from exc
+    except exports.SourceCacheMismatch as exc:
+        raise HTTPException(422, "The selected cache does not match the original input. Check both paths before exporting.") from exc
     except ValueError as exc:
         raise HTTPException(422, "Invalid export selection") from exc
     except OSError as exc:
@@ -73,3 +78,18 @@ def start_export(payload: ExportRequest, request: Request):
         raise HTTPException(409, "Confirm the export destination before continuing")
     prepared = _call(exports.prepare, payload)
     return _call(get_job_manager().start, "cache-export", lambda cancel: exports.run(payload, prepared, cancel))
+
+
+@router.get("/exports/{job_id}/file", response_class=FileResponse, responses=ERROR_RESPONSES)
+def download_export(job_id: str, path: str, request: Request):
+    _web_caller(request)
+    try:
+        job = get_job_manager().status(job_id)
+        if job["kind"] != "cache-export" or job["status"] != "completed":
+            raise FileNotFoundError(path)
+        file = exports.download_file(job["result"], path)
+    except (KeyError, FileNotFoundError) as exc:
+        raise HTTPException(404, "Export file is not available") from exc
+    except OSError as exc:
+        raise HTTPException(503, "Unable to read the export file") from exc
+    return FileResponse(file, filename=file.name, headers={"Cache-Control": "no-store"})

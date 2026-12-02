@@ -45,10 +45,12 @@ export function useTasks(api: ApiClient, active = true) {
       try {
         identity = await api.request<RuntimeIdentity>('/system/runtime', { signal });
         const changedRuntime = snapshot && (snapshot.runtime.runtime_id !== identity.runtime_id || snapshot.runtime.workspace_id !== identity.workspace_id);
-        const cursor = changedRuntime ? 0 : snapshot?.status.cursors.logs || 0;
-        let status = await api.request<TaskStatus>(`/task/status?log_cursor=${cursor}`, { signal });
-        // A task can switch between polls with a cursor larger than its entire log.
-        if (snapshot && !sameRun(snapshot, identity, status) && cursor !== 0) {
+        const cursors = changedRuntime ? undefined : snapshot?.status.cursors;
+        const query = new URLSearchParams({ log_cursor: String(cursors?.logs || 0) });
+        if (cursors?.chart) query.set('chart_cursor', String(cursors.chart));
+        if (cursors?.comparison) query.set('comparison_cursor', String(cursors.comparison));
+        let status = await api.request<TaskStatus>(`/task/status?${query}`, { signal });
+        if (snapshot && !sameRun(snapshot, identity, status) && (cursors?.logs || cursors?.chart || cursors?.comparison)) {
           status = await api.request<TaskStatus>('/task/status?log_cursor=0', { signal });
         }
         if (signal.aborted) return;

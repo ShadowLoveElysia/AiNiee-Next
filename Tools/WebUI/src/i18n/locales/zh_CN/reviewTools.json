@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "仅导出",
+  "gui.export.detect": "自动检测",
+  "gui.export.download": "下载导出文件",
+  "gui.review.rulesCheck": "检查规则生效情况",
+  "gui.review.volume": "卷号（可选）",
+  "gui.review.rulesSource": "检查规则方案 {name} 的当前草稿。",
+  "gui.review.checkFailed": "规则检查未完成，请查看规则页的错误提示。",
+  "gui.review.effective": "生效 · {count} 项",
+  "gui.review.ineffective": "未生效 · {count} 项",
+  "gui.review.noIssues": "此检查未发现规则冲突。",
+  "gui.review.promptCheck": "提示词预览与测试",
+  "gui.review.sample": "样本文本",
+  "gui.review.translationSample": "样本译文（润色译文时填写）",
+  "gui.review.pure": "仅测试模板",
+  "gui.review.system": "System 提示词",
+  "gui.review.requestHint": "模型测试会将样本发送给当前方案配置的服务商。",
+  "gui.review.testResult": "测试结果",
+  "gui.review.tokens": "输入 {input} Token，输出 {output} Token",
+  "gui.review.assemble": "预览完整提示词",
+  "gui.review.test": "发送样本测试",
+  "gui.review.fixAdvanced": "请先修正高级参数中的错误。"
+}

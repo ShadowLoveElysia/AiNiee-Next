@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "Loading recent projects",
   "gui.workspace.noRecentProjects": "No recent projects",
   "gui.workspace.pinned": "Pinned",
-  "gui.cacheEditor.backToTasks": "Back to tasks",
-  "gui.cacheEditor.title": "Cache editor",
-  "gui.cacheEditor.taskFile": "Task file",
-  "gui.cacheEditor.unavailable": "Cache editing is not available yet",
-  "gui.cacheEditor.inputPath": "Input path",
-  "gui.cacheEditor.taskId": "Task ID",
   "gui.fileImport.cancelled": "Upload cancelled. The file may already be staged; importing again keeps existing files.",
   "gui.fileImport.singleFile": "Select one file at a time",
   "gui.fileImport.limitReached": "The temporary file limit ({count}) has been reached. Remove unneeded files in file management, then import again.",
   "gui.fileImport.importing": "Importing",
   "gui.fileImport.replace": "Replace",
   "gui.fileImport.remove": "Remove file",
-  "gui.fileImport.dropHere": "Drop a file here",
+  "gui.fileImport.dropHere": "Drop files or a folder here",
   "gui.fileImport.selectPath": "Select a file or folder",
   "gui.fileImport.selectInputPath": "Select input path",
   "gui.language.source": "Source language",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "Glossary",
   "gui.workspace.rulesProfile": "Rules profile",
   "gui.workspace.noRules": "Do not use rules",
-  "gui.workspace.loadingRulesProfiles": "Loading rules profiles"
+  "gui.workspace.loadingRulesProfiles": "Loading rules profiles",
+  "gui.fileImport.noFiles": "The selected location contains no files to import."
 }

@@ -20,6 +20,7 @@ from Tools.APIServer.cache_review_contracts import (
     ReviewSuggestionBatch, ReviewSuggestionBatchResponse, ReviewTermRequest, ReviewTermResponse,
     ReviewCacheItemResponse, ReviewSearchResponse, ReviewVariantsResponse,
     ReviewDiscoverRequest, ReviewDiscoveryResponse,
+    ReviewCacheResolveRequest, ReviewCacheResolveResponse,
 )
 from Tools.APIServer.job_contracts import JobResponse
 from Tools.APIServer.responses import ERROR_RESPONSES
@@ -98,6 +99,12 @@ def cache_variants(project_path: str, request: Request, user_confirmed_external_
 def discover_cache_projects(payload: ReviewDiscoverRequest, request: Request):
     _approved(request, payload.user_confirmed_external_processing)
     return _call(cache_review.discover_projects, payload.roots)
+
+
+@router.post("/cache/resolve", response_model=ReviewCacheResolveResponse, responses=ERROR_RESPONSES)
+def resolve_cache_project(payload: ReviewCacheResolveRequest, request: Request):
+    _approved(request, payload.user_confirmed_external_processing)
+    return _call(cache_review.resolve_cache, payload)
 
 
 @router.get("/cache/item", response_model=ReviewCacheItemResponse, responses=ERROR_RESPONSES)

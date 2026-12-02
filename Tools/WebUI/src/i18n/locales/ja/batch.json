@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "巻数",
   "gui.batch.check.series": "シリーズ：{series}",
   "gui.batch.check.invalidVolume": "巻数には正の整数を入力してください。増分ルールを使わない場合は空欄にできます。",
+  "gui.batch.check.resumeBlocked": "保存済みの設定が再開時の確認を通過しませんでした（{reasons}）。このバッチを再確認してください。",
   "gui.batch.check.decisionsPending": "上の選択を完了してからバッチを確定してください。",
   "gui.batch.check.finalHint": "選択は今回のみ適用されます。閉じても下書きは保持されます。",
   "gui.batch.check.confirmStart": "確認して開始",

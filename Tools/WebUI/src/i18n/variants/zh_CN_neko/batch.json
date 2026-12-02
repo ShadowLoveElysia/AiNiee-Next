@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "第几卷喵",
   "gui.batch.check.series": "这系列叫：{series} 喵",
   "gui.batch.check.invalidVolume": "卷号要老老实实填正整数！只有这回压根不用增量规则，才准杂鱼主人空着偷懒喵",
+  "gui.batch.check.resumeBlocked": "这批原先的设定没通过恢复检查（{reasons}），杂鱼主人和本喵再检查一遍喵。",
   "gui.batch.check.decisionsPending": "上面还有几道题晾着没选呢！杂鱼主人眼神不好使吗，选利索了再来确认这批活喵～",
   "gui.batch.check.finalHint": "放心好啦，这些拍板只管这一趟；现在关掉窗口本喵也会替你留好草稿，绝不背着你偷跑喵",
   "gui.batch.check.confirmStart": "少废话，全军开工喵！",

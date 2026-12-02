@@ -16,7 +16,7 @@ def service():
     from Tools.APIServer import application
 
     manager = application.task_manager
-    return BatchPreflightService(project_root=manager.project_root, load_config=manager._load_task_config)
+    return BatchPreflightService(project_root=manager.project_root, load_config=manager._load_task_config, reuse_resume_decisions=True)
 
 
 def _call(function, *args, **kwargs):

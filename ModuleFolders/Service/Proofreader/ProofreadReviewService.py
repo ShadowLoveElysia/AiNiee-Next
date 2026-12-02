@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Callable
 
@@ -17,7 +18,9 @@ from ModuleFolders.Service.Proofreader.ProofreadSuggestion import (
     ProofreadSuggestionStatus,
     apply_suggestion_to_project,
     find_cache_item,
+    ignored_line_for_item,
     line_hash,
+    set_ignored_line_for_item,
     translation_for_item,
 )
 from ModuleFolders.Service.Proofreader.ProofreadSuggestionStore import ProofreadSuggestionStore
@@ -225,22 +228,31 @@ class ProofreadReviewService:
                 conflict = self._conflict_if_original_line_changed(suggestion, client)
                 if conflict is not None:
                     return conflict
-            suggestion.status = previous_status
-            self._stamp(suggestion, "undone", client)
-            entry["undone"] = True
-            entry["undone_at"] = self._now()
-            entry["undone_by"] = client
-            self.store.review_history.append(
-                self._history_entry(
-                    suggestion,
-                    action="undone",
-                    previous_status=str(entry.get("next_status", suggestion.status)),
-                    next_status=str(previous_status),
-                    client=client,
-                    related_operation_id=str(entry.get("operation_id", "")),
+            cache_item = find_cache_item(self.project, suggestion.file_path, suggestion.text_index)
+            has_ignore_record = "ignored_line_after" in entry
+            if has_ignore_record and (
+                cache_item is None
+                or ignored_line_for_item(cache_item, suggestion.target_field) != entry["ignored_line_after"]
+            ):
+                return self._mark_conflict(suggestion, client, "ignored line decision changed")
+            with self._decision_transaction(suggestion, cache_item if has_ignore_record else None):
+                if has_ignore_record:
+                    set_ignored_line_for_item(cache_item, suggestion.target_field, entry.get("ignored_line_before"))
+                suggestion.status = previous_status
+                self._stamp(suggestion, "undone", client)
+                entry["undone"] = True
+                entry["undone_at"] = self._now()
+                entry["undone_by"] = client
+                self.store.review_history.append(
+                    self._history_entry(
+                        suggestion,
+                        action="undone",
+                        previous_status=str(entry.get("next_status", suggestion.status)),
+                        next_status=str(previous_status),
+                        client=client,
+                        related_operation_id=str(entry.get("operation_id", "")),
+                    )
                 )
-            )
-            self.store.save()
             return ProofreadReviewActionResult(True, suggestion.suggestion_id, suggestion.status)
 
         return self._undo_accepted(entry, suggestion, client)
@@ -330,21 +342,61 @@ class ProofreadReviewService:
     ) -> ProofreadReviewActionResult:
         suggestion = self._require_suggestion(suggestion_id)
         previous_status = suggestion.status
-        suggestion.status = status
-        suggestion.undo_available = False
-        self._stamp(suggestion, action, client)
-        self.store.review_history.append(
-            self._history_entry(
+        cache_item = find_cache_item(self.project, suggestion.file_path, suggestion.text_index)
+        ignored_before = ignored_line_for_item(cache_item, suggestion.target_field) if cache_item is not None else None
+        change_ignore = action == "ignored" or (
+            action == "restored" and ignored_before and ignored_before.get("suggestion_id") == suggestion_id
+        )
+        if change_ignore and cache_item is None:
+            return self._mark_conflict(suggestion, client, "cache item not found")
+        with self._decision_transaction(suggestion, cache_item if change_ignore else None):
+            suggestion.status = status
+            suggestion.undo_available = False
+            self._stamp(suggestion, action, client)
+            entry = self._history_entry(
                 suggestion,
                 action=action,
                 previous_status=str(previous_status),
                 next_status=str(status),
                 client=client,
             )
-        )
-        self.store.set_current_suggestion(suggestion_id, client=client, save=False)
-        self.store.save()
+            if change_ignore:
+                ignored_after = {
+                    "line_hash": line_hash(cache_item.source_text, translation_for_item(cache_item, suggestion.target_field), suggestion.target_field),
+                    "suggestion_id": suggestion_id,
+                    "timestamp": self._now(),
+                    "client": client,
+                } if action == "ignored" else None
+                entry.update(ignored_line_before=copy.deepcopy(ignored_before), ignored_line_after=ignored_after)
+                set_ignored_line_for_item(cache_item, suggestion.target_field, ignored_after)
+            self.store.review_history.append(entry)
+            self.store.set_current_suggestion(suggestion_id, client=client, save=False)
         return ProofreadReviewActionResult(True, suggestion_id, status)
+
+    @contextmanager
+    def _decision_transaction(self, suggestion: ProofreadSuggestion, cache_item=None):
+        previous_suggestion = copy.deepcopy(suggestion)
+        previous_history = copy.deepcopy(self.store.review_history)
+        previous_state = copy.deepcopy(self.store.review_state)
+        previous_item = copy.deepcopy(cache_item) if cache_item is not None else None
+        try:
+            yield
+            if cache_item is not None:
+                self.save_project()
+            self.store.save()
+        except Exception as failure:
+            self._restore_suggestion(suggestion, previous_suggestion)
+            self.store.review_history = previous_history
+            self.store.review_state = previous_state
+            if cache_item is not None:
+                self._restore_cache_item(cache_item, previous_item)
+            try:
+                if cache_item is not None:
+                    self.save_project()
+                self.store.save()
+            except Exception as rollback_failure:
+                raise rollback_failure from failure
+            raise
 
     def _mark_conflict(
         self,

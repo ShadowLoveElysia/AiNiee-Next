@@ -29,11 +29,12 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
   const [budgetEditing, setBudgetEditing] = useState(false);
   const submitting = useRef(false);
   const mounted = useRef(true);
+  const resuming = request?.resume === true;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const validVolume = (value: string) => !value.trim() || (/^[1-9]\d*$/.test(value.trim()) && Number.isSafeInteger(Number(value)));
-  const volumeError = request?.inputs.some((book) => !validVolume(draft.volumes[book.input_path] || '')) || false;
-  const budgetError = Object.values(draft.budgets || {}).some(value => !value || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)));
-  const body = request && {
+  const volumeError = !resuming && !!request?.inputs.some((book) => !validVolume(draft.volumes[book.input_path] || ''));
+  const budgetError = !resuming && Object.values(draft.budgets || {}).some(value => !value || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)));
+  const body = !request || resuming ? request : {
     ...request,
     inputs: request.inputs.map((book) => ({ ...book, ...(draft.volumes[book.input_path] !== undefined ? {
       volume: draft.volumes[book.input_path].trim() ? Number(draft.volumes[book.input_path]) : null,
@@ -55,12 +56,12 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
     return () => { clearTimeout(timer); controller.abort(); };
   }, [api, active, signature, refresh, volumeError, budgetError]);
   useEffect(() => {
-    if (!report || !active) return;
+    if (!report || !active || resuming) return;
     const predicted = report.books.filter((book) => draft.volumes[book.input_path] === undefined && book.volume !== null);
     if (predicted.length) onDraft({ ...draft, volumes: { ...draft.volumes,
       ...Object.fromEntries(predicted.map((book) => [book.input_path, String(book.volume)])),
     } });
-  }, [report, active, draft, onDraft]);
+  }, [report, active, resuming, draft, onDraft]);
 
   const decide = (value: Partial<BatchDecisions>) => onDraft({ ...draft, decisions: { ...draft.decisions, ...value, confirmed: false } });
   const needsRisk = !!report?.required_decisions.includes('risk_policy');
@@ -73,7 +74,7 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
       const before = destination === 'run' ? await captureCurrentTask(api) : undefined;
       dispatched = true;
       const response = await submitBatch(api, { ...body, preflight_version: report.preflight_version,
-        decisions: { ...draft.decisions, confirmed: true } }, destination, undefined, queueTarget);
+        decisions: { ...body.decisions, confirmed: true } }, destination, undefined, queueTarget);
       if (!response.success) throw new ApiError('message' in response && response.message ? response.message : t('gui.submit.failed'), 409);
       if (destination === 'run') {
         if (!('task_id' in response) || !response.task_id) throw new ApiError(t('gui.submit.missingTaskId'));
@@ -93,6 +94,13 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
     }
   };
   const phases = Object.keys(report?.phase_budgets || {}) as BatchPhase[];
+  const resumeReasons = report?.required_decisions.map((decision) => {
+    if (decision === 'book_policy') return t('gui.batch.check.bookLimitQuestion', { count: report.book_count, limit: report.configured_book_limit });
+    if (decision === 'risk_policy') return t('gui.batch.check.highConcurrency', { count: report.total_concurrency, threshold: report.warning_threshold });
+    if (decision === 'incremental_policy') return t('gui.batch.check.terminology');
+    if (decision === 'volumes') return t('gui.batch.check.invalidVolume');
+    return decision;
+  }).join(' · ') || '';
   return <GlossaryDialog title={t('gui.batch.check.title')} icon={<BookOpen size={20} />} wide active={active} busy={busy} onClose={onClose}>
     <div className="batch-preflight-body" aria-busy={loading || busy}>
       {loading && <div className="loading" role="status"><LoaderCircle size={16} className="spin" />{t('gui.batch.check.checking')}</div>}
@@ -148,14 +156,14 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
             <span>{t(table.enabled ? 'gui.common.enabled' : 'gui.common.disabled')} · {t('gui.batch.check.tableEntries', { count: table.entry_count, incremental: table.incremental_entry_count })}</span>
             {table.path && <code className="batch-table-path">{table.path}</code>}
           </div>)}
-          {!report.terminology.incremental_available && <div className="batch-preflight-warning">
+          {!resuming && !report.terminology.incremental_available && <div className="batch-preflight-warning">
             <div className="batch-warning-heading"><AlertTriangle size={19} /><strong>{t('gui.batch.check.glossarySuggestion')}</strong></div>
             <p>{t('gui.batch.check.glossaryReason')}</p>
             <div className="output-actions"><a className="text-button" href="#/glossary" onClick={onClose}><Settings size={15} />{t('gui.batch.check.configureGlossary')}</a>
               <button type="button" className="secondary-button" disabled={busy} aria-pressed={draft.decisions.incremental_policy === 'continue' || draft.decisions.incremental_policy === 'skip'}
                 onClick={() => decide({ incremental_policy: 'continue' })}>{t('gui.batch.check.continueWithout')}</button></div>
           </div>}
-          {report.terminology.incremental_available && <fieldset className="batch-preflight-choice" disabled={busy}>
+          {!resuming && report.terminology.incremental_available && <fieldset className="batch-preflight-choice" disabled={busy}>
             <legend>{t('gui.batch.check.incrementalChoice')}</legend>
             <label><input type="radio" name={`${id}-incremental`} checked={draft.decisions.incremental_policy !== 'skip' && draft.decisions.incremental_policy !== 'continue'} onChange={() => decide({ incremental_policy: 'use' })} />{t('gui.batch.check.useIncremental')}</label>
             <label><input type="radio" name={`${id}-incremental`} checked={draft.decisions.incremental_policy === 'skip'} onChange={() => decide({ incremental_policy: 'skip' })} />{t('gui.batch.check.skipIncremental')}</label>
@@ -167,10 +175,10 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
             <ImportedFileCard file={{ name: book.name, path: book.input_path }} disabled={busy} onReplace={() => {}} onRemove={() => {}} hideActions>
               <div className="batch-book-volume"><label htmlFor={`${id}-volume-${index}`}>{t('gui.batch.check.volume')}</label>
                 <input id={`${id}-volume-${index}`} type="text" inputMode="numeric" autoComplete="off" disabled={busy}
-                  readOnly={request?.resume === true}
-                  value={draft.volumes[book.input_path] ?? (book.volume === null ? '' : String(book.volume))}
-                  aria-invalid={!validVolume(draft.volumes[book.input_path] || '')}
-                  onChange={(event) => onDraft({ ...draft, volumes: { ...draft.volumes, [book.input_path]: event.target.value } })} />
+                  readOnly={resuming}
+                  value={(resuming ? undefined : draft.volumes[book.input_path]) ?? (book.volume === null ? '' : String(book.volume))}
+                  aria-invalid={!resuming && !validVolume(draft.volumes[book.input_path] || '')}
+                  onChange={(event) => { if (!resuming) onDraft({ ...draft, volumes: { ...draft.volumes, [book.input_path]: event.target.value } }); }} />
               </div>
             </ImportedFileCard>
             {book.series && <p className="muted">{t('gui.batch.check.series', { series: book.series })}</p>}
@@ -181,7 +189,8 @@ export function BatchPreflightDialog({ api, active, request, destination, draft,
         {volumeError && <Feedback message={t('gui.batch.check.invalidVolume')} />}
         {report.risks.filter((risk) => !['high_concurrency', 'incremental_glossary_recommended', 'minimum_concurrency_exceeds_budget'].includes(risk.code))
           .map((risk) => <Feedback key={`${risk.code}:${risk.message}`} message={risk.code === 'missing_prompt' ? t('gui.workspace.missingPrompts') : risk.message} />)}
-        {report.required_decisions.length > 0 && <p className="batch-check-pending" role="status">{t('gui.batch.check.decisionsPending')}</p>}
+        {report.required_decisions.length > 0 && (resuming && !loading ? <Feedback message={t('gui.batch.check.resumeBlocked', { reasons: resumeReasons })} retry={() => setRefresh(value => value + 1)} />
+          : <p className="batch-check-pending" role="status">{t('gui.batch.check.decisionsPending')}</p>)}
       </>}
       {error && <Feedback message={error} retry={!uncertain ? () => setRefresh((value) => value + 1) : undefined} />}
       {uncertain && <div className="output-actions"><a className="text-button" href="#/tasks" onClick={onClose}>{t('gui.workspace.viewTasks')}</a>

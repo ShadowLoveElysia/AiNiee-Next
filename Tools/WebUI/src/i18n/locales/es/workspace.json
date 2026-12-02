@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "Cargando proyectos recientes",
   "gui.workspace.noRecentProjects": "No hay proyectos recientes",
   "gui.workspace.pinned": "Fijado",
-  "gui.cacheEditor.backToTasks": "Volver a las tareas",
-  "gui.cacheEditor.title": "Editor de caché",
-  "gui.cacheEditor.taskFile": "Archivo de la tarea",
-  "gui.cacheEditor.unavailable": "La edición de caché aún no está disponible",
-  "gui.cacheEditor.inputPath": "Ruta de entrada",
-  "gui.cacheEditor.taskId": "ID de la tarea",
   "gui.fileImport.cancelled": "Carga cancelada. Puede que el archivo ya esté almacenado temporalmente; al importarlo de nuevo se conservarán los archivos existentes.",
   "gui.fileImport.singleFile": "Selecciona un archivo cada vez",
   "gui.fileImport.limitReached": "Se ha alcanzado el límite de archivos temporales ({count}). Elimina los innecesarios desde la gestión de archivos y vuelve a importar.",
   "gui.fileImport.importing": "Importando",
   "gui.fileImport.replace": "Cambiar",
   "gui.fileImport.remove": "Quitar archivo",
-  "gui.fileImport.dropHere": "Arrastra un archivo aquí",
+  "gui.fileImport.dropHere": "Arrastra archivos o una carpeta aquí",
   "gui.fileImport.selectPath": "Seleccionar archivo o carpeta",
   "gui.fileImport.selectInputPath": "Seleccionar ruta de entrada",
   "gui.language.source": "Idioma de origen",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "Glosario",
   "gui.workspace.rulesProfile": "Perfil de reglas",
   "gui.workspace.noRules": "No usar reglas",
-  "gui.workspace.loadingRulesProfiles": "Cargando perfiles de reglas"
+  "gui.workspace.loadingRulesProfiles": "Cargando perfiles de reglas",
+  "gui.fileImport.noFiles": "La ubicación seleccionada no contiene archivos para importar."
 }

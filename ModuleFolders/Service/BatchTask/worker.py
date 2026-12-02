@@ -7,19 +7,11 @@ import threading
 import time
 
 from .client import emit_event, rpc, set_phase
-from .preparation import validate_book_source
+from .preparation import load_book_config, validate_book_source
 
 
 def phase_config(book: dict, phase: str, api_key: str | None = None) -> dict:
-    from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import load_effective_config
-    from ModuleFolders.Infrastructure.TaskConfig.RuntimeSnapshot import restore_runtime_snapshot
-
-    spec = book["task_spec"]
-    selected = book.get("phase_profiles", {}).get(phase, {})
-    current = load_effective_config(active_profile_name=selected.get("profile") or spec.get("profile"),
-        active_rules_profile_name=selected.get("rules_profile") or spec.get("rules_profile"), create_missing=False)
-    snapshot = book.get("phase_snapshots", {}).get(phase, book["config_snapshot"])
-    config = restore_runtime_snapshot(current, snapshot)
+    config = load_book_config(book, phase)
     config.update(label_input_path=book["input_path"], label_output_path=book["output_path"],
                   polishing_output_path=book["output_path"], auto_set_output_path=False,
                   translation_execution_mode="default_api", enable_operation_logging=False,
@@ -110,6 +102,7 @@ def main() -> int:
             set_phase(phase)
             host.config = phase_config(book, phase, api_key)
             host.runtime_config_overrides = {}
+            host.plugin_manager.update_plugins_enable(host.config.get("plugin_enables", {}))
             validate_book_source(book)
             emit_event({"status": "running", "configured_concurrency": book["phase_concurrency"][phase]})
             ok = host.run_task(TaskType.POLISH if phase == "polish" else TaskType.TRANSLATION,

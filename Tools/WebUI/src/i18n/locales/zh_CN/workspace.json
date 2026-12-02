@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "读取最近项目",
   "gui.workspace.noRecentProjects": "暂无最近项目",
   "gui.workspace.pinned": "已固定",
-  "gui.cacheEditor.backToTasks": "返回任务",
-  "gui.cacheEditor.title": "缓存编辑",
-  "gui.cacheEditor.taskFile": "任务文件",
-  "gui.cacheEditor.unavailable": "缓存编辑功能尚未接入",
-  "gui.cacheEditor.inputPath": "输入路径",
-  "gui.cacheEditor.taskId": "任务编号",
   "gui.fileImport.cancelled": "上传已取消。文件可能已暂存；再次导入会保留已有文件。",
   "gui.fileImport.singleFile": "一次请选择一个文件",
   "gui.fileImport.limitReached": "暂存文件已达上限（{count} 个）。请在现有文件管理中清理后重新导入。",
   "gui.fileImport.importing": "正在导入",
   "gui.fileImport.replace": "更换",
   "gui.fileImport.remove": "移除文件",
-  "gui.fileImport.dropHere": "将文件拖到这里",
+  "gui.fileImport.dropHere": "将文件或文件夹拖到这里",
   "gui.fileImport.selectPath": "选择文件或文件夹",
   "gui.fileImport.selectInputPath": "选择输入路径",
   "gui.language.source": "源语言",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "术语表",
   "gui.workspace.rulesProfile": "规则方案",
   "gui.workspace.noRules": "不使用规则",
-  "gui.workspace.loadingRulesProfiles": "正在加载规则方案"
+  "gui.workspace.loadingRulesProfiles": "正在加载规则方案",
+  "gui.fileImport.noFiles": "所选位置没有可导入的文件。"
 }

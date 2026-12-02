@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "최근 프로젝트 불러오는 중",
   "gui.workspace.noRecentProjects": "최근 프로젝트가 없습니다",
   "gui.workspace.pinned": "고정됨",
-  "gui.cacheEditor.backToTasks": "작업으로 돌아가기",
-  "gui.cacheEditor.title": "캐시 편집기",
-  "gui.cacheEditor.taskFile": "작업 파일",
-  "gui.cacheEditor.unavailable": "캐시 편집 기능은 아직 사용할 수 없습니다",
-  "gui.cacheEditor.inputPath": "입력 경로",
-  "gui.cacheEditor.taskId": "작업 ID",
   "gui.fileImport.cancelled": "업로드가 취소되었습니다. 파일이 이미 임시 저장되었을 수 있으며, 다시 가져와도 기존 파일은 보존됩니다.",
   "gui.fileImport.singleFile": "한 번에 파일 하나를 선택하세요",
   "gui.fileImport.limitReached": "임시 파일 수가 한도({count}개)에 도달했습니다. 파일 관리에서 불필요한 파일을 정리한 뒤 다시 가져오세요.",
   "gui.fileImport.importing": "가져오는 중",
   "gui.fileImport.replace": "변경",
   "gui.fileImport.remove": "파일 제거",
-  "gui.fileImport.dropHere": "여기에 파일을 끌어 놓으세요",
+  "gui.fileImport.dropHere": "파일이나 폴더를 여기에 놓으세요",
   "gui.fileImport.selectPath": "파일 또는 폴더 선택",
   "gui.fileImport.selectInputPath": "입력 경로 선택",
   "gui.language.source": "원문 언어",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "용어집",
   "gui.workspace.rulesProfile": "규칙 프로필",
   "gui.workspace.noRules": "규칙 사용 안 함",
-  "gui.workspace.loadingRulesProfiles": "규칙 프로필 불러오는 중"
+  "gui.workspace.loadingRulesProfiles": "규칙 프로필 불러오는 중",
+  "gui.fileImport.noFiles": "선택한 위치에 가져올 파일이 없습니다."
 }

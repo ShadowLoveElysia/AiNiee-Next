@@ -203,6 +203,8 @@ class BatchScheduler:
                 from .manifest import write_batch_manifest
                 write_batch_manifest(self.approved)
             self._publish()
+            from ModuleFolders.Service.TaskRuntime.source_conversion import SourceConversionError
+            from .preflight import BatchPreflightError
             from .preparation import prepare_work
             executable = []
             for book in pending:
@@ -217,7 +219,8 @@ class BatchScheduler:
                     executable.append(book)
                 except Exception as exc:
                     self.metrics.set_work_plan(book["child_id"], 0, "lines")
-                    self.metrics.set_book_status(book["child_id"], "failed", error=f"Book preparation failed ({type(exc).__name__})")
+                    message = str(exc) if isinstance(exc, (SourceConversionError, BatchPreflightError)) else f"Book preparation failed ({type(exc).__name__})"
+                    self.metrics.set_book_status(book["child_id"], "failed", error=message)
                 self._publish()
             if not self._stop.is_set():
                 pending = executable

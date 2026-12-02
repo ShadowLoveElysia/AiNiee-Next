@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "Volumen",
   "gui.batch.check.series": "Serie: {series}",
   "gui.batch.check.invalidVolume": "Los volúmenes deben ser enteros positivos; pueden quedar vacíos si no se usan reglas incrementales.",
+  "gui.batch.check.resumeBlocked": "La configuración guardada no pasó la comprobación de reanudación ({reasons}). Vuelve a comprobar este lote.",
   "gui.batch.check.decisionsPending": "Completa las opciones anteriores antes de confirmar el lote.",
   "gui.batch.check.finalHint": "Las decisiones solo se aplican a este lote. Al cerrar se conserva el borrador.",
   "gui.batch.check.confirmStart": "Confirmar e iniciar",

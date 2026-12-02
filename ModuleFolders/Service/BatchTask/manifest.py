@@ -59,6 +59,7 @@ def resume_declaration(books: list[dict]) -> dict:
             if (Path(previous["output_path"]).resolve() != Path(book["output_path"]).resolve()
                     or previous["source_fingerprint"] != book["source_fingerprint"]
                     or (previous.get("volume") or None) != (book.get("volume") or None)
+                    or ("phase_source_settings" in previous and previous["phase_source_settings"] != book.get("phase_source_settings"))
                     or _resume_content(previous["phase_snapshots"]) != _resume_content(book["phase_snapshots"])):
                 raise ValueError("A source or rule snapshot changed")
         if not any((Path(book["output_path"]) / "cache" / "AinieeCacheData.json").is_file() for book in books):

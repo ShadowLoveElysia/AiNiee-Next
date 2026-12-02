@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ApiClient } from './api/client';
 import { ApiContext } from './api/ApiContext';
 import { applyAnimationPreference, applyTheme, readPreferences, savePreferences, type Preferences, type SidebarMode } from './appearance/preferences';
@@ -7,10 +7,11 @@ import { PageDeck } from './components/PageDeck';
 import { usePageMotion } from './appearance/usePageMotion';
 import { Settings } from './pages/Settings';
 import { Tasks } from './pages/Tasks';
-import { CacheEditor } from './pages/CacheEditor';
+import { ProofreadDesk } from './pages/ProofreadDesk';
+import { isProofreadLocation, type CacheNavigationGuard } from './api/cacheEditor';
+import { useProofreadPolling } from './api/proofreadRun';
 import { Glossary } from './pages/Glossary';
 import { ApiSettings } from './pages/ApiSettings';
-import type { TaskRow } from './api/taskRows';
 import { Workspace, type Draft } from './pages/Workspace';
 import { browserPlatform, type PlatformAdapter } from './platform/adapter';
 import { getLanguageRevision, setLocale, subscribeLanguage, t } from './i18n';
@@ -19,13 +20,14 @@ import { Notifications } from './components/Notifications';
 import { Prompts } from './pages/Prompts';
 
 function route(): Page {
+  if (window.location.hash.startsWith('#/tasks/cache?')) return 'proofread';
   const path = window.location.hash.slice(2).split(/[/?]/)[0];
-  return path === 'polish' || path === 'glossary' || path === 'prompts' || path === 'tasks' || path === 'api-settings' || path === 'settings' ? path : 'translate';
+  return path === 'polish' || path === 'glossary' || path === 'prompts' || path === 'proofread' || path === 'tasks' || path === 'api-settings' || path === 'settings' ? path : 'translate';
 }
 
-function cacheTaskId(): string {
-  if (!window.location.hash.startsWith('#/tasks/cache?')) return '';
-  return new URLSearchParams(window.location.hash.split('?')[1]).get('task_id') || '';
+function cacheTaskId(hash: string): string {
+  if (!hash.startsWith('#/tasks/cache?') && !hash.startsWith('#/proofread?')) return '';
+  return new URLSearchParams(hash.split('?')[1]).get('task_id') || '';
 }
 
 function NavigationLayout({ page, mode, animations, children }: { page: Page; mode: SidebarMode; animations: boolean; children: Record<Page, ReactNode> }) {
@@ -41,16 +43,33 @@ function NavigationLayout({ page, mode, animations, children }: { page: Page; mo
 export function App({ platform = browserPlatform }: { platform?: PlatformAdapter }) {
   useSyncExternalStore(subscribeLanguage, getLanguageRevision);
   const [api] = useState(() => new ApiClient(platform.transport));
+  useProofreadPolling(api);
   const [page, setPage] = useState<Page>(route);
-  const [cacheId, setCacheId] = useState(cacheTaskId);
-  const [editingTask, setEditingTask] = useState<TaskRow>();
+  const [proofreadLocation, setProofreadLocation] = useState(() => isProofreadLocation(window.location.hash) ? window.location.hash : '#/proofread');
+  const rememberedProofreadLocation = useRef(proofreadLocation);
+  const cacheId = cacheTaskId(proofreadLocation);
+  const cacheNavigationGuard = useRef<CacheNavigationGuard | undefined>(undefined);
+  const registerCacheNavigationGuard = useCallback((guard?: CacheNavigationGuard) => { cacheNavigationGuard.current = guard; }, []);
   const [preferences, setPreferences] = useState(() => readPreferences(platform.preferences));
   const [storageError, setStorageError] = useState(false);
   const [languageError, setLanguageError] = useState(false);
   const [translation, setTranslation] = useState<Draft>({ taskType: 'translate', profile: '', source: 'auto', target: '', customSource: '', customTarget: '', outputPath: '' });
   const [polishing, setPolishing] = useState<Draft>({ taskType: 'polish', profile: '', source: 'auto', target: '', customSource: '', customTarget: '', outputPath: '' });
   useEffect(() => {
-    const onHash = () => { setPage(route()); setCacheId(cacheTaskId()); };
+    const onHash = (event: HashChangeEvent) => {
+      const previous = new URL(event.oldURL).hash;
+      if (isProofreadLocation(previous)) rememberedProofreadLocation.current = previous;
+      const target = window.location.hash;
+      if (cacheNavigationGuard.current && !cacheNavigationGuard.current(target)) { setPage('proofread'); return; }
+      if (isProofreadLocation(target)) {
+        if (target === '#/proofread') window.history.replaceState(null, '', rememberedProofreadLocation.current);
+        else if (target !== rememberedProofreadLocation.current) {
+          rememberedProofreadLocation.current = target;
+          setProofreadLocation(target);
+        }
+      }
+      setPage(route());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -84,13 +103,8 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
         glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
         prompts: <Prompts api={api} active={page === 'prompts'} />,
-        tasks: <>
-          <div hidden={!!cacheId}><Tasks api={api} active={page === 'tasks' && !cacheId} onEditFile={(task) => {
-            setEditingTask(task);
-            window.location.hash = `/tasks/cache?task_id=${encodeURIComponent(task.taskId)}`;
-          }} /></div>
-          {cacheId && <CacheEditor taskId={cacheId} task={editingTask?.taskId === cacheId ? editingTask : undefined} />}
-        </>,
+        proofread: <ProofreadDesk api={api} active={page === 'proofread'} taskId={cacheId} location={proofreadLocation} registerNavigationGuard={registerCacheNavigationGuard} />,
+        tasks: <Tasks api={api} active={page === 'tasks'} editFileUrl={(task) => `#/proofread?task_id=${encodeURIComponent(task.taskId)}`} />,
         'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>

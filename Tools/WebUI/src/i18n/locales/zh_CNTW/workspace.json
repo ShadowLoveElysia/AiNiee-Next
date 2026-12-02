@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "讀取最近專案",
   "gui.workspace.noRecentProjects": "尚無最近專案",
   "gui.workspace.pinned": "已固定",
-  "gui.cacheEditor.backToTasks": "返回任務",
-  "gui.cacheEditor.title": "快取編輯",
-  "gui.cacheEditor.taskFile": "任務檔案",
-  "gui.cacheEditor.unavailable": "快取編輯功能尚未接入",
-  "gui.cacheEditor.inputPath": "輸入路徑",
-  "gui.cacheEditor.taskId": "任務編號",
   "gui.fileImport.cancelled": "上傳已取消。檔案可能已暫存；再次匯入會保留既有檔案。",
   "gui.fileImport.singleFile": "一次請選擇一個檔案",
   "gui.fileImport.limitReached": "暫存檔案已達上限（{count} 個）。請在既有檔案管理中清理後重新匯入。",
   "gui.fileImport.importing": "正在匯入",
   "gui.fileImport.replace": "更換",
   "gui.fileImport.remove": "移除檔案",
-  "gui.fileImport.dropHere": "將檔案拖曳到這裡",
+  "gui.fileImport.dropHere": "將檔案或資料夾拖到這裡",
   "gui.fileImport.selectPath": "選擇檔案或資料夾",
   "gui.fileImport.selectInputPath": "選擇輸入路徑",
   "gui.language.source": "來源語言",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "術語表",
   "gui.workspace.rulesProfile": "規則方案",
   "gui.workspace.noRules": "不使用規則",
-  "gui.workspace.loadingRulesProfiles": "正在載入規則方案"
+  "gui.workspace.loadingRulesProfiles": "正在載入規則方案",
+  "gui.fileImport.noFiles": "所選位置沒有可匯入的檔案。"
 }

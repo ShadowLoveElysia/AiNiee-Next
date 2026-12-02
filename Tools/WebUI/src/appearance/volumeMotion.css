@@ -7,6 +7,8 @@
 .volume-track-stop:hover:not(:disabled) { color: var(--text); }
 .volume-track-stop:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .volume-track-stop:disabled { cursor: default; opacity: .6; }
+.volume-track-stop.is-completed { position: relative; color: var(--green-text); }
+.volume-track-stop-completion { position: absolute; right: 2px; bottom: 0; font-size: 11px; line-height: 1.2; font-weight: 650; }
 .volume-track-inline { min-width: 52px; flex: 1 1 auto; border-radius: 8px; background: transparent; border-bottom: 1px solid var(--border); }
 .volume-track-inline .volume-track-stop { border: 0; background: transparent; border-radius: 6px; }
 .volume-track-inline .volume-track-marker { border-radius: 6px; background: var(--green-soft); box-shadow: inset 0 -2px 0 var(--focus); }

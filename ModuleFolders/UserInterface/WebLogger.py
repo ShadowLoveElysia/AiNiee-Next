@@ -58,7 +58,11 @@ class WebLogger:
             return
 
         if msg_str:
-            clean = re.sub(r"\[/?[a-zA-Z\s]+\]", "", msg_str)
+            logged = re.match(r"^\[\[[a-z ]+\](DEBUG|INFO|WARNING|ERROR|CRITICAL)\[/\]\]\s*", msg_str)
+            message = msg_str[logged.end():] if logged else msg_str
+            clean = re.sub(r"\[/?[a-zA-Z\s]+\]", "", message)
+            if logged:
+                clean = f"[{logged[1]}] {clean}"
             try:
                 self.stream.write(clean.strip() + "\n")
                 self.stream.flush()
@@ -117,7 +121,7 @@ class WebLogger:
             self.stream.write(
                 "[STATS] "
                 f"RPM: {rpm:.2f} | TPM: {tpm_k:.2f}k | Progress: {completed}/{total} | "
-                f"Tokens: {tokens} | S-Rate: {success_rate:.1f}% | E-Rate: {error_rate:.1f}%\n"
+                f"Tokens: {tokens} | S-Rate: {success_rate:.1f}% | E-Rate: {error_rate:.1f}% | Elapsed: {elapsed:.2f}\n"
             )
             self.stream.flush()
         except Exception:

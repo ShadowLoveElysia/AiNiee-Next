@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "正在翻最近记录喵",
   "gui.workspace.noRecentProjects": "最近啥也没干过，杂鱼主人偷懒呢喵",
   "gui.workspace.pinned": "钉住啦喵",
-  "gui.cacheEditor.backToTasks": "溜回任务页喵",
-  "gui.cacheEditor.title": "缓存小作坊喵",
-  "gui.cacheEditor.taskFile": "任务文件喵",
-  "gui.cacheEditor.unavailable": "缓存编辑还没接上呢，杂鱼主人先别急喵",
-  "gui.cacheEditor.inputPath": "输入路径喵",
-  "gui.cacheEditor.taskId": "任务编号喵",
   "gui.fileImport.cancelled": "上传取消啦，不过文件可能已经暂存进来了；再导也会留着已有文件，记清楚喵",
   "gui.fileImport.singleFile": "贪心鬼！一次只准挑一个文件喵",
   "gui.fileImport.limitReached": "暂存区塞满啦（最多 {count} 个），快去清一清再来导喵",
   "gui.fileImport.importing": "本喵正在往里搬文件喵",
   "gui.fileImport.replace": "换一个喵",
   "gui.fileImport.remove": "扔掉这文件喵",
-  "gui.fileImport.dropHere": "把文件拖过来，磨磨蹭蹭干嘛呢喵",
+  "gui.fileImport.dropHere": "把文件或文件夹拖过来呀，磨磨蹭蹭干嘛呢喵～",
   "gui.fileImport.selectPath": "挑文件或文件夹喵",
   "gui.fileImport.selectInputPath": "选个输入路径喵",
   "gui.language.source": "源语言喵",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "术语喵",
   "gui.workspace.rulesProfile": "规则方案喵",
   "gui.workspace.noRules": "不用规则喵",
-  "gui.workspace.loadingRulesProfiles": "正在搬规则方案喵"
+  "gui.workspace.loadingRulesProfiles": "正在搬规则方案喵",
+  "gui.fileImport.noFiles": "这地方光秃秃的连个能导入的文件都没有，杂鱼主人眼神不好使吗喵～"
 }

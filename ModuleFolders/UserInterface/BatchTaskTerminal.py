@@ -18,6 +18,7 @@ from rich.panel import Panel
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
+from ModuleFolders.Infrastructure.TaskConfig.ConfigRegistry import get_default_value
 from ModuleFolders.Infrastructure.TaskContract import (
     TaskContractError, normalize_task_name, select_task_contract_fields,
 )
@@ -309,7 +310,7 @@ class BatchTaskTerminal:
                 break
         limit = IntPrompt.ask(
             self._text("batch_cli_book_limit", "Simultaneous books for this run"),
-            default=max(1, int(self.host.config.get("max_parallel_books", 5))),
+            default=max(1, int(self.host.config.get("max_parallel_books", get_default_value("max_parallel_books")))),
         )
         if limit < 1:
             self.console.print("Book limit must be a positive integer", style="red")

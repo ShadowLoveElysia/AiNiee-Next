@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "Том",
   "gui.batch.check.series": "Серия: {series}",
   "gui.batch.check.invalidVolume": "Номер тома — положительное целое число. Без накопительных правил поле можно оставить пустым.",
+  "gui.batch.check.resumeBlocked": "Сохранённые настройки не прошли проверку возобновления ({reasons}). Проверьте этот пакет ещё раз.",
   "gui.batch.check.decisionsPending": "Завершите выбор выше, прежде чем подтвердить пакет.",
   "gui.batch.check.finalHint": "Выбор действует только для этого запуска. Закрытие сохраняет черновик.",
   "gui.batch.check.confirmStart": "Подтвердить и запустить",

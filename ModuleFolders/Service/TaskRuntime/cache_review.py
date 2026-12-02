@@ -6,15 +6,17 @@ import os
 import re
 import tempfile
 import uuid
+from msgspec import DecodeError
 
 from ModuleFolders.Infrastructure.Cache.CacheManager import CacheManager
 from ModuleFolders.Infrastructure.Cache.CacheItem import TranslationStatus
 from ModuleFolders.Infrastructure.Cache.CachePersistence import cache_write_transaction
+from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Service.Proofreader.ProofreadReport import (
     ProofreadReport, ProofreadReportItem, apply_report_correction, correction_target_field,
 )
-from ModuleFolders.Service.Proofreader.ProofreadSuggestion import find_cache_item
-from .cache_editing import read_snapshot, cache_path, cache_revision
+from ModuleFolders.Service.Proofreader.ProofreadSuggestion import find_cache_item, is_manually_edited_item, mark_manually_edited
+from .cache_editing import read_snapshot, cache_path, cache_revision, resolve_output_path
 from .jobs import CancelledJob
 
 
@@ -36,6 +38,7 @@ def item_record(project, revision, path, item, cache_variant="main"):
         "text_index": item.text_index, "source_text": item.source_text,
         "translated_text": item.translated_text or "", "polished_text": item.polished_text or "",
         "translation_status": item.translation_status, "cache_variant": cache_variant,
+        "manually_edited": is_manually_edited_item(item),
     }
 
 
@@ -76,6 +79,153 @@ def list_variants(output_path):
     return {"variants": rows}
 
 
+def _location_key(path):
+    return os.path.normcase(str(Path(path).expanduser().resolve()))
+
+
+def source_matches_cache_project(project, source_path):
+    """Verify the cache's file identities without parsing or translating source text."""
+    source = Path(source_path).expanduser().resolve()
+    paths = [Path(str(path).replace("\\", "/")) for path in project.files]
+    if not paths or any(path.is_absolute() or path.drive or ".." in path.parts for path in paths):
+        return False
+    if source.is_dir():
+        return all((source / path).resolve().is_relative_to(source) and (source / path).is_file() for path in paths)
+    return len(paths) == 1 and os.path.normcase(str(paths[0])) == os.path.normcase(source.name)
+
+
+def execution_locations(records, *, completed_only=False):
+    for record in records:
+        pending = [record]
+        while pending:
+            current = pending.pop(0)
+            if not isinstance(current, dict):
+                continue
+            if (current.get("input_path") and current.get("output_path")
+                    and (not completed_only or current.get("status") in {"completed", "succeeded", "success"})):
+                yield str(current["input_path"]), str(current["output_path"])
+            pending.extend(current.get("books") or [])
+            stages = current.get("stages")
+            if isinstance(stages, dict):
+                pending.extend(stages.values())
+            snapshot = current.get("batch_snapshot")
+            if isinstance(snapshot, dict):
+                pending.extend(snapshot.get("books") or [])
+
+
+def _cache_location_candidates(payload, configurations, records):
+    from ModuleFolders.UserInterface.ConfigExperience import calculate_output_path
+
+    selected = resolve_output_path(payload.input_path)
+    selected_cache = any(cache_path(selected, variant).is_file() for variant in ("main", "proofread"))
+    locations = list(execution_locations(records))
+    sources = {} if selected_cache else {_location_key(payload.input_path): str(Path(payload.input_path).expanduser().resolve())}
+    latest = {}
+    for source, output in locations:
+        latest[_location_key(resolve_output_path(output))] = _location_key(source)
+        if selected_cache and _location_key(resolve_output_path(output)) == _location_key(selected):
+            sources[_location_key(source)] = str(Path(source).expanduser().resolve())
+    if selected_cache:
+        for config in configurations:
+            paths = [config.get("label_input_path")]
+            paths.extend(item.get("path") if isinstance(item, dict) else item for item in config.get("recent_projects", []))
+            for path in paths:
+                if path and _location_key(path) != _location_key(selected):
+                    sources[_location_key(path)] = str(Path(path).expanduser().resolve())
+    candidates = {}
+
+    def add(output, source=None, evidence=None, confirmed=False):
+        if not output:
+            return
+        root = resolve_output_path(str(output))
+        key = _location_key(root)
+        if selected_cache and key != _location_key(selected):
+            return
+        candidate = candidates.setdefault(key, {"path": root, "sources": {}})
+        if source and (latest.get(key) in (None, _location_key(source))):
+            identity = _location_key(source)
+            previous = candidate["sources"].get(identity)
+            if previous is None or confirmed and not previous["confirmed"]:
+                candidate["sources"][identity] = {"evidence": evidence, "confirmed": confirmed}
+
+    add(payload.output_path)
+    if selected_cache:
+        add(selected)
+    for source, output in reversed(locations):
+        if _location_key(source) in sources:
+            add(output, source, "task_record", True)
+    for source in sources.values():
+        automatic = calculate_output_path({"auto_set_output_path": True}, source)
+        for config in configurations:
+            output = calculate_output_path(config, source)
+            add(output, source, "profile_output", _location_key(output) == _location_key(automatic))
+        add(automatic, source, "profile_output", True)
+    return list(candidates.values())[:32], sources
+
+
+@profiles.config_transaction()
+def resolve_cache(payload):
+    """Resolve only recorded or deterministic outputs, rejecting unbound and ambiguous caches."""
+    from .review import load_configuration
+    from .task_records import saved_records
+
+    records = saved_records()
+    configurations = []
+    requested = [(payload.profile, payload.rules_profile), (None, None)]
+    for profile, rules in requested:
+        try:
+            config = load_configuration(profile, rules)
+        except FileNotFoundError:
+            continue
+        if config not in configurations:
+            configurations.append(config)
+    source_key = _location_key(payload.input_path)
+    current = configurations[-1] if configurations else {}
+    bound_profiles = [(item.get("profile"), item.get("rules_profile"))
+                      for item in current.get("recent_projects", []) if isinstance(item, dict)
+                      and item.get("path") and _location_key(item["path"]) == source_key]
+    for profile, rules in bound_profiles[:10]:
+        if (profile, rules) in requested:
+            continue
+        requested.append((profile, rules))
+        try:
+            config = load_configuration(profile, rules)
+        except (FileNotFoundError, ValueError):
+            continue
+        if config not in configurations:
+            configurations.append(config)
+    candidates, sources = _cache_location_candidates(payload, configurations, records)
+    matches, issues = [], []
+    for candidate in candidates:
+        root = candidate["path"]
+        groups = {}
+        for variant in ("main", "proofread"):
+            path = cache_path(root, variant)
+            if not path.is_file() or path.is_symlink():
+                continue
+            try:
+                project, revision = read_snapshot(root, variant)
+            except (OSError, ValueError, TypeError, KeyError, DecodeError, StopIteration):
+                issues.append({"project_path": str(root), "cache_variant": variant, "reason": "unreadable_cache"})
+                continue
+            for source, evidence in candidate["sources"].items():
+                if not source_matches_cache_project(project, sources[source]):
+                    continue
+                key = (source, project.project_id or revision)
+                group = groups.setdefault(key, {"project_path": str(root), "input_path": sources[source],
+                    "project_id": project.project_id, "project_name": project.project_name,
+                    "variants": [], "evidence": evidence["evidence"], "requires_confirmation": not evidence["confirmed"]})
+                group["variants"].append(variant)
+        for group in groups.values():
+            group["cache_variant"] = payload.cache_variant if payload.cache_variant in group["variants"] else group["variants"][0]
+            matches.append(group)
+    status = "resolved" if len(matches) == 1 and not matches[0]["requires_confirmation"] else "ambiguous" if matches else "missing"
+    selected = matches[0] if status == "resolved" else {}
+    return {"status": status, "project_path": selected.get("project_path"), "input_path": selected.get("input_path"),
+            "cache_variant": selected.get("cache_variant"), "project_id": selected.get("project_id"),
+            "candidates": matches, "issues": issues}
+
+
 def discover_projects(roots):
     projects, errors, seen = [], [], set()
     for value in roots:
@@ -111,9 +261,12 @@ def apply_edits(cache, edits):
         selected.append((edit, item))
     for edit, item in selected:
         if edit.text is not None:
+            changed = getattr(item, edit.field) != edit.text
             cache.update_item_text(edit.file_path, edit.text_index, edit.field, edit.text)
             if edit.field != "source_text" and edit.text.strip() and edit.status is None:
                 item.translation_status = TranslationStatus.USER_PROOFREAD
+            if changed:
+                mark_manually_edited(item, "web")
         if edit.status is not None:
             item.translation_status = edit.status
     return len(selected)
@@ -135,8 +288,10 @@ def replace_items(cache, request):
     if not request.preview:
         for path, index, text in selected:
             cache.update_item_text(path, index, request.field, text)
+            item = find_cache_item(cache.project, path, index)
+            mark_manually_edited(item, "web")
             if request.field != "source_text" and text.strip():
-                find_cache_item(cache.project, path, index).translation_status = TranslationStatus.USER_PROOFREAD
+                item.translation_status = TranslationStatus.USER_PROOFREAD
     return len(selected)
 
 

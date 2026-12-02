@@ -1,5 +1,7 @@
 """Noninteractive adapters for the TUI's glossary and prompt services."""
 from copy import deepcopy
+from functools import partial
+from hashlib import sha256
 from pathlib import Path, PureWindowsPath
 import json
 import os
@@ -7,7 +9,7 @@ import re
 import stat
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
-from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob
+from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, JobConflict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MAX_RULE_IMPORT_BYTES = 20_000_000
@@ -408,11 +410,15 @@ def _inspect_rules(config):
 
 
 @profiles.config_transaction()
-def preview_rules(profile=None, rules_profile=None, rules=None):
+def preview_rules(profile=None, rules_profile=None, rules=None, volume=None):
     config = load_configuration(profile, rules_profile)
     if rules is not None:
         config.update(deepcopy(validate_rules(rules, config)))
-    return {**_inspect_rules(config), "revision": profiles.config_revision(config)}
+    revision = profiles.config_revision(config)
+    if volume is not None:
+        from ModuleFolders.Domain.PromptBuilder.DynamicGlossary import rules_for_volume
+        config.update(rules_for_volume(config, volume))
+    return {**_inspect_rules(config), "revision": revision}
 
 
 def export_rules(payload):
@@ -435,39 +441,79 @@ def volume_rules(payload):
     return {"rules": rules_for_volume(config, payload.volume), "revision": profiles.config_revision(config)}
 
 
-def build_prompt_test(config, text, prompt_content, prompt_id, *, pure_prompt=True):
+def build_prompt_test(config, text, prompt_content, prompt_id, *, pure_prompt=True, category="Translate",
+                      translated_text=None, volume=None):
     from ModuleFolders.Domain.PromptBuilder.PromptBuilder import PromptBuilder
     from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import TaskConfig
     from ModuleFolders.Infrastructure.TaskConfig.TaskType import TaskType
+    is_polishing = category == "Polishing"
     task = TaskConfig()
     task.load_config_from_dict(deepcopy(config))
-    task.prepare_for_translation(TaskType.TRANSLATION)
-    task.translation_prompt_selection = {"last_selected_id": prompt_id, "prompt_content": prompt_content}
+    task.prepare_for_translation(TaskType.POLISH if is_polishing else TaskType.TRANSLATION)
+    task.dynamic_glossary_volume = volume
+    selection = {"last_selected_id": prompt_id, "prompt_content": prompt_content}
     if pure_prompt:
         for key in ("prompt_dictionary_switch", "exclusion_list_switch", "characterization_switch", "world_building_switch",
                     "writing_style_switch", "translation_example_switch", "few_shot_and_example_switch"):
             setattr(task, key, False)
         task.pre_line_counts = 0
-    texts = {str(index): line for index, line in enumerate(line for line in text.splitlines() if line.strip())}
+    texts = _sample_lines(text)
     if not texts:
         raise ValueError("Prompt test requires nonempty source text")
-    messages, system, _ = PromptBuilder.generate_prompt(task, texts, [], task.source_language)
+    if is_polishing:
+        from ModuleFolders.Domain.PromptBuilder.PromptBuilderPolishing import PromptBuilderPolishing
+        from ModuleFolders.Infrastructure.TaskConfig.PolishingMode import POLISH_TRANSLATED_TEXT
+        task.polishing_prompt_selection = selection
+        translations = _sample_lines(translated_text or "")
+        if task.polishing_mode_selection == POLISH_TRANSLATED_TEXT and len(translations) != len(texts):
+            raise ValueError("Translated polishing requires the same number of original and translated sample lines")
+        messages, system, _ = PromptBuilderPolishing.generate_prompt(task, texts, translations, [])
+    else:
+        task.translation_prompt_selection = selection
+        messages, system, _ = PromptBuilder.generate_prompt(task, texts, [], task.source_language)
     return {"messages": messages, "system_prompt": system, "source_lines": len(texts)}, task
 
 
+def _sample_lines(text):
+    return {str(index): line for index, line in enumerate(line for line in text.splitlines() if line.strip())}
+
+
 def build_prompt(payload, config):
-    path = resolve_prompt(payload.prompt_file, "Translate")
-    return build_prompt_test(config, payload.text, path.read_text(encoding="utf-8"), path.stem, pure_prompt=payload.pure_prompt)
+    path = resolve_prompt(payload.prompt_file, payload.category)
+    return build_prompt_test(config, payload.text, path.read_text(encoding="utf-8"), path.stem,
+                             pure_prompt=payload.pure_prompt, category=payload.category,
+                             translated_text=payload.translated_text, volume=payload.volume)
 
 
 def test_prompt(payload, config, cancel):
+    return _test_prepared_prompt(payload, *build_prompt(payload, config), cancel)
+
+
+def _prompt_fingerprint(prompt, task):
+    snapshot = {"prompt": prompt, "provider": task.target_platform, "model": task.model}
+    return sha256(json.dumps(snapshot, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def preview_prompt(payload, config):
+    prompt, task = build_prompt(payload, config)
+    return {**prompt, "prompt_fingerprint": _prompt_fingerprint(prompt, task)}
+
+
+def prepare_prompt_test(payload, config):
+    prompt, task = build_prompt(payload, config)
+    if payload.expected_prompt_fingerprint != _prompt_fingerprint(prompt, task):
+        raise JobConflict("The prompt or model changed. Preview the prompt again before testing.")
+    return partial(_test_prepared_prompt, payload, prompt, task)
+
+
+def _test_prepared_prompt(payload, prompt, task, cancel):
     from ModuleFolders.Base.Base import Base
     from ModuleFolders.Infrastructure.LLMRequester.LLMRequester import LLMRequester
-    prompt, task = build_prompt(payload, config)
+    role = "polishingReq" if payload.category == "Polishing" else "translationReq"
     with Base.independent_request_scope(cancel):
         skip, reasoning, content, input_tokens, output_tokens = LLMRequester().sent_request(
             prompt["messages"], prompt["system_prompt"],
-            payload.temp_platform_config or task.get_platform_configuration("translationReq"),
+            payload.temp_platform_config or task.get_platform_configuration(role),
         )
     if cancel.is_set():
         raise CancelledJob()

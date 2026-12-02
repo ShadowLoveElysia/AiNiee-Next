@@ -71,6 +71,7 @@ class ReviewCacheItemResponse(BaseModel):
     polished_text: str
     translation_status: int
     cache_variant: Literal["main", "proofread"] = "main"
+    manually_edited: bool = False
 
 
 class ReviewSearchResponse(BaseModel):
@@ -89,6 +90,36 @@ class ReviewVariantInfo(BaseModel):
 
 class ReviewVariantsResponse(BaseModel):
     variants: list[ReviewVariantInfo]
+
+
+class ReviewCacheResolveRequest(BaseModel):
+    input_path: str = Field(min_length=1)
+    output_path: str | None = None
+    profile: str | None = None
+    rules_profile: str | None = None
+    cache_variant: Literal["main", "proofread"] = "main"
+    user_confirmed_external_processing: bool = False
+
+
+class ReviewResolvedCache(BaseModel):
+    project_path: str
+    input_path: str
+    cache_variant: Literal["main", "proofread"]
+    project_id: str
+    project_name: str
+    variants: list[Literal["main", "proofread"]]
+    evidence: Literal["task_record", "profile_output"]
+    requires_confirmation: bool = False
+
+
+class ReviewCacheResolveResponse(BaseModel):
+    status: Literal["resolved", "missing", "ambiguous"]
+    project_path: str | None = None
+    input_path: str | None = None
+    cache_variant: Literal["main", "proofread"] | None = None
+    project_id: str | None = None
+    candidates: list[ReviewResolvedCache] = Field(default_factory=list)
+    issues: list[dict[str, str]] = Field(default_factory=list)
 
 
 class ReviewDiscoverRequest(BaseModel):

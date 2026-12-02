@@ -20,12 +20,14 @@ from ModuleFolders.Infrastructure.ApiSecurity import INTERNAL_AUTH_ENV
 from ModuleFolders.Infrastructure.TaskContract import (
     TASK_API_KEY_ENV, TaskContractError, TaskSpec, build_cli_args,
 )
+from .controls import mailbox
 from .events import SequencedBuffer
 from .processes import OwnedProcessTree, launch_options, mark_worker_environment
 from ModuleFolders.Service.TaskQueue.QueueOutcome import QUEUE_RESULT_PREFIX, validate_queue_result
 
 WEB_TASK_API_KEY_ENV = TASK_API_KEY_ENV
 WEB_TASK_ID_ENV = "AINIEE_WEB_TASK_ID"
+WORKER_LOG_LEVEL = re.compile(r"^\[(DEBUG|INFO|WARNING|ERROR|CRITICAL)\]")
 
 # External-Agent tasks deliberately do not own a child process.  Keep their
 # lifecycle in the same task contract so Web callers can wait, resume and stop
@@ -283,7 +285,8 @@ class TaskManager:
             self.chart_data.append({
                 "time": time.strftime('%H:%M:%S'),
                 "rpm": self.stats.get("rpm", 0),
-                "tpm": self.stats.get("tpm", 0)
+                "tpm": self.stats.get("tpm", 0),
+                "totalTokens": self.stats.get("totalTokens", 0),
             })
 
     def snapshot_status(self, log_cursor: int = 0, chart_cursor: int = 0, comparison_cursor: int = 0) -> Dict[str, Any]:
@@ -318,6 +321,7 @@ class TaskManager:
                     "comparison": comparison_reset,
                 },
                 "comparison_updated_at": self.comparison_updated_at,
+                "control": mailbox.snapshot(self.task_id) if self.process is not None and self.status == "running" else None,
                 **self._task_contract(),
             }
 
@@ -728,7 +732,8 @@ class TaskManager:
                             except (ValueError, TypeError, KeyError):
                                 self.push_log("Queue batch emitted an invalid structured update.", "warning")
                             continue
-                        self.push_log(line)
+                        level = WORKER_LOG_LEVEL.match(line)
+                        self.push_log(line, level.group(1).lower().replace("critical", "error") if level else "info")
 
                         if self.task_type == "queue" and line.startswith(QUEUE_RESULT_PREFIX):
                             try:
@@ -776,11 +781,15 @@ class TaskManager:
                                 e_rate_match = re.search(r"E-Rate:\s*([\d\.]+)%", line)
                                 if e_rate_match: self.stats["errorRate"] = float(e_rate_match.group(1))
 
+                                elapsed_match = re.search(r"Elapsed:\s*([\d\.]+)", line)
+                                if elapsed_match: self.stats["elapsedTime"] = float(elapsed_match.group(1))
+
                                 # Append to Chart Data
                                 self.chart_data.append({
                                     "time": time.strftime('%H:%M:%S'),
                                     "rpm": self.stats["rpm"],
-                                    "tpm": self.stats["tpm"]
+                                    "tpm": self.stats["tpm"],
+                                    "totalTokens": self.stats["totalTokens"],
                                 })
 
                             except Exception as e:

@@ -34,19 +34,13 @@
   "gui.workspace.loadingRecent": "正在读取最近项目列表",
   "gui.workspace.noRecentProjects": "暂无最近项目记录；这不代表历史输出文件已被删除。",
   "gui.workspace.pinned": "已固定（仅影响排序）",
-  "gui.cacheEditor.backToTasks": "返回任务（未改动缓存）",
-  "gui.cacheEditor.title": "缓存编辑（占位视图，尚未读写）",
-  "gui.cacheEditor.taskFile": "任务文件（仅供核对）",
-  "gui.cacheEditor.unavailable": "免责说明：缓存编辑功能目前仅为导航占位，尚未接入真实的缓存读取或修改接口，页面不会改动任何磁盘文件。",
-  "gui.cacheEditor.inputPath": "输入路径（以记录为准）",
-  "gui.cacheEditor.taskId": "任务编号（唯一标识）",
   "gui.fileImport.cancelled": "上传已取消。但出于网络与时序边界，文件可能已经完成暂存；再次导入时系统会保留已有文件而不直接覆盖。",
   "gui.fileImport.singleFile": "当前入口仅支持单次选择一个文件，多文件请改用目录或分批处理。",
   "gui.fileImport.limitReached": "暂存文件数量已达到当前上限（{count} 个），为防止磁盘无界增长已拒绝继续上传，请先清理后再试。",
   "gui.fileImport.importing": "正在上传暂存（完成前切勿视为已就绪）",
   "gui.fileImport.replace": "更换（不删旧暂存）",
   "gui.fileImport.remove": "移除（仅清草稿）",
-  "gui.fileImport.dropHere": "拖入文件暂存（不会自动开始翻译）",
+  "gui.fileImport.dropHere": "将文件或文件夹拖到这里",
   "gui.fileImport.selectPath": "选择主机文件或文件夹",
   "gui.fileImport.selectInputPath": "选择输入路径（不立即运行）",
   "gui.language.source": "源语言（按协议 ID 传递）",
@@ -73,5 +67,6 @@
   "gui.nav.glossary": "术语（供参考）",
   "gui.workspace.rulesProfile": "规则方案（仅作用于本次）",
   "gui.workspace.noRules": "不使用规则（仅本次生效）",
-  "gui.workspace.loadingRulesProfiles": "正在读取规则方案列表"
+  "gui.workspace.loadingRulesProfiles": "正在读取规则方案列表",
+  "gui.fileImport.noFiles": "所选位置没有可导入的文件。"
 }

@@ -17,5 +17,5 @@ export function useResource<T>(api: ApiClient, path: string, active = true) {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [api, path, revision, active]);
-  return { data, error, loading, retry: () => setRevision((value) => value + 1) };
+  return { data, error, loading, setData, retry: () => setRevision((value) => value + 1) };
 }

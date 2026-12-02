@@ -5,12 +5,14 @@ import { usePrompts, type PromptCategory } from '../api/usePrompts';
 import { Feedback, Loading } from '../components/Feedback';
 import { GlossaryDialog } from '../components/GlossaryDialog';
 import { useNotify } from '../components/Notifications';
+import { PromptTestDialog } from '../components/PromptTestDialog';
 import { t } from '../i18n';
 
 export function Prompts({ api, active }: { api: ApiClient; active: boolean }) {
   const store = usePrompts(api, active);
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [filename, setFilename] = useState('');
   const [transition, setTransition] = useState<() => void>();
@@ -53,13 +55,17 @@ export function Prompts({ api, active }: { api: ApiClient; active: boolean }) {
           {preview ? <pre className="prompt-preview">{store.content || t('gui.prompts.emptyContent')}</pre> : <textarea className="prompt-textarea" aria-label={t('gui.prompts.content')} spellCheck={false}
             value={store.content} readOnly={store.document.readonly || disabled} onChange={(event) => store.setContent(event.target.value)} />}
           <footer className="prompt-actions"><span className="muted">{t('gui.prompts.applyHint')}</span>
-            {!store.document.readonly && <><button type="button" className="secondary-button" disabled={disabled || !store.dirty && store.document.revision !== 'missing'} onClick={async () => { if (await store.save()) notify(t('gui.prompts.saved')); }}><Save size={16} />{t('gui.prompts.save')}</button>
+            {!store.document.readonly && <><button type="button" className="secondary-button" disabled={disabled || store.dirty || store.document.revision === 'missing'}
+              onClick={() => setTesting(true)}>{t('gui.review.promptCheck')}</button>
+              <button type="button" className="secondary-button" disabled={disabled || !store.dirty && store.document.revision !== 'missing'} onClick={async () => { if (await store.save()) notify(t('gui.prompts.saved')); }}><Save size={16} />{t('gui.prompts.save')}</button>
               <button type="button" className="primary-button" disabled={disabled || store.dirty || store.document.revision === 'missing' || !store.content.trim() || store.settings.loading || !!store.settings.error}
                 onClick={async () => { if (await store.apply()) notify(t('gui.prompts.applied')); }}>{store.busy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}{t('gui.prompts.apply')}</button></>}
           </footer>
         </> : <div className="glossary-empty"><span className="empty-icon"><BookOpenText size={27} /></span><h2>{t('gui.prompts.choose')}</h2><p>{t('gui.prompts.chooseHint')}</p></div>}
       </section>
     </div>
+    {active && testing && store.document && <PromptTestDialog api={api} active={active} profile={store.profile} template={store.document}
+      onClose={() => setTesting(false)} />}
     {creating && <GlossaryDialog active={active} title={t('gui.prompts.create')} onClose={() => setCreating(false)}><form onSubmit={(event) => {
       event.preventDefault(); const name = filename.trim().endsWith('.txt') ? filename.trim() : `${filename.trim()}.txt`;
       if (!filename.trim() || /[\\/:\0]/.test(name) || store.files.data?.includes(name)) return;

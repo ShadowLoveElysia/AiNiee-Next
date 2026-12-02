@@ -12,6 +12,8 @@ export interface TaskRequest {
   source_lang?: string;
   target_lang?: string;
   output_path?: string;
+  runtime_overrides?: Record<string, unknown>;
+  step_overrides?: Record<string, unknown>;
   output_policy?: 'resume' | 'archive' | 'cancel';
   output_policy_confirmed?: boolean;
 }
@@ -43,6 +45,36 @@ export interface QueueItem {
   is_actually_processing: boolean;
 }
 export interface TaskLog { timestamp: number; message: string; type: string; seq: number }
+export interface TaskChartPoint { time: string; rpm: number; tpm: number; totalTokens?: number | null; seq: number }
+export interface TaskComparison { source: string; translation: string }
+export type TaskControlAction = 'pause' | 'resume' | 'decrease_threads' | 'increase_threads'
+  | 'decrease_batch' | 'increase_batch' | 'skip_file' | 'switch_api';
+export interface TaskControlState {
+  paused?: boolean;
+  pause_pending?: boolean;
+  can_pause?: boolean;
+  can_resume?: boolean;
+  can_adjust_threads?: boolean;
+  can_adjust_batch?: boolean;
+  can_skip?: boolean;
+  can_switch_api?: boolean;
+  file?: string;
+  threads?: number;
+  thread_ceiling?: number;
+  lines_limit?: number;
+  tokens_limit?: number;
+  token_mode?: boolean;
+  provider?: string;
+}
+export interface TaskControlReceipt {
+  command_id: string;
+  task_id: string;
+  context_id: string;
+  action: TaskControlAction;
+  status: 'queued' | 'delivered' | 'processed' | 'rejected' | 'expired';
+  state: TaskControlState;
+  reason?: string | null;
+}
 export interface TaskStatus {
   batch?: unknown;
   task_id: string | null;
@@ -51,8 +83,15 @@ export interface TaskStatus {
   running: boolean;
   started_at?: string | null;
   finished_at?: string | null;
-  stats: { totalProgress: number; completedProgress: number; currentFile: string; elapsedTime: number };
+  stats: {
+    totalProgress: number; completedProgress: number; currentFile: string; elapsedTime: number;
+    rpm?: number; tpm?: number; totalTokens?: number; successRate?: number; errorRate?: number;
+  };
   logs: TaskLog[];
+  chart_data?: TaskChartPoint[];
+  comparison?: TaskComparison | null;
+  comparison_updated_at?: number;
+  control?: { context_id: string; state: TaskControlState; last_command?: TaskControlReceipt | null } | null;
   cursors: { logs: number; chart: number; comparison: number };
   cursors_reset: { logs: boolean; chart: boolean; comparison: boolean };
 }

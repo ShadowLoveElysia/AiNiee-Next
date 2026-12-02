@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowUp, Check, ChevronRight, FileText, Folder, FolderOpen, Home, LoaderCircle, X } from 'lucide-react';
 import { ApiClient, errorMessage } from '../api/client';
 import { t } from '../i18n';
@@ -10,6 +10,10 @@ interface DirectoryListing {
   path: string; parent: string | null; selected_path: string | null;
   entries: PathEntry[]; locations: { name: string; path: string }[];
   next_offset: number | null; truncated: boolean;
+}
+interface SelectionGesture {
+  pointerId: number; startX: number; startY: number; lastIndex: number;
+  checked: boolean; moved: boolean;
 }
 
 const locationKeys: Record<string, string> = {
@@ -25,7 +29,13 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
   onSelectMany?: (paths: string[]) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const entries = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
+  const anchor = useRef<string | undefined>(undefined);
+  const gesture = useRef<SelectionGesture | undefined>(undefined);
+  const suppressClick = useRef(false);
+  const suppressDoubleClick = useRef(false);
+  const clickReset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [listing, setListing] = useState<DirectoryListing>();
   const [location, setLocation] = useState(initialPath);
   const [selected, setSelected] = useState<PathEntry>();
@@ -34,7 +44,20 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const finishGesture = () => {
+    const current = gesture.current;
+    gesture.current = undefined;
+    if (!current) return;
+    if (current.moved) {
+      suppressClick.current = true;
+      suppressDoubleClick.current = true;
+      clearTimeout(clickReset.current);
+      clickReset.current = setTimeout(() => { suppressClick.current = false; }, 0);
+    }
+    if (entries.current?.hasPointerCapture(current.pointerId)) entries.current.releasePointerCapture(current.pointerId);
+  };
   const browse = async (path: string, hidden = showHidden, offset = 0) => {
+    finishGesture(); anchor.current = undefined;
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
     setLoading(true); setError(''); setSelected(undefined);
@@ -50,12 +73,72 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
   useEffect(() => {
     const element = dialog.current; element?.showModal(); void browse(initialPath);
     const leave = () => onClose();
+    const endPointer = (event: PointerEvent) => { if (gesture.current?.pointerId === event.pointerId) finishGesture(); };
+    const blur = () => finishGesture();
     window.addEventListener('hashchange', leave);
-    return () => { request.current?.abort(); element?.close(); window.removeEventListener('hashchange', leave); };
+    window.addEventListener('pointerup', endPointer, true);
+    window.addEventListener('pointercancel', endPointer, true);
+    window.addEventListener('blur', blur);
+    return () => {
+      finishGesture(); clearTimeout(clickReset.current); request.current?.abort(); element?.close();
+      window.removeEventListener('hashchange', leave);
+      window.removeEventListener('pointerup', endPointer, true);
+      window.removeEventListener('pointercancel', endPointer, true);
+      window.removeEventListener('blur', blur);
+    };
   }, []);
   const selectedPath = selected && (mode !== 'file' || selected.kind === 'file') ? selected.path
     : mode !== 'file' ? listing?.path : undefined;
   const locationChanged = !!listing && location !== listing.path;
+  const selectionBlocked = () => loading || !!error || locationChanged || !!request.current;
+  const paintRange = (first: number, last: number, checked: boolean) => {
+    const paths = listing?.entries.slice(Math.min(first, last), Math.max(first, last) + 1)
+      .filter((entry) => mode !== 'file' || entry.kind === 'file').map((entry) => entry.path) || [];
+    setSelectedPaths((previous) => {
+      const next = new Set(previous);
+      let changed = false;
+      for (const path of paths) {
+        if (next.has(path) === checked) continue;
+        changed = true;
+        if (checked) next.add(path); else next.delete(path);
+      }
+      return changed ? [...next] : previous;
+    });
+  };
+  const checkEntry = (entry: PathEntry, index: number, checked: boolean, range: boolean) => {
+    if (!onSelectMany || selectionBlocked() || (mode === 'file' && entry.kind !== 'file')) return;
+    const anchored = range ? listing?.entries.findIndex((item) => item.path === anchor.current) ?? -1 : -1;
+    paintRange(anchored < 0 ? index : anchored, index, checked);
+    if (anchored < 0) anchor.current = entry.path;
+  };
+  const beginSelection = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!onSelectMany || selectionBlocked() || event.pointerType !== 'mouse' || event.button !== 0 || !event.isPrimary) return;
+    clearTimeout(clickReset.current); suppressClick.current = false; suppressDoubleClick.current = false;
+    const target = event.target instanceof Element ? event.target : undefined;
+    if (target?.closest('[data-path-navigate]')) return;
+    const row = target?.closest<HTMLElement>('[data-path-index]');
+    const index = Number(row?.dataset.pathIndex);
+    const entry = row && event.currentTarget.contains(row) ? listing?.entries[index] : undefined;
+    if (!entry || (mode === 'file' && entry.kind !== 'file')) return;
+    const anchored = event.shiftKey ? listing?.entries.findIndex((item) => item.path === anchor.current) ?? -1 : -1;
+    gesture.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+      lastIndex: anchored < 0 ? index : anchored, checked: !selectedPaths.includes(entry.path), moved: false };
+    if (anchored < 0) anchor.current = entry.path;
+  };
+  const moveSelection = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = gesture.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (!onSelectMany || selectionBlocked() || !(event.buttons & 1)) { finishGesture(); return; }
+    if (!current.moved && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 4) return;
+    current.moved = true;
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-path-index]');
+    const index = Number(row?.dataset.pathIndex);
+    if (!row || !event.currentTarget.contains(row) || !listing?.entries[index]) return;
+    paintRange(current.lastIndex, index, current.checked);
+    current.lastIndex = index;
+  };
   const choose = () => {
     if (loading || error || locationChanged) return;
     if (onSelectMany && selectedPaths.length) onSelectMany(selectedPaths);
@@ -80,17 +163,34 @@ export function PathPicker({ api, mode = 'directory', initialPath = '', title = 
         <label><input type="checkbox" checked={showHidden} onChange={(event) => { setShowHidden(event.target.checked); void browse(listing?.path || '', event.target.checked); }} />{t('gui.path.showHidden')}</label>
       </div>
       {error && <Feedback message={error} retry={() => void browse(location)} />}
-      <div className="path-picker-entries" aria-busy={loading} aria-label={t('gui.path.contents')}>
+      <div ref={entries} className="path-picker-entries" aria-busy={loading} aria-label={t('gui.path.contents')}
+        style={onSelectMany ? { userSelect: 'none' } : undefined} onPointerDown={beginSelection} onPointerMove={moveSelection}
+        onLostPointerCapture={finishGesture} onDragStart={(event) => { if (onSelectMany) event.preventDefault(); }}
+        onClickCapture={(event) => {
+          if (suppressClick.current && event.detail > 0) { event.preventDefault(); event.stopPropagation(); suppressClick.current = false; }
+        }} onDoubleClickCapture={(event) => {
+          if (onSelectMany && suppressDoubleClick.current) { event.preventDefault(); event.stopPropagation(); }
+        }}>
         {loading && <div className="loading" role="status"><LoaderCircle size={16} className="spin" />{t('gui.path.reading')}</div>}
         {!loading && !error && listing?.entries.length === 0 && <p className="muted path-picker-empty">{t('gui.path.empty')}</p>}
-        {!error && listing?.entries.map((entry) => <div key={entry.path + entry.name} className={`path-picker-entry ${selected?.path === entry.path || selectedPaths.includes(entry.path) ? 'selected' : ''}`}>
-          {onSelectMany && <input type="checkbox" checked={selectedPaths.includes(entry.path)} disabled={loading || locationChanged}
-            aria-label={t('gui.path.selectFile') + ': ' + entry.name} onChange={(event) => setSelectedPaths((paths) => event.target.checked ? [...paths, entry.path] : paths.filter((path) => path !== entry.path))} />}
+        {!error && listing?.entries.map((entry, index) => <div key={entry.path + entry.name} data-path-index={index} className={`path-picker-entry ${selected?.path === entry.path || selectedPaths.includes(entry.path) ? 'selected' : ''}`}>
+          {onSelectMany && <input type="checkbox" checked={selectedPaths.includes(entry.path)} disabled={loading || locationChanged || (mode === 'file' && entry.kind !== 'file')}
+            aria-label={t('gui.path.selectFile') + ': ' + entry.name} onChange={(event) => {
+              if (suppressClick.current) return;
+              checkEntry(entry, index, event.target.checked, 'shiftKey' in event.nativeEvent && event.nativeEvent.shiftKey === true);
+            }} />}
           <button type="button" className="path-entry-name" disabled={loading || locationChanged} aria-pressed={selected?.path === entry.path}
-            onClick={() => setSelected(entry)} onDoubleClick={() => entry.kind === 'directory' ? void browse(entry.path) : onSelect(entry.path)}>
+            onClick={(event) => {
+              if (selectionBlocked()) return;
+              if (onSelectMany && event.shiftKey) checkEntry(entry, index, true, true);
+              else { setSelected(entry); if (onSelectMany) anchor.current = entry.path; }
+            }} onDoubleClick={() => {
+              if (selectionBlocked()) return;
+              if (entry.kind === 'directory') void browse(entry.path); else onSelect(entry.path);
+            }}>
             {entry.kind === 'directory' ? <Folder size={18} /> : <FileText size={18} />}<span title={entry.path}>{entry.name}</span>
           </button>
-          {entry.kind === 'directory' && <button type="button" className="icon-button" disabled={loading} aria-label={t('gui.path.openFolder', { name: entry.name })} onClick={() => void browse(entry.path)}><ChevronRight size={17} /></button>}
+          {entry.kind === 'directory' && <button type="button" data-path-navigate disabled={loading} className="icon-button" aria-label={t('gui.path.openFolder', { name: entry.name })} onClick={() => void browse(entry.path)}><ChevronRight size={17} /></button>}
         </div>)}
       </div>
       {listing && !error && <div className="path-picker-pagination">

@@ -1,0 +1,3 @@
+.settings-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.recent-heading { flex-wrap: wrap; }
+.recent-clean { margin-inline-start: auto; }

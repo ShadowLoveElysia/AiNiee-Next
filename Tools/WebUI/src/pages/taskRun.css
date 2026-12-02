@@ -1,0 +1,28 @@
+.task-run-controls, .task-run-monitor { min-width: 0; margin-top: 16px; }
+.task-run-controls { border-top: 1px solid var(--border); padding-top: 12px; }
+.task-run-controls h3, .task-run-comparison h4 { margin: 0 0 8px; font-size: 13px; }
+.task-run-controls-row, .task-run-stepper { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.task-run-controls-row + .task-run-controls-row { margin-top: 8px; }
+.task-run-stepper { font-size: 13px; }
+.task-run-stepper button { min-width: 34px; padding: 0 8px; }
+.task-run-stepper output { min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
+.task-run-control-note, .task-run-receipt { font-size: 12px; }
+.task-run-control-note, .task-run-receipt p { margin: 8px 0 0; }
+.task-run-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin: 0 0 12px; }
+.task-run-metrics > div { display: block; min-width: 0; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--subtle); }
+.task-run-metrics dt { color: var(--muted); }
+.task-run-metrics dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+.task-run-trend, .task-run-comparison { margin: 12px 0; font-size: 13px; }
+.task-run-trend ol { display: flex; align-items: flex-end; gap: 2px; height: 72px; margin: 6px 0; padding: 0; border-bottom: 1px solid var(--border); list-style: none; }
+.task-run-trend li { flex: 1 1 0; border-radius: 2px 2px 0 0; background: var(--focus); }
+.task-run-trend-axis { display: flex; justify-content: space-between; color: var(--muted); }
+.task-run-trend table { border-collapse: collapse; }
+.task-run-trend th, .task-run-trend td { padding: 4px 12px 4px 0; text-align: start; }
+.task-run-trend summary, .task-run-comparison summary { cursor: pointer; color: var(--muted); }
+.task-run-comparison summary { display: flex; align-items: center; gap: 6px; }
+.task-run-comparison[open] summary svg { transform: rotate(180deg); }
+.task-run-comparison-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; margin-top: 8px; }
+.task-run-comparison-columns section { min-width: 0; }
+.task-run-comparison pre { max-height: 180px; margin: 0; padding: 8px; border-radius: 8px; background: var(--subtle); white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
+.task-run-log-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.task-run-log-filter select, .task-run-trend select { min-height: 30px; }

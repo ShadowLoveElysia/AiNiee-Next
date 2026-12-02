@@ -11,11 +11,12 @@ import { ImportedFileCard } from './ImportedFileCard';
 export interface DraftFile { path: string; name: string; size?: number }
 export const fileName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 
-export function FileImport({ api, file, disabled, onFile, onBusy, issue, onInvalidate, onFiles, batchUpload = false }: {
+export function FileImport({ api, file, disabled, onFile, onBusy, issue, onInvalidate, onFiles, batchUpload = false, expandDirectories = false }: {
   api: ApiClient; file?: DraftFile; disabled: boolean; onFile: (file?: DraftFile) => void;
   onBusy: (busy: boolean) => void; issue?: string; onInvalidate: () => void;
   onFiles?: (files: DraftFile[]) => void;
   batchUpload?: boolean;
+  expandDirectories?: boolean;
 }) {
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -30,45 +31,71 @@ export function FileImport({ api, file, disabled, onFile, onBusy, issue, onInval
     request.current?.abort(); request.current = null; setUploadName(''); onBusy(false);
     setError(t('gui.fileImport.cancelled'));
   };
-  const upload = async (files: FileList | File[]) => {
-    if (!mounted.current || disabled || request.current || files.length === 0) return;
-    if (!onFiles && files.length !== 1) { setError(t('gui.fileImport.singleFile')); return; }
-    if (!batchUpload && files.length > 100) { setError(t('gui.extraction.tooManyFiles')); return; }
-    const selected = files[0];
+  const importSelection = async (name: string, work: (controller: AbortController) => Promise<void>) => {
+    if (!mounted.current || disabled || request.current) return;
     const controller = new AbortController();
-    request.current = controller; setError(''); setUploadName(selected.name); onBusy(true); onInvalidate();
-    try {
-      if (onFiles) {
-        const batches: File[][] = [[]];
-        let bytes = 0;
-        for (const source of files) {
-          let batch = batches[batches.length - 1];
-          if (batchUpload && batch.length && (batch.length >= 100 || bytes + source.size > 512 * 1024 * 1024)) {
-            batch = []; batches.push(batch); bytes = 0;
-          }
-          batch.push(source); bytes += source.size;
-        }
-        const result: DraftFile[] = [];
-        for (const batch of batches) {
-          const body = new FormData();
-          batch.forEach((source) => body.append('files', source));
-          const imported = await api.request<DraftFile[]>('/files/upload-batch', { method: 'POST', body, signal: controller.signal, timeout: 120000 });
-          if (controller.signal.aborted) return;
-          result.push(...imported);
-        }
-        onFiles(result);
-        return;
-      }
-      const body = new FormData(); body.append('file', selected);
-      const result = await api.request<UploadResult>('/files/upload', { method: 'POST', body, signal: controller.signal, timeout: 120000 });
-      if (controller.signal.aborted) return;
-      if ('status' in result) setError(t('gui.fileImport.limitReached', { count: result.limit }));
-      else onFile({ path: result.path, name: selected.name, size: selected.size });
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(errorMessage(failure));
+    request.current = controller; setError(''); setUploadName(name); onBusy(true); onInvalidate();
+    try { await work(controller); }
+    catch (failure) {
+      if (!controller.signal.aborted) setError(failure instanceof Error && failure.message === 'limit' ? t('gui.extraction.tooManyFiles') : errorMessage(failure));
     } finally {
       if (request.current === controller) { request.current = null; setUploadName(''); onBusy(false); }
     }
+  };
+  const deliver = (files: DraftFile[]) => {
+    if (!files.length) throw new Error(t('gui.fileImport.noFiles'));
+    if (onFiles) onFiles(files);
+    else if (files.length === 1) onFile(files[0]);
+    else throw new Error(t('gui.fileImport.singleFile'));
+  };
+  const uploadFiles = async (files: File[], controller: AbortController) => {
+    controller.signal.throwIfAborted();
+    if (!files.length) throw new Error(t('gui.fileImport.noFiles'));
+    if (!onFiles && files.length !== 1) { setError(t('gui.fileImport.singleFile')); return; }
+    if (!batchUpload && files.length > 100) { setError(t('gui.extraction.tooManyFiles')); return; }
+    const selected = files[0];
+    if (onFiles && (files.length > 1 || batchUpload)) {
+      const batches: File[][] = [[]];
+      let bytes = 0;
+      for (const source of files) {
+        let batch = batches[batches.length - 1];
+        if (batchUpload && batch.length && (batch.length >= 100 || bytes + source.size > 512 * 1024 * 1024)) {
+          batch = []; batches.push(batch); bytes = 0;
+        }
+        batch.push(source); bytes += source.size;
+      }
+      const result: DraftFile[] = [];
+      for (const batch of batches) {
+        const body = new FormData();
+        batch.forEach((source) => body.append('files', source));
+        const imported = await api.request<DraftFile[]>('/files/upload-batch', { method: 'POST', body, signal: controller.signal, timeout: 120000 });
+        if (controller.signal.aborted) return;
+        result.push(...imported);
+      }
+      deliver(result);
+      return;
+    }
+    const body = new FormData(); body.append('file', selected);
+    const result = await api.request<UploadResult>('/files/upload', { method: 'POST', body, signal: controller.signal, timeout: 120000 });
+    if (controller.signal.aborted) return;
+    if ('status' in result) setError(t('gui.fileImport.limitReached', { count: result.limit }));
+    else deliver([{ path: result.path, name: selected.name, size: selected.size }]);
+  };
+  const upload = (files: FileList | File[]) => files.length && importSelection(files[0].name, (controller) => uploadFiles([...files], controller));
+  const selectPaths = (paths: string[]) => {
+    if (disabled || request.current || !paths.length) return;
+    setChoosingPath(false);
+    if (!expandDirectories) { deliver(paths.map((path) => ({ path, name: fileName(path) }))); setError(''); return; }
+    void importSelection(fileName(paths[0]), async (controller) => {
+      const found = new Map<string, DraftFile>();
+      for (let offset = 0; offset < paths.length; offset += 100) {
+        const files = await api.request<DraftFile[]>('/files/analysis-inputs', { method: 'POST',
+          body: { files: paths.slice(offset, offset + 100).map((path) => ({ path })) }, signal: controller.signal, timeout: 60000 });
+        if (controller.signal.aborted) return;
+        for (const file of files) found.set(file.path, file);
+      }
+      deliver([...found.values()]);
+    });
   };
   return <div className="import-section" onDragEnter={(event) => {
     event.preventDefault(); if (!disabled && !uploadName) { depth.current++; setDragging(true); }
@@ -76,9 +103,11 @@ export function FileImport({ api, file, disabled, onFile, onBusy, issue, onInval
     event.preventDefault(); if (--depth.current <= 0) { depth.current = 0; setDragging(false); }
   }} onDrop={(event) => {
     event.preventDefault(); depth.current = 0; setDragging(false);
-    if (onFiles) void droppedFiles(event.dataTransfer, batchUpload ? Number.MAX_SAFE_INTEGER : 100).then(upload)
-      .catch((failure) => setError(!batchUpload ? t('gui.extraction.tooManyFiles') : errorMessage(failure)));
-    else void upload(event.dataTransfer.files);
+    const transfer = event.dataTransfer;
+    void importSelection(transfer.files[0]?.name || t('gui.fileImport.importing'), async (controller) => {
+      const files = await droppedFiles(transfer, batchUpload ? Number.MAX_SAFE_INTEGER : 100, controller.signal);
+      await uploadFiles(files, controller);
+    });
   }}>
     {uploadName ? <div className="file-row"><LoaderCircle className="spin" size={24} />
       <div className="file-info"><strong title={uploadName}>{uploadName}</strong><span>{t('gui.fileImport.importing')}</span></div>
@@ -91,8 +120,7 @@ export function FileImport({ api, file, disabled, onFile, onBusy, issue, onInval
     {batchUpload && <input className="batch-file-input" type="file" multiple aria-label={t('gui.batch.importFiles')} disabled={disabled || !!uploadName}
       onChange={(event) => { if (event.target.files) void upload([...event.target.files]); event.target.value = ''; }} />}
     {choosingPath && <PathPicker api={api} mode="any" initialPath={file?.path} title={t('gui.fileImport.selectInputPath')} onClose={() => setChoosingPath(false)}
-      onSelectMany={batchUpload && onFiles ? (paths) => { onFiles(paths.map((path) => ({ path, name: fileName(path) }))); setError(''); setChoosingPath(false); } : undefined}
-      onSelect={(path) => { if (batchUpload && onFiles) onFiles([{ path, name: fileName(path) }]); else onFile({ path, name: fileName(path) }); setError(''); setChoosingPath(false); }} />}
+      onSelectMany={onFiles ? selectPaths : undefined} onSelect={(path) => selectPaths([path])} />}
     {(error || issue) && <Feedback message={error || issue!} />}
   </div>;
 }

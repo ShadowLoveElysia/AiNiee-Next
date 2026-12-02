@@ -21,7 +21,7 @@ function delay(signal: AbortSignal) {
 }
 
 /** Own the receipt before cancelling, so a late start response cannot orphan a job. */
-export function useJob<T>(api: ApiClient, key: string, active = true) {
+export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDispose = true }: { stopOnDispose?: boolean } = {}) {
   const current = useRef({ key, active }); current.current = { key, active };
   const mounted = useRef(true);
   const run = useRef<Run | undefined>(undefined);
@@ -37,10 +37,10 @@ export function useJob<T>(api: ApiClient, key: string, active = true) {
   const cancel = useCallback(() => {
     const request = run.current;
     if (!request) return;
-    request.closed = true; request.controller.abort(); void stop(request);
+    request.closed = true; request.controller.abort(); if (stopOnDispose) void stop(request);
     run.current = undefined;
     if (mounted.current) setState((value) => ({ ...value, busy: false }));
-  }, [stop]);
+  }, [stop, stopOnDispose]);
   useEffect(() => { setState({ key, busy: false, error: '' }); return cancel; }, [key, active, cancel]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; cancel(); }; }, [cancel]);
   const start = async (path: string, body: unknown, timeoutMs = 30 * 60 * 1000): Promise<T | undefined> => {
@@ -57,19 +57,19 @@ export function useJob<T>(api: ApiClient, key: string, active = true) {
       request.jobId = job.job_id; request.terminal = !job.running;
       receipt.current = job.job_id;
       if (!job.job_id) throw new Error(t('gui.jobs.missingReceipt'));
-      if (request.closed || !relevant(request)) { void stop(request); return; }
+      if (request.closed || !relevant(request)) { if (stopOnDispose) void stop(request); return; }
       while (job.running) {
         setState({ key, busy: true, job, error: '' });
         await delay(request.controller.signal);
         job = await api.request<Job<T>>(`/jobs/${encodeURIComponent(job.job_id)}`, { signal: request.controller.signal });
         request.terminal = !job.running;
-        if (request.closed || !relevant(request)) { void stop(request); return; }
+        if (request.closed || !relevant(request)) { if (stopOnDispose) void stop(request); return; }
       }
       if (job.status !== 'completed' || job.result === null) throw new Error(t(job.status === 'stopped' ? 'gui.jobs.stopped' : 'gui.jobs.failed'));
       setState({ key, busy: false, job, error: '' }); return job.result;
     } catch (failure) {
       if (!request.closed && relevant(request)) setState((value) => ({ ...value, busy: false, error: errorMessage(failure) }));
-      if (!request.terminal) void stop(request);
+      if (!request.terminal && stopOnDispose) void stop(request);
     } finally {
       clearTimeout(timeout);
       if (run.current === request) { run.current = undefined; if (mounted.current) setState((value) => ({ ...value, busy: false })); }

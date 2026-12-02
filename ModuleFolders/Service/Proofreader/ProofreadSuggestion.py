@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from dataclasses import asdict, dataclass, field, fields
 from enum import StrEnum
 from typing import Any
@@ -277,6 +278,43 @@ def item_id_for(file_path: str, text_index: int) -> str:
     return f"{file_path}:{text_index}"
 
 
+def is_manually_edited_item(item: CacheItem) -> bool:
+    return bool((item.extra or {}).get("proofread_manual_edit"))
+
+
+def mark_manually_edited(item: CacheItem, client: str) -> None:
+    if item.extra is None:
+        item.extra = {}
+    accepted = item.extra.get("proofread_suggestion")
+    if isinstance(accepted, dict):
+        accepted["superseded_by_manual_edit"] = True
+    item.extra["proofread_manual_edit"] = {
+        "client": client,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    }
+
+
+def ignored_line_for_item(item: CacheItem, target_field: str) -> dict | None:
+    records = (item.extra or {}).get("proofread_ignored")
+    record = records.get(target_field) if isinstance(records, dict) else None
+    return record if isinstance(record, dict) else None
+
+
+def set_ignored_line_for_item(item: CacheItem, target_field: str, record: dict | None) -> None:
+    if item.extra is None:
+        item.extra = {}
+    records = item.extra.get("proofread_ignored")
+    records = dict(records) if isinstance(records, dict) else {}
+    if record is None:
+        records.pop(target_field, None)
+    else:
+        records[target_field] = dict(record)
+    if records:
+        item.extra["proofread_ignored"] = records
+    else:
+        item.extra.pop("proofread_ignored", None)
+
+
 def collect_suggestion_items(project: CacheProject) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for file_path, cache_file in project.files.items():
@@ -293,7 +331,10 @@ def collect_suggestion_items(project: CacheProject) -> list[dict[str, Any]]:
             translation = translation_for_item(item, target_field)
             if not item.source_text:
                 continue
-            manually_edited = bool((item.extra or {}).get("proofread_manual_edit"))
+            ignored = ignored_line_for_item(item, target_field)
+            if ignored and ignored.get("line_hash") == line_hash(item.source_text, translation, target_field):
+                continue
+            manually_edited = is_manually_edited_item(item)
             items.append(
                 {
                     "file_path": file_path,

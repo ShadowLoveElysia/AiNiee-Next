@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "권수",
   "gui.batch.check.series": "시리즈: {series}",
   "gui.batch.check.invalidVolume": "권수는 양의 정수여야 합니다. 증분 규칙을 사용하지 않으면 비워둘 수 있습니다.",
+  "gui.batch.check.resumeBlocked": "저장된 설정이 재개 확인을 통과하지 못했습니다({reasons}). 이 일괄 작업을 다시 확인하세요.",
   "gui.batch.check.decisionsPending": "위의 선택을 완료한 후 일괄 작업을 확인하세요.",
   "gui.batch.check.finalHint": "선택은 이번 작업에만 적용됩니다. 닫아도 초안은 유지됩니다.",
   "gui.batch.check.confirmStart": "확인 후 시작",

@@ -83,6 +83,9 @@ class TaskExecutor(Base):
         self.api_pipeline = []
         self.current_api_index = 0
         self.current_mode = None
+        self.web_runtime_controls = False
+        self.runtime_concurrency_ceiling = None
+        self._runtime_async_loop = None
 
         self._translation_consistency_lock = threading.RLock()
         self.translation_consistency_state = {
@@ -93,7 +96,7 @@ class TaskExecutor(Base):
         self._translation_memory_lock = threading.RLock()
 
         # Concurrency Control for Mission Control
-        self._concurrency_lock = threading.Lock()
+        self._concurrency_lock = threading.Condition()
         self._current_active = 0
         self.executor = None
         self._task_session_id = None
@@ -187,9 +190,7 @@ class TaskExecutor(Base):
         force_switch = data.get("force_switch", False)
 
         if force_switch:
-            with self._api_error_lock:
-                self._switch_api()
-                self.consecutive_errors = 0 # Reset on manual switch
+            self.switch_api_manually()
             return
 
         with self._api_error_lock:
@@ -216,11 +217,51 @@ class TaskExecutor(Base):
                         self.consecutive_errors = 0
 
     def on_skip_file_request(self, event, data):
+        self.skip_file(data.get("file_path_full"))
+
+    def skip_file(self, path):
         with self._skip_lock:
-            path = data.get("file_path_full")
-            if path:
-                self.skipped_files.add(path)
-                self.print(f"[bold yellow]Skip request received for {os.path.basename(path)}. New tasks for this file will be ignored.[/bold yellow]")
+            if not path or path in self.skipped_files:
+                return False
+            self.skipped_files.add(path)
+        self.print(f"[bold yellow]Skip request received for {os.path.basename(path)}. New tasks for this file will be ignored.[/bold yellow]")
+        return True
+
+    def _runtime_worker_capacity(self):
+        current = max(1, self.config.actual_thread_counts)
+        return max(current, 100) if self.web_runtime_controls else current
+
+    def set_runtime_concurrency(self, limit):
+        loop = self._runtime_async_loop
+        if loop is not None:
+            from ModuleFolders.Infrastructure.LLMRequester.AsyncSignalHub import get_signal_hub
+
+            changed = concurrent.futures.Future()
+
+            def update_limit():
+                if changed.set_running_or_notify_cancel():
+                    try:
+                        get_signal_hub().set_concurrency(limit)
+                    except Exception as error:
+                        changed.set_exception(error)
+                    else:
+                        changed.set_result(None)
+
+            try:
+                loop.call_soon_threadsafe(update_limit)
+                changed.result(timeout=0.5)
+            except concurrent.futures.TimeoutError:
+                if changed.cancel():
+                    return False
+                changed.result()
+            except RuntimeError:
+                return False
+
+        with self._concurrency_lock:
+            self.config.actual_thread_counts = limit
+            self.config.user_thread_counts = limit
+            self._concurrency_lock.notify_all()
+        return True
 
     def _gated_run(self, task):
         """指挥中心：动态门禁控制"""
@@ -237,7 +278,7 @@ class TaskExecutor(Base):
                         self._current_active += 1
                         slot_acquired = True
                         break
-                time.sleep(0.01)
+                    self._concurrency_lock.wait(timeout=0.2)
 
             if Base.work_status == Base.STATUS.STOPING or not Base.is_task_session_active(session_id):
                 return {}
@@ -258,6 +299,7 @@ class TaskExecutor(Base):
             if slot_acquired:
                 with self._concurrency_lock:
                     self._current_active -= 1
+                    self._concurrency_lock.notify()
             Base.reset_task_session(token)
 
     def _push_web_comparison(self, source_text: str, translated_text: str) -> None:
@@ -482,8 +524,15 @@ class TaskExecutor(Base):
         """异步调度润色单元，保留润色专用的解析和写回逻辑。"""
         import asyncio
 
+        web_controls = getattr(self, "web_runtime_controls", False)
+        self.runtime_concurrency_ceiling = self._runtime_worker_capacity() if web_controls else max(1, self.config.actual_thread_counts)
+
         async def execute():
-            gate = asyncio.Semaphore(max(1, self.config.actual_thread_counts))
+            if web_controls:
+                asyncio.get_running_loop().set_default_executor(
+                    concurrent.futures.ThreadPoolExecutor(max_workers=self.runtime_concurrency_ceiling)
+                )
+            gate = asyncio.Semaphore(self.runtime_concurrency_ceiling)
             async def run(task):
                 async with gate:
                     if Base.work_status == Base.STATUS.STOPING or not Base.is_task_session_active():
@@ -504,6 +553,7 @@ class TaskExecutor(Base):
 
         # 获取用户设置的并发数
         max_concurrency = self.config.actual_thread_counts
+        self.runtime_concurrency_ceiling = self._runtime_worker_capacity()
         signal_hub = get_signal_hub()
         signal_hub.reset()  # 重置信号状态
         signal_hub.set_concurrency(max_concurrency)
@@ -707,7 +757,7 @@ class TaskExecutor(Base):
         async def run_all_tasks():
             """运行所有异步任务"""
             # 初始化连接池，传入线程数以保护系统资源
-            await AsyncLLMRequester.get_session(max_concurrency)
+            await AsyncLLMRequester.get_session(self.runtime_concurrency_ceiling)
 
             async def run_and_report(task):
                 result = await run_single_task(task)
@@ -730,8 +780,15 @@ class TaskExecutor(Base):
             # 关闭连接池
             await AsyncLLMRequester.close_session()
 
+        async def execute():
+            self._runtime_async_loop = asyncio.get_running_loop()
+            try:
+                await run_all_tasks()
+            finally:
+                self._runtime_async_loop = None
+
         self.info(f"[bold cyan]使用异步模式执行任务 (并发数: {max_concurrency})...[/bold cyan]")
-        asyncio.run(run_all_tasks())
+        asyncio.run(execute())
 
     @staticmethod
     async def _try_sparse_completion_async(task, content, requester, platform_config):
@@ -837,25 +894,28 @@ class TaskExecutor(Base):
                     self._switch_api()
                     self.global_consecutive_api_errors = 0
 
-    def _switch_api(self) -> None:
+    def switch_api_manually(self) -> bool:
+        with self._api_error_lock:
+            changed = self._switch_api()
+            self.consecutive_errors = 0
+            return changed
+
+    def _switch_api(self) -> bool:
+        if len(self.api_pipeline) <= 1:
+            self.warning("No backup APIs available in pool.")
+            return False
+        next_index = (self.current_api_index + 1) % len(self.api_pipeline)
+        new_api = self.api_pipeline[next_index]
+        previous = vars(self.config).copy()
+
         try:
-            if len(self.api_pipeline) <= 1:
-                self.warning("No backup APIs available in pool.")
-                return
-
-            # Rotate pipeline
-            self.current_api_index = (self.current_api_index + 1) % len(self.api_pipeline)
-            new_api = self.api_pipeline[self.current_api_index]
-
             self.print(f"[bold yellow]↺ Switching API to: {new_api}[/bold yellow]")
 
             # Update Config safely
             # Note: TaskConfig is shared, but we need to ensure atomic update if possible
             # Or just rely on Python's GIL for dict updates
-            if self.current_mode == TaskType.TRANSLATION:
-                self.config.api_settings["translate"] = new_api
-            elif self.current_mode == TaskType.POLISH:
-                self.config.api_settings["polish"] = new_api
+            role = "polish" if self.current_mode == TaskType.POLISH else "translate"
+            self.config.api_settings = {**self.config.api_settings, role: new_api}
 
             # 故障转移采用备用接口默认模型，同时保留本次质量参数。
             runtime = dict(getattr(self.config, "_task_runtime_overrides", {}))
@@ -878,10 +938,14 @@ class TaskExecutor(Base):
                 getattr(self.config, 'custom_tpm_limit', 0)
             )
 
+            self.current_api_index = next_index
             self.info(f"Successfully switched to {new_api}. New Model: {self.config.model}")
+            return True
 
         except Exception as e:
+            vars(self.config).update(previous)
             self.error(f"Failed to switch API: {e}")
+            return False
 
     # 应用关闭事件
     def app_shut_down(self, event: int, data: dict) -> None:
@@ -1029,6 +1093,7 @@ class TaskExecutor(Base):
 
         session_id = Base.begin_task_session()
         self._task_session_id = session_id
+        self.runtime_concurrency_ceiling = None
 
         # Reset error counter at the very beginning of a new task
         self.consecutive_errors = 0
@@ -1328,7 +1393,8 @@ class TaskExecutor(Base):
                     with self._concurrency_lock:
                         self._current_active = 0
                     # 线程池容量与本次有效并发一致。
-                    self.executor = concurrent.futures.ThreadPoolExecutor(max_workers = max(1, self.config.actual_thread_counts), thread_name_prefix = "translator")
+                    self.runtime_concurrency_ceiling = self._runtime_worker_capacity()
+                    self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=self.runtime_concurrency_ceiling, thread_name_prefix="translator")
                     try:
                         with self.executor as executor:
                             for task in tasks_list:
@@ -1414,7 +1480,8 @@ class TaskExecutor(Base):
         self.api_pipeline = []
         self.current_api_index = 0
         if self.config.enable_api_failover:
-            primary_api = self.config.api_settings.get("translate")
+            role = "polish" if self.current_mode == TaskType.POLISH else "translate"
+            primary_api = self.config.api_settings.get(role)
             if primary_api:
                 self.api_pipeline.append(primary_api)
 
@@ -1436,6 +1503,7 @@ class TaskExecutor(Base):
 
 
             # 配置翻译平台信息
+            self._initialize_failover()
             self.config.prepare_for_translation(TaskType.POLISH)
 
             # 配置请求限制器
@@ -1575,9 +1643,14 @@ class TaskExecutor(Base):
                     self.print("")
                     self.info(f"正在生成润色任务 ...")
                 for i, (chunk, previous_chunk, file_path, _) in enumerate(zip(chunks, previous_chunks, file_paths, source_context_chunks), 1):
+                    with self._skip_lock:
+                        if file_path in self.skipped_files:
+                            continue
                     task = PolisherTask(self.config, self.plugin_manager, self.request_limiter)  # 实例化
                     task.task_id = f"{current_round + 1:02d}-{i:03d}"
                     task.task_session_id = Base.current_task_session()
+                    task.file_path_full = file_path
+                    task.extra_info = {"file_name": os.path.basename(file_path), "file_path_full": file_path}
                     task.set_items(chunk)  # 传入该任务待润色文
                     task.set_previous_items(previous_chunk)  # 传入该任务待润色文的上文
                     task.prepare()  # 预先构建消息列表
@@ -1623,7 +1696,8 @@ class TaskExecutor(Base):
                     with self._concurrency_lock:
                         self._current_active = 0
                     # 线程池容量与本次有效并发一致。
-                    self.executor = concurrent.futures.ThreadPoolExecutor(max_workers = max(1, self.config.actual_thread_counts), thread_name_prefix = "translator")
+                    self.runtime_concurrency_ceiling = self._runtime_worker_capacity()
+                    self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=self.runtime_concurrency_ceiling, thread_name_prefix="translator")
                     try:
                         with self.executor as executor:
                             for task in tasks_list:

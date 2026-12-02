@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "エクスポートのみ",
+  "gui.export.detect": "自動検出",
+  "gui.export.download": "エクスポートしたファイルをダウンロード",
+  "gui.review.rulesCheck": "適用されるルールを確認",
+  "gui.review.volume": "巻番号（任意）",
+  "gui.review.rulesSource": "{name} の現在の下書きを確認します。",
+  "gui.review.checkFailed": "確認を完了できませんでした。ルールページのエラーを確認してください。",
+  "gui.review.effective": "有効 · {count} 件",
+  "gui.review.ineffective": "無効 · {count} 件",
+  "gui.review.noIssues": "この確認ではルールの競合はありませんでした。",
+  "gui.review.promptCheck": "プロンプトのプレビューとテスト",
+  "gui.review.sample": "サンプルの原文",
+  "gui.review.translationSample": "サンプルの訳文（訳文の推敲時）",
+  "gui.review.pure": "テンプレートのみをテスト",
+  "gui.review.system": "システムプロンプト",
+  "gui.review.requestHint": "モデルテストでは選択したプロファイルのプロバイダーにサンプルを送信します。",
+  "gui.review.testResult": "テスト結果",
+  "gui.review.tokens": "入力 {input} トークン、出力 {output} トークン",
+  "gui.review.assemble": "組み立てたプロンプトをプレビュー",
+  "gui.review.test": "サンプルをモデルに送信",
+  "gui.review.fixAdvanced": "詳細パラメーターのエラーを修正してください。"
+}

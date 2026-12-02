@@ -2,6 +2,7 @@ import type { RuntimeIdentity, TaskStatus } from './contracts';
 
 export interface TaskSnapshot { runtime: RuntimeIdentity; status: TaskStatus }
 export const LOG_LIMIT = 500;
+export const CHART_LIMIT = 60;
 
 export function sameRun(previous: TaskSnapshot | undefined, runtime: RuntimeIdentity, status: TaskStatus): boolean {
   return !!previous && previous.runtime.runtime_id === runtime.runtime_id
@@ -9,10 +10,17 @@ export function sameRun(previous: TaskSnapshot | undefined, runtime: RuntimeIden
 }
 
 export function mergeSnapshot(previous: TaskSnapshot | undefined, runtime: RuntimeIdentity, status: TaskStatus): TaskSnapshot {
-  const reset = !sameRun(previous, runtime, status) || status.cursors_reset.logs;
-  const logs = new Map((reset ? [] : previous!.status.logs).map((log) => [log.seq, log]));
-  status.logs.forEach((log) => logs.set(log.seq, log));
-  return { runtime, status: { ...status, logs: [...logs.values()].sort((a, b) => a.seq - b.seq).slice(-LOG_LIMIT) } };
+  const prior = sameRun(previous, runtime, status) ? previous?.status : undefined;
+  const logs = mergeSequence(status.cursors_reset.logs ? [] : prior?.logs, status.logs, LOG_LIMIT);
+  const chart = mergeSequence(status.cursors_reset.chart ? [] : prior?.chart_data, status.chart_data, CHART_LIMIT);
+  const comparison = status.comparison ?? (status.cursors_reset.comparison ? null : prior?.comparison ?? null);
+  return { runtime, status: { ...status, logs, chart_data: chart, comparison } };
+}
+
+function mergeSequence<T extends { seq: number }>(previous: T[] = [], updates: T[] = [], limit: number) {
+  const merged = new Map(previous.map((entry) => [entry.seq, entry]));
+  updates.forEach((entry) => merged.set(entry.seq, entry));
+  return [...merged.values()].sort((a, b) => a.seq - b.seq).slice(-limit);
 }
 
 export function pollDelay(running: boolean, hidden: boolean, failures: number): number {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, CheckCircle2, ChevronRight, CircleAlert, FileText, LoaderCircle, Square, XCircle } from 'lucide-react';
 import { ApiClient } from '../api/client';
 import { isBatchBookRunning, isBatchResumable, useBatchStatus, type BatchBookStatus, type BatchMetrics, type BatchStatus } from '../api/batchStatus';
@@ -144,13 +144,28 @@ function DashboardContent({ snapshot, child, selectedId, setSelectedId, enter }:
 }) {
   const board = useRef<HTMLDivElement>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
+  const childBack = useRef<HTMLButtonElement>(null);
+  const overviewScroll = useRef<number | undefined>(undefined);
   const selected = selectedId ? child?.childId === selectedId ? child : snapshot.books.find((book) => book.childId === selectedId) : undefined;
   const showingChild = !!selected && isBatchBookRunning(selected);
   const motion = useVersionMotion(showingChild ? 1 : 0);
+  useLayoutEffect(() => {
+    if (overviewScroll.current === undefined || motion.target !== Number(showingChild)) return;
+    const content = board.current;
+    const viewport = content?.closest<HTMLElement>('.page-slot');
+    if (!content || !viewport) return;
+    if (showingChild) {
+      viewport.scrollTop += content.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      childBack.current?.focus({ preventScroll: true });
+    } else {
+      viewport.scrollTop = overviewScroll.current;
+      overviewScroll.current = undefined;
+      overviewHeading.current?.focus({ preventScroll: true });
+    }
+  }, [motion.target, showingChild]);
   useEffect(() => {
     if (selectedId && (!selected || !isBatchBookRunning(selected))) {
       setSelectedId(null);
-      requestAnimationFrame(() => overviewHeading.current?.focus({ preventScroll: true }));
     }
   }, [selectedId, selected, setSelectedId]);
   useBatchBoardMotion(board, snapshot.taskId, enter);
@@ -159,10 +174,13 @@ function DashboardContent({ snapshot, child, selectedId, setSelectedId, enter }:
     <HorizontalTransition motion={motion} views={[
       <div className="batch-mother-board" key="mother">
         <div className="batch-board-subheading"><h3 ref={overviewHeading} tabIndex={-1}>{t('gui.batch.board.parent')}</h3><span className="muted" role="status" aria-live="polite" aria-atomic="true">{t('gui.batch.board.books_summary', { running: runningCount, total: snapshot.books.length })}</span></div>
-        <MetricCards kind="mother" metrics={snapshot.metrics} /><WorkSummary metrics={snapshot.metrics} elapsedSeconds={snapshot.elapsedSeconds} /><BookList snapshot={snapshot} onSelect={(book) => setSelectedId(book.childId)} />
+        <MetricCards kind="mother" metrics={snapshot.metrics} /><WorkSummary metrics={snapshot.metrics} elapsedSeconds={snapshot.elapsedSeconds} /><BookList snapshot={snapshot} onSelect={(book) => {
+          overviewScroll.current = board.current?.closest<HTMLElement>('.page-slot')?.scrollTop;
+          setSelectedId(book.childId);
+        }} />
       </div>,
       <div className="batch-child-board" key="child">
-        <div className="batch-board-subheading"><button type="button" className="text-button" onClick={() => setSelectedId(null)}><ArrowLeft size={16} aria-hidden="true" />{t('gui.batch.board.back')}</button>
+        <div className="batch-board-subheading"><button ref={childBack} type="button" className="text-button" onClick={() => setSelectedId(null)}><ArrowLeft size={16} aria-hidden="true" />{t('gui.batch.board.back')}</button>
           <h3 title={selected?.inputPath}>{selected ? fileName(selected.name || selected.inputPath) : t('gui.batch.board.child')}</h3>{selected && <Status status={selected.status} />}</div>
         {selected && <><MetricCards kind="child" metrics={selected.metrics} /><WorkSummary metrics={selected.metrics} />
           {selected.phase && <p className="muted batch-child-phase">{t('gui.batch.board.phase', { phase: t(`gui.tasks.type.${selected.phase === 'translation' ? 'translate' : selected.phase}`) })}</p>}

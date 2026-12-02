@@ -36,14 +36,18 @@ from ModuleFolders.UserInterface.UIHelpers import open_temporary_text
 warnings.filterwarnings('ignore')
 
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-EBOOK_SCRIPT = os.path.join(PROJECT_ROOT, "Tools", "Ebook", "批量电子书整合.py")
-XLSX_SCRIPT = os.path.join(PROJECT_ROOT, "Tools", "Converters", "xlsx_converter.py")
 sys.path.insert(0, PROJECT_ROOT)
 
 from ModuleFolders.Base.Base import Base, TUIHandler
 from ModuleFolders.Infrastructure.Cache.CacheItem import TranslationStatus
 from ModuleFolders.Infrastructure.TaskConfig.TaskType import TaskType
 from ModuleFolders.CLI.OperationLogger import OperationLogger, log_operation
+from ModuleFolders.Service.TaskRuntime.source_conversion import (
+    EBOOK_CONVERTER, XLSX_CONVERTER, SourceConversionError, prepare_source,
+)
+
+EBOOK_SCRIPT = os.path.join(PROJECT_ROOT, EBOOK_CONVERTER)
+XLSX_SCRIPT = os.path.join(PROJECT_ROOT, XLSX_CONVERTER)
 from ModuleFolders.UserInterface.AppI18N import (
     detect_system_language,
     initialize_i18n,
@@ -51,7 +55,6 @@ from ModuleFolders.UserInterface.AppI18N import (
 )
 from ModuleFolders.UserInterface.BannerRenderer import build_status_banner
 from ModuleFolders.UserInterface.UIHelpers import (
-    ensure_calibre_available,
     get_calibre_lang_code,
 )
 from ModuleFolders.UserInterface.WebLogger import WebLogger
@@ -1641,7 +1644,6 @@ class CLIMenu:
 
         is_batch_folder_mode = os.path.isdir(target_path)
         batch_folder_name = os.path.basename(os.path.normpath(target_path)) if is_batch_folder_mode else ""
-        original_ext = os.path.splitext(target_path)[1].lower()
         is_middleware_converted = False
         is_xlsx_converted = False
 
@@ -1818,92 +1820,16 @@ class CLIMenu:
                 nonlocal is_xlsx_converted
                 self.ui.log(f"{i18n.get('msg_task_started')}")
 
-                # --- Middleware Conversion Logic (从配置读取) ---
-                calibre_enabled = self.config.get("enable_calibre_middleware", True)
-                middleware_exts = self.config.get("calibre_middleware_exts", ['.mobi', '.azw3', '.kepub', '.fb2', '.lit', '.lrf', '.pdb', '.pmlz', '.rb', '.rtf', '.tcr', '.txtz', '.htmlz']) if calibre_enabled else []
-                xlsx_middleware_exts = self.config.get("xlsx_middleware_exts", ['.xlsx'])
-
-                # We need to access target_path from outer scope.
-                # Since we modify it, we should be careful.
-                # In python 3, we can use nonlocal for rebind, but target_path is local variable.
-                # Let's use a mutable container or just refer to it.
-                # Actually, the previous code structure had this logic inside 'with Live'.
-                # We will just copy-paste the logic here.
-
-                current_target_path = target_path
-                is_middleware_converted_local = False
-
-                if original_ext in middleware_exts:
-                    is_middleware_converted_local = True
-                    base_name = os.path.splitext(os.path.basename(current_target_path))[0]
-                    os.makedirs(opath, exist_ok=True)
-                    temp_conv_dir = os.path.join(opath, "temp_conv")
-
-                    potential_epub = os.path.join(temp_conv_dir, f"{base_name}.epub")
-                    if os.path.exists(potential_epub) and os.path.getsize(potential_epub) > 0:
-                        self.ui.log(i18n.get("msg_epub_reuse").format(os.path.basename(potential_epub)))
-                        current_target_path = potential_epub
-                    else:
-                        # 先检查Calibre是否可用
-                        calibre_path = ensure_calibre_available(current_lang)
-                        if not calibre_path:
-                            self.ui.log("[red]Calibre is required for this format. Task cancelled.[/red]")
-                            time.sleep(2); return
-
-                        self.ui.log(i18n.get("msg_epub_conv_start").format(original_ext))
-                        os.makedirs(temp_conv_dir, exist_ok=True)
-                        conv_script = EBOOK_SCRIPT
-                        cmd = f'uv run "{conv_script}" -p "{current_target_path}" -f 1 -m novel -op "{temp_conv_dir}" -o "{base_name}" --AiNiee'
-                        try:
-                            result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-                            if result.returncode == 0:
-                                epubs = [f for f in os.listdir(temp_conv_dir) if f.endswith(".epub")]
-                                if epubs:
-                                    new_path = os.path.join(temp_conv_dir, epubs[0])
-                                    self.ui.log(i18n.get("msg_epub_conv_success").format(os.path.basename(new_path)))
-                                    current_target_path = new_path
-                                else: raise Exception("No EPUB found")
-                            else: raise Exception(f"Conversion failed: {result.stderr}")
-                        except Exception as e:
-                            self.ui.log(i18n.get("msg_epub_conv_fail").format(e))
-                            time.sleep(2); return
-
-                # --- XLSX Middleware Conversion Logic ---
-                is_xlsx_converted = False
-                if original_ext in xlsx_middleware_exts:
-                    is_xlsx_converted = True
-                    base_name = os.path.splitext(os.path.basename(current_target_path))[0]
-                    # 确保输出目录和临时转换文件夹已创建
-                    os.makedirs(opath, exist_ok=True)
-                    temp_conv_dir = os.path.join(opath, "temp_xlsx_conv")
-
-                    # 检查是否已存在转换好的CSV文件
-                    potential_csv = os.path.join(temp_conv_dir, f"{base_name}.csv")
-                    metadata_file = os.path.join(temp_conv_dir, "xlsx_metadata.json")
-
-                    if os.path.exists(potential_csv) and os.path.exists(metadata_file):
-                        self.ui.log(i18n.get("msg_xlsx_reuse").format(os.path.basename(potential_csv)))
-                        current_target_path = temp_conv_dir  # 指向包含CSV文件的目录
-                    else:
-                        self.ui.log(i18n.get("msg_xlsx_conv_start").format(original_ext))
-                        os.makedirs(temp_conv_dir, exist_ok=True)
-                        conv_script = XLSX_SCRIPT
-
-                        # 调用XLSX转换器：XLSX -> CSV
-                        cmd = f'uv run "{conv_script}" -i "{current_target_path}" -o "{temp_conv_dir}" -m to_csv --ainiee'
-                        try:
-                            result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-                            if result.returncode == 0:
-                                # 检查转换结果
-                                csv_files = [f for f in os.listdir(temp_conv_dir) if f.endswith(".csv")]
-                                if csv_files:
-                                    self.ui.log(i18n.get("msg_xlsx_conv_success").format(len(csv_files)))
-                                    current_target_path = temp_conv_dir  # 指向包含CSV文件的目录
-                                else: raise Exception("No CSV files found")
-                            else: raise Exception(f"XLSX conversion failed: {result.stderr}")
-                        except Exception as e:
-                            self.ui.log(i18n.get("msg_xlsx_conv_fail").format(e))
-                            time.sleep(2); return
+                try:
+                    current_target_path, conversion = prepare_source(
+                        target_path, opath, self.config, project_root=PROJECT_ROOT, language=current_lang,
+                        interactive=not non_interactive and not web_mode and not from_queue,
+                        announce=lambda key, value: self.ui.log(i18n.get(key).format(value)),
+                    )
+                    is_xlsx_converted = conversion == "csv"
+                except SourceConversionError as exc:
+                    self.ui.log(f"[red]{exc}[/red]")
+                    return
 
                 # --- 1. 文件与缓存加载 ---
                 try:
@@ -1945,6 +1871,10 @@ class CLIMenu:
                     self.ui.log(f"[red]Error during initialization: {e}[/red]")
                     time.sleep(3); raise e
 
+                from ModuleFolders.Service.TaskRuntime.controls import WorkerControlClient
+                worker_controls = WorkerControlClient.from_environment()
+                self.task_executor.web_runtime_controls = worker_controls is not None and not from_queue
+
                 # --- 3. 启动任务 ---
                 EventManager.get_singleton().emit(
                     Base.EVENT.TASK_START,
@@ -1958,8 +1888,35 @@ class CLIMenu:
 
                 # --- 4. 主循环与输入监听 ---
                 is_paused = False
-                from ModuleFolders.Service.TaskRuntime.controls import WorkerControlClient
-                worker_controls = WorkerControlClient.from_environment()
+                control_applied = None
+                control_reason = None
+                cfg = self.task_executor.config
+
+                def control_state():
+                    file_path = self.ui._last_progress_data.get("file_path_full") or ""
+                    active = Base.work_status == Base.STATUS.TASKING and not is_paused
+                    can_resume = is_paused and pause_stop_completed.is_set()
+                    can_adjust = active or can_resume
+                    ceiling = self.task_executor.runtime_concurrency_ceiling
+                    threads_locked = task_mode == TaskType.TRANSLATION and cfg.translation_consistency_enhancement
+                    return {
+                        "paused": is_paused,
+                        "pause_pending": is_paused and not can_resume,
+                        "can_pause": active,
+                        "can_resume": can_resume,
+                        "can_adjust_threads": can_adjust and not threads_locked,
+                        "can_adjust_batch": can_adjust,
+                        "can_skip": active and bool(file_path) and file_path not in self.task_executor.skipped_files,
+                        "can_switch_api": active and len(self.task_executor.api_pipeline) > 1,
+                        "file": file_path,
+                        "threads": cfg.actual_thread_counts,
+                        "thread_ceiling": min(100, ceiling or 100) if not can_resume else 100,
+                        "lines_limit": cfg.lines_limit,
+                        "tokens_limit": cfg.tokens_limit,
+                        "token_mode": bool(cfg.tokens_limit_switch),
+                        "provider": str(cfg.target_platform or ""),
+                    }
+
                 while not finished.is_set():
                     # 及时介入：如果监测到致命错误（如 Traceback），主动中断循环并进入分析菜单
                     if self._is_critical_failure and not web_mode:
@@ -1968,29 +1925,39 @@ class CLIMenu:
                         break
 
                     if worker_controls is not None:
-                        worker_controls.acknowledge(paused=is_paused, config=self.task_executor.config)
+                        worker_controls.acknowledge(paused=is_paused, config=cfg, state=control_state(),
+                                                    applied=control_applied, reason=control_reason)
+                    control_applied = None
+                    control_reason = None
                     if worker_controls is not None or (not web_mode and not automation_progress):
-                        key = worker_controls.next_key() if worker_controls is not None else self.input_listener.get_key()
+                        key = worker_controls.next_key(control_state()) if worker_controls is not None else self.input_listener.get_key()
                         if key:
                             if key == 'q':
                                 self.ui.log("[bold red]Stop requested via keyboard...[/bold red]")
                                 self.signal_handler(None, None)
                             elif key == 'p':
-                                if Base.work_status == Base.STATUS.TASKING:
+                                if Base.work_status == Base.STATUS.TASKING and not is_paused:
                                     self.ui.log("[bold yellow]Pausing System (Stopping processes)...[/bold yellow]")
                                     pause_stop_completed.clear()
                                     self.ui.update_status(None, {"status": "paused"})
                                     # 更新状态通知 TaskExecutor 停止
                                     EventManager.get_singleton().emit(Base.EVENT.TASK_STOP, {"reason": "pause"})
-                                    is_paused = True
+                                    is_paused = worker_controls is None or Base.work_status != Base.STATUS.TASKING
+                                    control_applied = is_paused
+                                else:
+                                    control_applied, control_reason = False, "not_ready"
                             elif key == 'r':
                                 if is_paused:
                                     if Base.work_status == Base.STATUS.STOPING and not pause_stop_completed.is_set():
                                         self.ui.log("[bold yellow]Still waiting for in-flight requests to stop before resuming...[/bold yellow]")
                                         self.ui.update_status(None, {"status": "paused"})
+                                        control_applied, control_reason = False, "pause_draining"
                                         continue
 
                                     self.ui.log("[bold green]Resuming System...[/bold green]")
+                                    previous_session = self.task_executor._task_session_id
+                                    if worker_controls is not None:
+                                        self.ui._last_progress_data.pop("file_path_full", None)
                                     # 使用 continue_status=True 和 silent=True 重新启动
                                     EventManager.get_singleton().emit(
                                         Base.EVENT.TASK_START, 
@@ -2002,12 +1969,18 @@ class CLIMenu:
                                             "silent": True
                                         }
                                     )
-                                    self.ui.update_status(None, {"status": "normal"})
-                                    is_paused = False
+                                    control_applied = self.task_executor._task_session_id != previous_session
+                                    if worker_controls is None or control_applied:
+                                        self.ui.update_status(None, {"status": "normal"})
+                                        is_paused = False
+                                else:
+                                    control_applied, control_reason = False, "not_ready"
                             elif key == 'v':
                                 self.ui.toggle_log_filter()
                             elif key == '[' or key == ']':
-                                cfg = self.task_executor.config
+                                if worker_controls is not None and not control_state()["can_adjust_batch"]:
+                                    control_applied, control_reason = False, "not_ready"
+                                    continue
                                 if cfg.tokens_limit_switch:
                                     current_val = max(400, int(getattr(cfg, "tokens_limit", 1500) or 1500))
                                     step = 100
@@ -2020,8 +1993,17 @@ class CLIMenu:
                                     new_val = max(1, current_val - step) if key == '[' else min(100, current_val + step)
                                     cfg.lines_limit = new_val
                                     self.ui.log(i18n.get('msg_split_limit_changed').format(new_val, "lines"))
+                                control_applied, control_reason = current_val != new_val, "limit_reached"
                             elif key == 'n':
                                 current_file_path = self.ui._last_progress_data.get('file_path_full')
+                                if worker_controls is not None:
+                                    expected_file = worker_controls.expected_file
+                                    if not current_file_path or (expected_file is not None and current_file_path != expected_file):
+                                        control_applied, control_reason = False, "file_changed"
+                                        continue
+                                    if not control_state()["can_skip"]:
+                                        control_applied, control_reason = False, "not_ready"
+                                        continue
                                 if current_file_path:
                                     file_name = os.path.basename(current_file_path)
                                     self.ui.log(i18n.get('msg_skipping_file').format(file_name))
@@ -2052,34 +2034,40 @@ class CLIMenu:
                                         except Exception as e:
                                             pass  # 静默忽略队列查询错误
 
-                                    EventManager.get_singleton().emit("TASK_SKIP_FILE_REQUEST", {"file_path_full": current_file_path})
-                            elif key == '-': # 减少线程
-                                old_val = self.task_executor.config.actual_thread_counts
-                                new_val = max(1, old_val - 1)
-                                self.task_executor.config.actual_thread_counts = new_val
-                                self.task_executor.config.user_thread_counts = new_val
+                                    if worker_controls is not None:
+                                        control_applied = self.task_executor.skip_file(current_file_path)
+                                    else:
+                                        EventManager.get_singleton().emit("TASK_SKIP_FILE_REQUEST", {"file_path_full": current_file_path})
+                            elif key in {'-', '+'}:
+                                ceiling = 100
+                                if worker_controls is not None:
+                                    state = control_state()
+                                    ceiling = state["thread_ceiling"]
+                                    if not state["can_adjust_threads"]:
+                                        control_applied, control_reason = False, "not_ready"
+                                        continue
+                                old_val = cfg.actual_thread_counts
+                                new_val = max(1, old_val - 1) if key == '-' else max(old_val, min(ceiling, old_val + 1))
+                                if new_val == old_val:
+                                    control_applied, control_reason = False, "limit_reached"
+                                    continue
+                                if not self.task_executor.set_runtime_concurrency(new_val):
+                                    control_applied, control_reason = False, "not_ready"
+                                    continue
                                 self.config["user_thread_counts"] = new_val
-                                try:
-                                    from ModuleFolders.Infrastructure.LLMRequester.AsyncSignalHub import get_signal_hub
-                                    get_signal_hub().set_concurrency(new_val)
-                                except Exception:
-                                    pass
-                                self.ui.log(f"[yellow]{i18n.get('msg_thread_changed').format(new_val)}[/yellow]")
-                            elif key == '+': # 增加线程
-                                old_val = self.task_executor.config.actual_thread_counts
-                                new_val = min(100, old_val + 1)
-                                self.task_executor.config.actual_thread_counts = new_val
-                                self.task_executor.config.user_thread_counts = new_val
-                                self.config["user_thread_counts"] = new_val
-                                try:
-                                    from ModuleFolders.Infrastructure.LLMRequester.AsyncSignalHub import get_signal_hub
-                                    get_signal_hub().set_concurrency(new_val)
-                                except Exception:
-                                    pass
-                                self.ui.log(f"[green]{i18n.get('msg_thread_changed').format(new_val)}[/green]")
+                                color = "yellow" if key == '-' else "green"
+                                self.ui.log(f"[{color}]{i18n.get('msg_thread_changed').format(new_val)}[/{color}]")
+                                control_applied = True
                             elif key == 'k': # 热切换 API
                                 self.ui.log(f"[cyan]{i18n.get('msg_api_switching_manual')}[/cyan]")
-                                EventManager.get_singleton().emit(Base.EVENT.TASK_API_STATUS_REPORT, {"force_switch": True})
+                                if worker_controls is None:
+                                    EventManager.get_singleton().emit(Base.EVENT.TASK_API_STATUS_REPORT, {"force_switch": True})
+                                elif not control_state()["can_switch_api"]:
+                                    control_applied, control_reason = False, "no_backup_api"
+                                else:
+                                    control_applied = self.task_executor.switch_api_manually()
+                                    if not control_applied:
+                                        control_reason = "switch_failed"
                             elif key == 'm': # Open Web Monitor
                                 self.handle_monitor_shortcut()
                             elif key == 'e': # Open Queue Editor (Queue mode only)
@@ -2107,10 +2095,11 @@ class CLIMenu:
                     time.sleep(0.1)
 
                 if worker_controls is not None:
-                    worker_controls.acknowledge(paused=is_paused, config=self.task_executor.config)
+                    worker_controls.acknowledge(paused=is_paused, config=cfg, state=control_state(),
+                                                applied=control_applied, reason=control_reason)
                     worker_controls.close()
                 
-                return is_middleware_converted_local
+                return conversion == "epub"
 
         tui_error_pause_shown = False
         try:

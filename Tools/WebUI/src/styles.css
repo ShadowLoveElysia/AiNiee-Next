@@ -414,9 +414,6 @@ progress::-moz-progress-bar { background: var(--focus); }
 @media (max-width: 720px) { .tasks-layout .queue-header, .tasks-layout .queue-row { grid-template-columns: minmax(0, 1fr) 84px 30px; } }
 
 .cache-editor-heading { display: flex; align-items: center; gap: 12px; }
-.cache-editor-placeholder { padding: 34px; }
-.cache-editor-placeholder > p { margin: 12px 0 26px; font-size: 14px; }
-.cache-editor-placeholder dl { max-width: 800px; }
 .queue-run-progress { margin-bottom: 20px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
 .queue-run-progress > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 

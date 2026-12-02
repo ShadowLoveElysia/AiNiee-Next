@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "卷号（请核对）",
   "gui.batch.check.series": "系列：{series}",
   "gui.batch.check.invalidVolume": "卷号须为正整数；仅在不使用增量规则时可留空。",
+  "gui.batch.check.resumeBlocked": "保存的设置未通过恢复检查（{reasons}），请重新检查本批任务。",
   "gui.batch.check.decisionsPending": "尚有必要选择未完成，请先处理，再提交本批任务。",
   "gui.batch.check.finalHint": "决定仅对本批次生效；关闭保留草稿，不启动任务。",
   "gui.batch.check.confirmStart": "确认启动本批任务",

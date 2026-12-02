@@ -38,7 +38,7 @@ def preview_task(spec: TaskSpec) -> dict:
         else:
             expanded.append(step)
     known_ids = {step["id"] for step in expanded} | {step["id"] for step in declared}
-    if spec.workflow_steps and set(spec.step_overrides) - known_ids:
+    if set(spec.step_overrides) - known_ids:
         raise ValueError("step_overrides contains unknown workflow step IDs")
     overrides = task_runtime_overrides(spec.to_mapping())
     missing = []

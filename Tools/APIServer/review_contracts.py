@@ -15,6 +15,7 @@ class ReviewProfile(ReviewRequest):
 
 class RulesPreviewRequest(ReviewProfile):
     rules: dict[str, Any] | None = None
+    volume: int | None = Field(default=None, ge=0)
 
 
 class SourceApproval(ReviewProfile):
@@ -133,7 +134,11 @@ class RuleVolumeEditRequest(ReviewProfile):
 class PromptTestRequest(SourceApproval):
     text: str = Field(min_length=1, max_length=2_000_000)
     prompt_file: str = Field(min_length=1)
+    category: Literal["Translate", "Polishing"] = "Translate"
+    translated_text: str | None = Field(default=None, max_length=2_000_000)
+    volume: int | None = Field(default=None, ge=0)
     pure_prompt: bool = True
+    expected_prompt_fingerprint: str | None = Field(default=None, min_length=64, max_length=64)
     temp_platform_config: dict[str, Any] | None = None
     confirmed: bool = False
 
@@ -163,3 +168,4 @@ class PromptPreviewResponse(BaseModel):
     messages: list[dict[str, Any]]
     system_prompt: str
     source_lines: int
+    prompt_fingerprint: str

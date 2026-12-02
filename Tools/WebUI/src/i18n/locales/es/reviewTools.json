@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "Solo exportar",
+  "gui.export.detect": "Detectar automáticamente",
+  "gui.export.download": "Descargar archivos exportados",
+  "gui.review.rulesCheck": "Comprobar reglas activas",
+  "gui.review.volume": "Número de volumen (opcional)",
+  "gui.review.rulesSource": "Comprueba el borrador actual de {name}.",
+  "gui.review.checkFailed": "No se completó la comprobación. Consulta el error en la página de reglas.",
+  "gui.review.effective": "Activas · {count}",
+  "gui.review.ineffective": "Inactivas · {count}",
+  "gui.review.noIssues": "No se encontraron conflictos entre las reglas.",
+  "gui.review.promptCheck": "Previsualizar y probar el prompt",
+  "gui.review.sample": "Texto de ejemplo",
+  "gui.review.translationSample": "Traducción de ejemplo (para revisar una traducción)",
+  "gui.review.pure": "Probar solo la plantilla",
+  "gui.review.system": "Prompt de sistema",
+  "gui.review.requestHint": "La prueba envía la muestra al proveedor configurado en el perfil seleccionado.",
+  "gui.review.testResult": "Resultado de la prueba",
+  "gui.review.tokens": "{input} tokens de entrada y {output} de salida",
+  "gui.review.assemble": "Previsualizar el prompt completo",
+  "gui.review.test": "Enviar muestra al modelo",
+  "gui.review.fixAdvanced": "Corrige los parámetros avanzados antes de continuar."
+}

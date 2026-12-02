@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "Export only",
+  "gui.export.detect": "Detect automatically",
+  "gui.export.download": "Download exported files",
+  "gui.review.rulesCheck": "Check effective rules",
+  "gui.review.volume": "Volume number (optional)",
+  "gui.review.rulesSource": "Check the current draft for {name}.",
+  "gui.review.checkFailed": "The check did not complete. See the error on the rules page.",
+  "gui.review.effective": "Active · {count}",
+  "gui.review.ineffective": "Inactive · {count}",
+  "gui.review.noIssues": "This check found no rule conflicts.",
+  "gui.review.promptCheck": "Preview and test prompt",
+  "gui.review.sample": "Sample text",
+  "gui.review.translationSample": "Translated sample (for polishing a translation)",
+  "gui.review.pure": "Test the template alone",
+  "gui.review.system": "System prompt",
+  "gui.review.requestHint": "Running a model test sends the sample to the provider configured in the selected profile.",
+  "gui.review.testResult": "Test result",
+  "gui.review.tokens": "{input} input tokens, {output} output tokens",
+  "gui.review.assemble": "Preview assembled prompt",
+  "gui.review.test": "Send sample to model",
+  "gui.review.fixAdvanced": "Correct the advanced parameters before submitting."
+}

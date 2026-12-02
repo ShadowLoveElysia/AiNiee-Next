@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "僅匯出",
+  "gui.export.detect": "自動偵測",
+  "gui.export.download": "下載匯出檔案",
+  "gui.review.rulesCheck": "檢查規則生效情況",
+  "gui.review.volume": "卷號（選填）",
+  "gui.review.rulesSource": "檢查規則方案 {name} 的目前草稿。",
+  "gui.review.checkFailed": "規則檢查未完成，請查看規則頁面的錯誤提示。",
+  "gui.review.effective": "生效 · {count} 項",
+  "gui.review.ineffective": "未生效 · {count} 項",
+  "gui.review.noIssues": "這次檢查未發現規則衝突。",
+  "gui.review.promptCheck": "提示詞預覽與測試",
+  "gui.review.sample": "樣本文字",
+  "gui.review.translationSample": "樣本譯文（潤飾譯文時填寫）",
+  "gui.review.pure": "僅測試範本",
+  "gui.review.system": "System 提示詞",
+  "gui.review.requestHint": "模型測試會將樣本傳送給目前方案設定的服務供應商。",
+  "gui.review.testResult": "測試結果",
+  "gui.review.tokens": "輸入 {input} Token，輸出 {output} Token",
+  "gui.review.assemble": "預覽完整提示詞",
+  "gui.review.test": "傳送樣本測試",
+  "gui.review.fixAdvanced": "請先修正進階參數中的錯誤。"
+}

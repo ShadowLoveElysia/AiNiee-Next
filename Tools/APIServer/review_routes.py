@@ -38,7 +38,7 @@ def _invoke(function, *args):
         raise HTTPException(status_code=503, detail="The requested review capability is unavailable") from exc
 
 
-def _start(kind, payload, request, work):
+def _start(kind, payload, request, work, *, prepare=None):
     _approve_source(payload, request)
     if not payload.confirmed:
         raise HTTPException(status_code=409, detail="Confirm this model request before starting it")
@@ -51,8 +51,9 @@ def _start(kind, payload, request, work):
         from ModuleFolders.Infrastructure.ApiSecurity import contains_redacted_secret
         if contains_redacted_secret(payload.temp_platform_config):
             raise HTTPException(status_code=422, detail="A redacted placeholder is not a usable provider credential")
+    run = _invoke(prepare, payload, config) if prepare else lambda cancel: work(payload, config, cancel)
     try:
-        return get_job_manager().start(kind, lambda cancel: work(payload, config, cancel),
+        return get_job_manager().start(kind, run,
                                        metadata={"requires_external_confirmation": True})
     except JobConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -82,7 +83,7 @@ def translate_glossary(payload: TermTranslateRequest, request: Request):
 
 @router.post("/rules/preview", response_model=ReviewData, responses=ERROR_RESPONSES)
 def preview_rules(payload: RulesPreviewRequest):
-    return {"data": _invoke(review.preview_rules, payload.profile, payload.rules_profile, payload.rules)}
+    return {"data": _invoke(review.preview_rules, payload.profile, payload.rules_profile, payload.rules, payload.volume)}
 
 
 @router.post("/rules/volume", response_model=ReviewData, responses=ERROR_RESPONSES)
@@ -141,9 +142,10 @@ def export_rules(payload: RulesExportRequest):
 def preview_prompt(payload: PromptTestRequest, request: Request):
     _approve_source(payload, request)
     config = _invoke(review.load_configuration, payload.profile, payload.rules_profile)
-    return _invoke(review.build_prompt, payload, config)[0]
+    return _invoke(review.preview_prompt, payload, config)
 
 
 @router.post("/prompt/test", response_model=JobResponse, responses=ERROR_RESPONSES)
 def test_prompt(payload: PromptTestRequest, request: Request):
-    return _start("prompt_test", payload, request, review.test_prompt)
+    return _start("prompt_test", payload, request, review.test_prompt,
+                  prepare=review.prepare_prompt_test if payload.expected_prompt_fingerprint else None)

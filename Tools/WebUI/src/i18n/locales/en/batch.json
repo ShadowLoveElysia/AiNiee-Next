@@ -34,6 +34,7 @@
   "gui.batch.check.volume": "Volume",
   "gui.batch.check.series": "Series: {series}",
   "gui.batch.check.invalidVolume": "Volumes must be positive whole numbers, or blank when incremental rules are not used.",
+  "gui.batch.check.resumeBlocked": "The saved settings did not pass the resume check ({reasons}). Recheck this batch.",
   "gui.batch.check.decisionsPending": "Complete the choices above before confirming this batch.",
   "gui.batch.check.finalHint": "Choices apply to this batch only. Closing keeps your draft.",
   "gui.batch.check.confirmStart": "Confirm and start",

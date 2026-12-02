@@ -224,6 +224,7 @@ from Tools.APIServer.responses import (
     PluginResponse,
     ProofreadAcceptResponse,
     ProofreadLocateResponse,
+    ProofreadReportDownloadResponse,
     ProofreadReportResponse,
     ProofreadReportsResponse,
     ProofreadReviewResponse,
@@ -434,6 +435,7 @@ async def web_session_middleware(request: Request, call_next):
                      ("POST", "/api/review/rules/volume"),
                      ("POST", "/api/review/rules/timeline"),
                      ("POST", "/api/review/rules/export"),
+                     ("POST", "/api/system/settings/ebook-preview"),
                  })
                 or path == "/api/queue/edit_file"
             ):
@@ -2142,11 +2144,12 @@ async def toggle_plugin(request: PluginEnableRequest):
     Toggles a plugin's enable status and saves it to root config.
     """
     try:
-        root_config = load_root_config()
-        plugin_enables = root_config.get("plugin_enables", {})
-        plugin_enables[request.name] = request.enabled
-        root_config["plugin_enables"] = plugin_enables
-        save_root_config(root_config)
+        with config_transaction():
+            root_config = load_root_config()
+            plugin_enables = root_config.get("plugin_enables", {})
+            plugin_enables[request.name] = request.enabled
+            root_config["plugin_enables"] = plugin_enables
+            save_root_config(root_config)
             
         return {"message": f"Plugin '{request.name}' {'enabled' if request.enabled else 'disabled'}"}
     except Exception as e:
@@ -3126,14 +3129,8 @@ async def update_cache_item(item_id: int, request: CacheUpdateRequestWithPath):
         else:
             item.translated_text = request.translation
         item.translation_status = TranslationStatus.USER_PROOFREAD
-        if item.extra is None:
-            item.extra = {}
-        accepted = item.extra.get("proofread_suggestion")
-        if isinstance(accepted, dict):
-            accepted["superseded_by_manual_edit"] = True
-        item.extra["proofread_manual_edit"] = {
-            "client": "web", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        }
+        from ModuleFolders.Service.Proofreader.ProofreadSuggestion import mark_manually_edited
+        mark_manually_edited(item, "web")
         cache.save_to_file()
         store.complete_manually_edited_lines(
             cache.project, file_path=file_path, text_index=item.text_index, client="web",
@@ -3142,7 +3139,7 @@ async def update_cache_item(item_id: int, request: CacheUpdateRequestWithPath):
         return {
             "success": True, "message": "Cache item updated successfully",
             "revision": cache_revision(output_path),
-            "report": _proofread_report_payload(store) if store.has_report_content() else None,
+            "report": _proofread_report_payload(store, cache.project) if store.has_report_content() else None,
         }
 
 @app.post("/api/cache/search", response_model=CacheSearchResponse, response_model_exclude_unset=True, responses=ERROR_RESPONSES)
@@ -3226,14 +3223,21 @@ def _load_proofread_store(project_path: str, report_file: str | None = None):
         store.load()
     return output_path, store
 
-def _proofread_report_payload(store) -> Dict[str, Any]:
+def _proofread_report_payload(store, project=None) -> Dict[str, Any]:
+    from ModuleFolders.Service.Proofreader.ProofreadSuggestion import is_manually_edited_item
+    manual_items = {
+        (path, int(item.text_index))
+        for path, file in project.files.items() for item in file.items
+        if is_manually_edited_item(item)
+    } if project is not None else set()
     return {
         "report_file": store.storage_path.name,
         "is_archive": store.is_archive,
         "run": store.run,
         "review_state": store.review_state,
         "summary": store._build_summary(),
-        "suggestions": [item.to_dict() for item in store.suggestions],
+        "suggestions": [{**item.to_dict(), "manually_edited": (item.file_path, int(item.text_index)) in manual_items}
+                        for item in store.suggestions],
     }
 
 @app.get("/api/proofread/reports", response_model=ProofreadReportsResponse, response_model_exclude_unset=True, responses=ERROR_RESPONSES)
@@ -3258,7 +3262,33 @@ async def get_proofread_suggestions(project_path: str, report_file: Optional[str
     output_path, store = _load_proofread_store(project_path, report_file)
     project, _ = _read_cache_snapshot(output_path)
     store.refresh_conflicts(project, save=False)
-    return _proofread_report_payload(store)
+    return _proofread_report_payload(store, project)
+
+
+@app.get("/api/proofread/report/download", response_model=ProofreadReportDownloadResponse, responses=ERROR_RESPONSES,
+         openapi_extra={"x-allowed-channels": ["web"]})
+async def download_proofread_report(project_path: str, request: Request, response: Response, report_file: Optional[str] = None):
+    from ModuleFolders.Infrastructure.SensitiveData import sanitize_sensitive_data
+
+    if is_mcp_request(request) or not _has_valid_web_session(request):
+        raise HTTPException(status_code=403, detail="Proofread report downloads require an authenticated Web session")
+    try:
+        with _proofread_lock:
+            _, store = _load_proofread_store(project_path, report_file)
+            if not store.storage_path.is_file() and not (not store.is_archive and store.report_path.is_file()):
+                raise FileNotFoundError()
+            payload = sanitize_sensitive_data(store._build_report_payload())
+            filename = store.storage_path.name if store.is_archive else store.REPORT_FILENAME
+            content = json.dumps(payload, ensure_ascii=False, indent=2)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Proofread report was not found") from exc
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid proofread report") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Proofread report cannot be read") from exc
+    response.headers["Cache-Control"] = "no-store"
+    return {"filename": filename, "content": content}
+
 
 @app.get("/api/proofread/locate", response_model=ProofreadLocateResponse, response_model_exclude_unset=True, responses=ERROR_RESPONSES)
 async def locate_proofread_item(
@@ -3328,7 +3358,7 @@ def _run_proofread_review_action(
                 "suggestion_id": result.suggestion_id,
                 "status": str(result.status) if result.status else None,
                 "message": result.message,
-                "report": _proofread_report_payload(store),
+                "report": _proofread_report_payload(store, cache_manager.project),
             },
         )
 
@@ -3360,7 +3390,7 @@ async def undo_proofread_action(request: ProofreadSuggestionActionRequest):
                 "suggestion_id": result.suggestion_id,
                 "status": str(result.status) if result.status else None,
                 "message": result.message,
-                "report": _proofread_report_payload(store),
+                "report": _proofread_report_payload(store, cache_manager.project),
             },
         )
 
@@ -3524,7 +3554,7 @@ async def accept_proofread_issue(issue_id: str):
         return {
             "status": "accepted",
             "suggestion_id": suggestion_id,
-            "report": _proofread_report_payload(store),
+            "report": _proofread_report_payload(store, cache_manager.project),
         }
 
 

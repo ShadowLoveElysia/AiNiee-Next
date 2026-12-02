@@ -14,6 +14,12 @@ CONTROL_KEYS = {
     "decrease_batch": "[", "increase_batch": "]", "skip_file": "n", "switch_api": "k",
 }
 
+ACTION_CAPABILITIES = {
+    "pause": "can_pause", "resume": "can_resume", "decrease_threads": "can_adjust_threads",
+    "increase_threads": "can_adjust_threads", "decrease_batch": "can_adjust_batch",
+    "increase_batch": "can_adjust_batch", "skip_file": "can_skip", "switch_api": "can_switch_api",
+}
+
 
 class ControlConflict(ValueError):
     pass
@@ -24,10 +30,11 @@ class ControlMailbox:
         self._lock = threading.RLock()
         self._task_id = None
         self._context = None
+        self._state = {}
         self._records = OrderedDict()
         self._closed_contexts = set()
 
-    def ready(self, task_id, context):
+    def ready(self, task_id, context, state=None):
         with self._lock:
             if (task_id, context) in self._closed_contexts:
                 raise ControlConflict("Worker control context has already ended")
@@ -40,33 +47,46 @@ class ControlMailbox:
                     if record["status"] in {"queued", "delivered"}:
                         record["status"] = "expired"
                 self._task_id, self._context = task_id, context
+                self._state = {}
+            if state is not None:
+                self._state = dict(state)
 
-    def submit(self, task_id, action):
+    def submit(self, task_id, action, expected_context_id=None, expected_file=None):
         with self._lock:
             if task_id != self._task_id or not self._context:
                 raise ControlConflict("The worker is not ready for interactive controls")
             if action not in CONTROL_KEYS:
                 raise ValueError("Unsupported control action")
+            if expected_context_id is not None and expected_context_id != self._context:
+                raise ControlConflict("The worker control context has changed")
+            if self._state.get(ACTION_CAPABILITIES[action]) is False:
+                raise ControlConflict("The worker cannot perform this action now")
+            if expected_file is not None and expected_file != self._state.get("file"):
+                raise ControlConflict("The current file has changed")
             if any(row["status"] in {"queued", "delivered"} for row in self._records.values()):
                 raise ControlConflict("Wait for the previous control to be processed")
             record = {"command_id": uuid.uuid4().hex, "task_id": task_id,
                       "context_id": self._context, "action": action, "status": "queued", "state": {}}
+            if expected_file is not None and action == "skip_file":
+                record["expected_file"] = expected_file
             self._records[record["command_id"]] = record
             while len(self._records) > 100:
                 self._records.popitem(last=False)
             return dict(record)
 
-    def poll(self, task_id, context):
+    def poll(self, task_id, context, state=None):
         with self._lock:
             if (task_id, context) != (self._task_id, self._context):
                 raise ControlConflict("The worker context has changed")
+            if state is not None:
+                self._state = dict(state)
             for record in self._records.values():
                 if record["status"] in {"queued", "delivered"}:
                     record["status"] = "delivered"
                     return dict(record)
             return None
 
-    def acknowledge(self, task_id, context, command_id, state):
+    def acknowledge(self, task_id, context, command_id, state, applied=None, reason=None):
         with self._lock:
             record = self._records.get(command_id)
             if (not record or (task_id, context) != (self._task_id, self._context)
@@ -75,15 +95,31 @@ class ControlMailbox:
                 raise ControlConflict("Control no longer belongs to this worker")
             if record["status"] == "delivered":
                 desired = {"pause": True, "resume": False}.get(record["action"])
-                record["status"] = "processed" if desired is None or state.get("paused") == desired else "rejected"
+                confirmed = applied is not False and (desired is None or state.get("paused") == desired)
+                record["status"] = "processed" if confirmed else "rejected"
                 record["state"] = dict(state)
+                if reason and not confirmed:
+                    record["reason"] = reason
+                self._state = dict(state)
             return dict(record)
 
-    def status(self, command_id):
+    def status(self, command_id, active_task_id=None, *, check_owner=False):
         with self._lock:
             if command_id not in self._records:
                 raise KeyError(command_id)
-            return dict(self._records[command_id])
+            record = self._records[command_id]
+            if check_owner and record["task_id"] != active_task_id and record["status"] in {"queued", "delivered"}:
+                record["status"] = "expired"
+            return dict(record)
+
+    def snapshot(self, task_id):
+        with self._lock:
+            if task_id != self._task_id or not self._context:
+                return None
+            commands = (record for record in reversed(self._records.values()) if
+                        (record["task_id"], record["context_id"]) == (task_id, self._context))
+            latest = next(commands, None)
+            return {"context_id": self._context, "state": dict(self._state), "last_command": dict(latest) if latest else None}
 
     def close(self, task_id, context):
         with self._lock:
@@ -93,6 +129,7 @@ class ControlMailbox:
                     if row["status"] in {"queued", "delivered"}:
                         row["status"] = "expired"
                 self._context = None
+                self._state = {}
 
 
 mailbox = ControlMailbox()
@@ -134,18 +171,19 @@ class WorkerControlClient:
             response.raise_for_status()
             return response.json()
 
-    def next_key(self):
+    def next_key(self, state=None):
         if time.monotonic() - self._last_poll < 0.4:
             return None
         self._last_poll = time.monotonic()
+        payload = {"state": state} if state is not None else {}
         try:
             if not self._ready:
-                self._request("ready")
+                self._request("ready", **payload)
                 self._ready = True
             if self._receipt:
                 self._request("ack", **self._receipt)
                 self._receipt = None
-            self._command = self._request("poll").get("command")
+            self._command = self._request("poll", **payload).get("command")
             if self._command and self._command["command_id"] in self._processed:
                 self._command = None
                 return None
@@ -154,15 +192,22 @@ class WorkerControlClient:
             self._transport_failed()
             return None
 
-    def acknowledge(self, *, paused, config):
+    @property
+    def expected_file(self):
+        return self._command.get("expected_file") if self._command else None
+
+    def acknowledge(self, *, paused, config, state=None, applied=None, reason=None):
         if self._command:
             self._processed.add(self._command["command_id"])
             if len(self._processed) > 100:
                 self._processed = {self._command["command_id"]}
-            self._receipt = {"command_id": self._command["command_id"], "state": {
+            state = state if state is not None else {
                 "paused": paused, "threads": config.actual_thread_counts,
                 "lines_limit": config.lines_limit, "tokens_limit": config.tokens_limit,
-            }}
+            }
+            self._receipt = {"command_id": self._command["command_id"], "state": state}
+            if applied is not None:
+                self._receipt.update(applied=applied, reason=reason)
             self._command = None
 
     def close(self):

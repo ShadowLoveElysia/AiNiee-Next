@@ -1,12 +1,19 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { PageMotion } from '../appearance/usePageMotion';
 import { useVersionMotion, type VersionMotion } from '../appearance/useVersionMotion';
 import { t } from '../i18n';
 import '../appearance/volumeMotion.css';
 
+export interface VolumeTrackStop {
+  label: string;
+  content?: ReactNode;
+  completed?: boolean;
+}
+
 export interface VolumeTrackProps {
   volumes: number[];
   value: number;
+  focusIndex?: number;
   onChange: (volume: number) => void;
   label?: string;
   disabled?: boolean;
@@ -14,6 +21,8 @@ export interface VolumeTrackProps {
   motion?: PageMotion | VersionMotion;
   maxWidth?: number;
   layout?: 'camera' | 'inline';
+  getStop?: (value: number, index: number) => VolumeTrackStop;
+  onActivate?: (value: number) => void;
 }
 
 const CELL = 36;
@@ -21,8 +30,9 @@ const GAP = 6;
 const STEP = CELL + GAP;
 const PADDING = 8;
 
-export function VolumeTrack({ volumes, value, onChange, label, disabled = false, animations = true, motion, maxWidth = Infinity, layout = 'camera' }: VolumeTrackProps) {
-  const selected = Math.max(0, volumes.indexOf(value));
+export function VolumeTrack({ volumes, value, focusIndex = 0, onChange, label, disabled = false, animations = true, motion, maxWidth = Infinity, layout = 'camera', getStop, onActivate }: VolumeTrackProps) {
+  const index = volumes.indexOf(value);
+  const selected = index >= 0 ? index : Math.max(0, Math.min(focusIndex, volumes.length - 1));
   const shared = motion && 'fromOffset' in motion ? motion : undefined;
   const local = useVersionMotion(selected, !shared && animations);
   const active = shared || local;
@@ -47,7 +57,9 @@ export function VolumeTrack({ volumes, value, onChange, label, disabled = false,
   }, [inline, volumes.length]);
   const choose = (index: number) => {
     const next = Math.min(volumes.length - 1, Math.max(0, index));
-    if (!disabled && next !== selected) onChange(volumes[next]);
+    if (disabled || !volumes.length) return;
+    if (volumes[next] !== value) onChange(volumes[next]);
+    onActivate?.(volumes[next]);
   };
   const keydown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = event.key === 'ArrowLeft' ? index - 1 : event.key === 'ArrowRight' ? index + 1
@@ -109,11 +121,13 @@ export function VolumeTrack({ volumes, value, onChange, label, disabled = false,
         return <div className="volume-track-row" key={row} data-volume-row={row} style={{ opacity }}>
           {(inline ? volumes : volumes.slice(row * 8, row * 8 + 8)).map((volume, column) => {
             const index = row * 8 + column;
+            const stop = getStop?.(volume, index);
+            const stopLabel = stop?.label || t('gui.glossary.volumeLabel', { volume });
             return <button key={volume} ref={(element) => { buttons.current[index] = element; }} type="button" role="radio"
-              aria-label={t('gui.glossary.volumeLabel', { volume })} title={t('gui.glossary.volumeLabel', { volume })}
+              aria-label={stopLabel} title={stopLabel}
               aria-checked={volume === value} tabIndex={index === selected ? 0 : -1} disabled={disabled}
-              className={`volume-track-stop ${volume === value ? 'is-current' : ''}`} onClick={() => choose(index)}
-              onKeyDown={(event) => keydown(event, index)}>{volume}</button>;
+              className={`volume-track-stop ${volume === value ? 'is-current' : ''}${stop?.completed ? ' is-completed' : ''}`} onClick={() => choose(index)}
+              onKeyDown={(event) => keydown(event, index)}>{stop?.content ?? volume}{stop?.completed && <span className="volume-track-stop-completion" aria-hidden="true">✓</span>}</button>;
           })}
         </div>;
       })}

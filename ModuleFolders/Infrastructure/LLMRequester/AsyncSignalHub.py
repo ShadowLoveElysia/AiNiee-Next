@@ -156,8 +156,9 @@ class AsyncSignalHub:
             self._current_concurrency = limit
 
             if limit > old_limit:
-                # Increase permits immediately to unblock waiting tasks.
-                for _ in range(limit - old_limit):
+                # An earlier decrease may still leave more active requests than the old limit.
+                permits = min(limit - old_limit, max(0, limit - self._active_slots))
+                for _ in range(permits):
                     self._concurrency_semaphore.release()
             elif limit < old_limit:
                 # Shrink only currently free permits. Active tasks are naturally

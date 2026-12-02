@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable
 
 from ModuleFolders.Infrastructure.Cache.CacheItem import TranslationStatus
+from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import atomic_write_json
 from ModuleFolders.Service.Proofreader.ProofreadSuggestion import (
     ProofreadSuggestion,
     ProofreadSuggestionParseResult,
@@ -110,37 +111,12 @@ class ProofreadSuggestionStore:
         self.extra = {}
 
     def save(self) -> None:
-        target_path = self.storage_path
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        data = self._build_payload()
-        tmp_path = target_path.with_name(f"{target_path.name}.{os.getpid()}.tmp")
-        try:
-            with tmp_path.open("w", encoding="utf-8") as writer:
-                json.dump(data, writer, ensure_ascii=False, indent=2)
-            os.replace(tmp_path, target_path)
-        finally:
-            if tmp_path.exists():
-                try:
-                    tmp_path.unlink()
-                except OSError:
-                    pass
+        atomic_write_json(str(self.storage_path.absolute()), self._build_payload())
         if not self.is_archive:
             self.save_report()
 
     def save_report(self) -> None:
-        self.report_path.parent.mkdir(parents=True, exist_ok=True)
-        data = self._build_report_payload()
-        tmp_path = self.report_path.with_name(f"{self.report_path.name}.{os.getpid()}.tmp")
-        try:
-            with tmp_path.open("w", encoding="utf-8") as writer:
-                json.dump(data, writer, ensure_ascii=False, indent=2)
-            os.replace(tmp_path, self.report_path)
-        finally:
-            if tmp_path.exists():
-                try:
-                    tmp_path.unlink()
-                except OSError:
-                    pass
+        atomic_write_json(str(self.report_path.absolute()), self._build_report_payload())
 
     def prepare_new_run(
         self,
@@ -263,7 +239,8 @@ class ProofreadSuggestionStore:
                 continue
 
     def has_report_content(self) -> bool:
-        return bool(self.suggestions or self.closed_batches or self.review_history)
+        return bool(self.suggestions or self.closed_batches or self.review_history
+                    or self.run.get("generation_status") in {"completed", "stopped", "failed"})
 
     def set_current_suggestion(self, suggestion_id: str, client: str = "tui", save: bool = True) -> None:
         self.review_state["current_suggestion_id"] = suggestion_id

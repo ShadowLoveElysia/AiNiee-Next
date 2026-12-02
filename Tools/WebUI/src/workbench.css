@@ -148,5 +148,11 @@
 .reexport-plan { padding: 16px; border: 1px solid var(--border); background: var(--green-soft); border-radius: 10px; margin: 16px 0; font-size: 12px; }
 .reexport-plan strong { display: flex; align-items: center; gap: 7px; }
 .reexport-plan code { display: block; margin: 10px 0; overflow-wrap: anywhere; line-height: 1.7; }
+.workspace-page > .page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.export-artifacts { margin: 12px 0; padding: 0; list-style: none; }
+.export-artifacts a { max-width: 100%; overflow-wrap: anywhere; }
+.prompt-check-results { margin: 18px 0; }
+.prompt-check-results h3 { margin: 12px 0 8px; font-size: 13px; }
+.prompt-check-results .prompt-preview { min-height: 0; max-height: 220px; padding: 12px; background: var(--subtle); border-radius: 9px; }
 @media (max-width: 1050px) { .prompt-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 16px; } .extraction-grid { grid-template-columns: minmax(0, 1fr); } .prompt-actions > span { flex-basis: 100%; } }
 @media (max-width: 700px) { .prompt-layout { grid-template-columns: minmax(0, 1fr); } .prompt-files { max-height: 200px; } .prompt-selection-bar { flex-wrap: wrap; } .prompt-selection-bar .field { flex: 1; } .prompt-current { flex-basis: 100%; padding: 12px 0 0; border: 0; border-top: 1px solid var(--border); } .prompt-editor-heading { flex-direction: column; } .extraction-term { grid-template-columns: minmax(0, 1fr); } .reexport-fields { grid-template-columns: 1fr; } .task-setting-details > div { grid-template-columns: 90px minmax(0, 1fr); gap: 12px; } .toast-region { right: 16px; bottom: 16px; } }

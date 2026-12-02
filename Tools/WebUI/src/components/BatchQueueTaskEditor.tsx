@@ -52,7 +52,7 @@ export function BatchQueueTaskEditor({ api, item, disabled = false, onClose, onS
             risk_policy: current.decisions.risk_policy === 'auto' ? 'auto' : undefined, risk_confirmed: false, confirmed: false },
           }));
         }} /></label>
-      <FileImport api={api} disabled={disabled || uploading} onFile={file => file && addFiles([file])} onFiles={addFiles} batchUpload onBusy={setUploading} onInvalidate={() => setError('')} />
+      <FileImport api={api} disabled={disabled || uploading} onFile={file => file && addFiles([file])} onFiles={addFiles} batchUpload expandDirectories onBusy={setUploading} onInvalidate={() => setError('')} />
       <div className="workspace-batch-files">{files.map(file => <ImportedFileCard key={file.path} file={file} disabled={disabled || uploading} hideActions onRemove={() => {}} onReplace={() => {}}>
         <button type="button" className="icon-button" aria-label={`${t('gui.fileImport.remove')}: ${file.name}`} disabled={disabled || uploading} onClick={() => { setFiles(files.filter(old => old.path !== file.path)); setCheck(current => ({ ...current, decisions: {} })); }}><X size={16} /></button>
       </ImportedFileCard>)}</div>

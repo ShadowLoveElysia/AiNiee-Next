@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "Только экспорт",
+  "gui.export.detect": "Определить автоматически",
+  "gui.export.download": "Скачать экспортированные файлы",
+  "gui.review.rulesCheck": "Проверить действующие правила",
+  "gui.review.volume": "Номер тома (необязательно)",
+  "gui.review.rulesSource": "Проверка текущего черновика набора {name}.",
+  "gui.review.checkFailed": "Проверка не завершена. См. сообщение на странице правил.",
+  "gui.review.effective": "Активно · {count}",
+  "gui.review.ineffective": "Неактивно · {count}",
+  "gui.review.noIssues": "Конфликтов между правилами не обнаружено.",
+  "gui.review.promptCheck": "Предпросмотр и проверка промпта",
+  "gui.review.sample": "Исходный пример",
+  "gui.review.translationSample": "Пример перевода (для редактуры перевода)",
+  "gui.review.pure": "Проверить только шаблон",
+  "gui.review.system": "Системный промпт",
+  "gui.review.requestHint": "При проверке модели пример отправляется провайдеру из выбранного профиля.",
+  "gui.review.testResult": "Результат проверки",
+  "gui.review.tokens": "Вход: {input} токенов, выход: {output} токенов",
+  "gui.review.assemble": "Предпросмотр собранного промпта",
+  "gui.review.test": "Отправить пример модели",
+  "gui.review.fixAdvanced": "Исправьте ошибки в дополнительных параметрах."
+}

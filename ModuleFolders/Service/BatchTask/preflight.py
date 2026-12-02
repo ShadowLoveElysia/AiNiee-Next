@@ -17,6 +17,8 @@ from ModuleFolders.Infrastructure.TaskConfig.ConfigRegistry import get_default_v
 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import apply_runtime_overrides, task_runtime_overrides
 from ModuleFolders.Infrastructure.TaskConfig.RuntimeSnapshot import capture_runtime_snapshot, restore_runtime_snapshot
 from ModuleFolders.Infrastructure.TaskContract import ALL_IN_ONE, POLISH, TaskSpec
+from ModuleFolders.Service.TaskRuntime.source_conversion import conversion_format
+from .preparation import source_settings
 
 
 class BatchPreflightError(ValueError):
@@ -64,8 +66,11 @@ def source_fingerprint(path: str) -> dict:
                         "size": after.st_size, "mtime_ns": after.st_mtime_ns, "sha256": checksum.hexdigest()})
     if not entries:
         raise ValueError("Input contains no readable files")
+    size = sum(entry["size"] for entry in entries)
+    if not size:
+        raise ValueError("Input contains only empty files")
     return {"path": str(root), "kind": "directory" if root.is_dir() else "file", "digest": _digest(entries),
-            "file_count": len(entries), "size": sum(entry["size"] for entry in entries)}
+            "file_count": len(entries), "size": size}
 
 
 def _default_config(spec: TaskSpec) -> dict:
@@ -169,9 +174,11 @@ def _terminology(config: dict) -> dict:
 
 
 class BatchPreflightService:
-    def __init__(self, project_root: str | Path | None = None, load_config: Callable[[TaskSpec], dict] | None = None):
+    def __init__(self, project_root: str | Path | None = None, load_config: Callable[[TaskSpec], dict] | None = None,
+                 *, reuse_resume_decisions: bool = False):
         self.project_root = Path(project_root or Path(__file__).resolve().parents[3]).absolute()
         self.load_config = load_config or _default_config
+        self.reuse_resume_decisions = reuse_resume_decisions
 
     def _prepare(self, payload: Mapping | BatchSpec) -> tuple[dict, list[dict], dict]:
         spec = payload if isinstance(payload, BatchSpec) else BatchSpec.from_mapping(payload)
@@ -202,7 +209,8 @@ class BatchPreflightService:
         terminology["incremental_available"] = all(table["incremental_available"] for table in phase_tables.values())
         using_incremental = any(table["incremental_used"] for table in phase_tables.values())
         terminology["incremental_used"] = using_incremental
-        books = self._books(spec, config)
+        phase_sources = {phase: source_settings(effective, spec.task.project_type) for phase, effective in phases.items()}
+        books = self._books(spec, config, phase_sources)
         count = sum(book["valid"] for book in books)
         limit = min(count, count if decisions.get("book_policy") == "match" else configured_limit)
         auto = decisions.get("risk_policy") == "auto" or bool(spec.concurrency_budget)
@@ -236,6 +244,7 @@ class BatchPreflightService:
                 task_payload["runtime_overrides"].pop("dynamic_glossary_volume", None)
             prepared.append({**book, "task_spec": task_payload, "config_snapshot": phase_snapshots.get("translate", phase_snapshots.get("polish")),
                              "phase_snapshots": phase_snapshots,
+                             "phase_source_settings": phase_sources,
                              "phase_profiles": {phase: {"profile": value.get("active_profile") or spec.task.profile,
                                                          "rules_profile": value.get("active_rules_profile") or spec.task.rules_profile}
                                                 for phase, value in phases.items()}})
@@ -243,19 +252,24 @@ class BatchPreflightService:
         if spec.task.resume:
             from .manifest import resume_declaration
             resumed = resume_declaration(prepared)
+        reuse_decisions = resumed is not None and self.reuse_resume_decisions
+        same_allocation = reuse_decisions and limit == resumed["book_limit"] and all(
+            book["phase_concurrency"] == previous["phase_concurrency"]
+            for book, previous in zip(prepared, resumed["books"], strict=True)
+        )
         totals = {phase: sum(sorted((book["phase_concurrency"][phase] for book in books if book["valid"]), reverse=True)[:limit])
                   for phase in phases}
         total = max(totals.values(), default=0)
         required, risks = [], list(configuration_errors)
-        if count > configured_limit and "book_policy" not in decisions:
+        if count > configured_limit and "book_policy" not in decisions and not same_allocation:
             required.append("book_policy")
         if total > threshold:
             risks.append({"code": "high_concurrency", "message": f"Configured API concurrency {total} exceeds {threshold}"})
-            if decisions.get("risk_policy") != "accept" and not (auto and decisions.get("risk_confirmed")):
+            if not (same_allocation or decisions.get("risk_policy") == "accept" or auto and decisions.get("risk_confirmed")):
                 required.append("risk_policy")
         if not terminology["incremental_available"]:
             risks.append({"code": "incremental_glossary_recommended", "message": "Strongly recommend an incremental glossary to keep terminology, names and expressions consistent."})
-            if decisions.get("incremental_policy") not in {"skip", "continue"}:
+            if not reuse_decisions and decisions.get("incremental_policy") not in {"skip", "continue"}:
                 required.append("incremental_policy")
         if using_incremental and any(book["volume"] is None for book in books if book["valid"]):
             required.append("volumes")
@@ -281,10 +295,13 @@ class BatchPreflightService:
             report["resume_batch_id"] = resumed["batch_id"]
         return report, prepared, capture_runtime_snapshot(config)
 
-    def _books(self, spec: BatchSpec, config: dict) -> list[dict]:
+    def _books(self, spec: BatchSpec, config: dict, phase_sources: dict[str, dict]) -> list[dict]:
+        from ModuleFolders.Domain.FileReader.FileReader import FileReader
         from ModuleFolders.Service.TaskRuntime.glossary_inputs import predict_volume
         from ModuleFolders.Infrastructure.Automation.WatchManager import parse_series_volume
         result, seen = [], set()
+        reader = FileReader()
+        settings = phase_sources.get("translate", phase_sources.get("polish"))
         output_root = spec.task.output_path or config.get("polishing_output_path" if spec.task.task_type == POLISH else "label_output_path") or self.project_root / "output"
         output_root = Path(output_root).expanduser()
         if not output_root.is_absolute():
@@ -298,16 +315,21 @@ class BatchPreflightService:
                 continue
             seen.add(canonical)
             errors, fingerprint = [], None
+            child_id = f"book-{len(result) + 1:04d}-{hashlib.sha256(canonical.encode()).hexdigest()[:10]}"
+            output_path = output_root / child_id
             try:
                 fingerprint = source_fingerprint(str(path))
                 path = Path(fingerprint["path"])
+                if not (spec.task.resume and (output_path / "cache" / "AinieeCacheData.json").is_file()):
+                    converted = conversion_format(path, settings)
+                    if not reader.has_readable_input(settings["translation_project"], path, settings["exclude_rule_str"], converted_format=converted):
+                        errors.append("No nonempty source file matches the selected project type and exclusion rules")
             except (OSError, ValueError):
                 errors.append("Input is missing, unreadable, empty, or changed during checking")
             parsed = parse_series_volume(path.name)
             predicted = predict_volume(path.name)
-            child_id = f"book-{len(result) + 1:04d}-{hashlib.sha256(canonical.encode()).hexdigest()[:10]}"
             result.append({"child_id": child_id, "input_path": str(path), "name": path.name,
-                           "output_path": str(output_root / child_id), "volume": item.volume if item.volume_provided else predicted,
+                           "output_path": str(output_path), "volume": item.volume if item.volume_provided else predicted,
                            "predicted_volume": predicted, "series": item.series or parsed.get("series_key", ""),
                            "valid": not errors, "errors": errors, "source_fingerprint": fingerprint})
         return result

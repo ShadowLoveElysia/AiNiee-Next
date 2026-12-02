@@ -6,7 +6,7 @@ import type { GlossarySaveState, ImportMode, ImportPreview, RulePreview, Rules, 
 import { useSettingsHistory } from './settingsHistory';
 
 type Pause = 'none' | 'validation' | 'error' | 'conflict';
-type Operation = 'load' | 'save' | 'delete' | 'volume-edit' | 'undo' | 'create' | 'preview' | 'import' | 'read';
+type Operation = 'load' | 'save' | 'delete' | 'volume-edit' | 'undo' | 'create' | 'delete-profile' | 'preview' | 'import' | 'read';
 const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 const difference = (before: Rules, after: Rules): Rules => Object.fromEntries(Object.entries(after).filter(([key, value]) => !equal(before[key], value)));
 const writable = (name: string) => !!name && name !== 'None';
@@ -33,7 +33,7 @@ export function useGlossary(api: ApiClient, active: boolean, disabled = false, i
   const hasChanges = () => !!state.current.snapshot && Object.keys(difference(state.current.snapshot.rules, state.current.draft)).length > 0;
   const isReadonly = () => state.current.disabled || state.current.mode !== 'full';
   const commitDraft = (value: Rules) => { state.current.draft = value; setDraft(value); };
-  const commitSnapshot = (value: RulePreview) => { state.current.snapshot = value; setSnapshot(value); };
+  const commitSnapshot = (value: RulePreview | undefined) => { state.current.snapshot = value; setSnapshot(value); };
   const setPaused = (value: Pause) => { state.current.pause = value; setPause(value); };
 
   const begin = (next: Operation) => {
@@ -270,6 +270,28 @@ export function useGlossary(api: ApiClient, active: boolean, disabled = false, i
     return created ? load(created, true) : false;
   };
 
+  const deleteProfile = async (name: string) => {
+    if (request.current || !writable(name) || state.current.selected !== name || !canWrite() || !ensureClean()) return false;
+    const controller = begin('delete-profile');
+    if (!controller) return false;
+    try {
+      await api.request('/rules_profiles/delete', { method: 'POST', body: { profile: name }, signal: controller.signal });
+      controller.signal.throwIfAborted();
+    } catch (failure) {
+      if (!controller.signal.aborted) fail(failure);
+      return false;
+    } finally { finish(controller); }
+    setProfiles((current) => current.filter((profile) => profile !== name));
+    state.current.selected = '';
+    setSelected('');
+    commitSnapshot(undefined);
+    commitDraft({});
+    history.clear();
+    loaded.current = false;
+    await load(undefined, true);
+    return true;
+  };
+
   const importPreview = async (rules: Rules, importMode: ImportMode, legacyMappingConfirmed = false, merge?: import('./glossaryContracts').RuleMergeOptions,
     analysis?: { jobId: string; selection: Record<string, number[]> }): Promise<ImportPreview | undefined> => {
     if (request.current || !canWrite() || !ensureClean() || state.current.pause !== 'none') return;
@@ -325,8 +347,8 @@ export function useGlossary(api: ApiClient, active: boolean, disabled = false, i
     } catch (failure) { if (!controller.signal.aborted) fail(failure); }
     finally { finish(controller); }
   };
-  const validate = () => state.current.snapshot ? inspect<RulePreview>('/review/rules/preview', {
-    rules_profile: state.current.selected, rules: structuredClone(state.current.draft),
+  const validate = (profile?: string, volume?: number) => state.current.snapshot ? inspect<RulePreview>('/review/rules/preview', {
+    rules_profile: state.current.selected, rules: structuredClone(state.current.draft), profile: profile || undefined, volume,
   }, true) : Promise.resolve(undefined);
   const exportRules = (format: 'structured' | 'glossary') => ensureClean() && state.current.snapshot
     ? inspect<RulesExport>('/review/rules/export', { rules_profile: state.current.selected, format }, false) : Promise.resolve(undefined);
@@ -341,7 +363,7 @@ export function useGlossary(api: ApiClient, active: boolean, disabled = false, i
     paused: pause !== 'none', conflict: pause === 'conflict', saveState, readonly: disabled || mode !== 'full',
     history, undoCount: history.count, canUndo: history.count > 0 && !dirty && !operation && pause === 'none' && writable(selected) && !isReadonly(),
     selectProfile: (name: string, discard = false) => load(name, discard), change, save, removeEntries, saveVolumeEdit, undo,
-    reload: (discard = false) => load(undefined, discard), create, importPreview, applyImport, exportRules, volumePreview, validate,
+    reload: (discard = false) => load(undefined, discard), create, deleteProfile, importPreview, applyImport, exportRules, volumePreview, validate,
     parse: (content: string, repair = false) => inspect<Rules>('/review/rules/parse', { content, repair }, true),
     parseFile: (path: string, repair = false) => inspect<Rules>('/review/rules/parse', { path, repair }, true),
   };

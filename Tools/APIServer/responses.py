@@ -234,6 +234,11 @@ class ProofreadReportResponse(ResponseRecord):
     suggestions: list[dict[str, Any]]
 
 
+class ProofreadReportDownloadResponse(ResponseRecord):
+    filename: str
+    content: str
+
+
 class ProofreadReportsResponse(ResponseRecord):
     project_path: str
     current: dict[str, Any] | None

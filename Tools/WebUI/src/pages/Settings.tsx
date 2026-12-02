@@ -9,6 +9,9 @@ import { getSettingsTools, SettingsTools } from '../components/SettingsTools';
 import { settingCategory, settingDescription, settingLabel, translateSetting } from '../appearance/settingLabels';
 import { isAdvancedSetting, isGuiSetting, batchKeys } from '../appearance/settingsPresentation';
 import { BatchSettings } from '../components/BatchSettings';
+import { EbookNamingPreview } from '../components/EbookNamingPreview';
+import { ProfileManagement } from '../components/ProfileManagement';
+import '../components/management.css';
 import type { SettingDescription } from '../api/settingsContracts';
 import { LOCALES, t, type Locale } from '../i18n';
 
@@ -21,6 +24,7 @@ export function Settings({ api, active = true, preferences, update, storageError
   const [category, setCategory] = useState('appearance');
   const pageRef = useRef<HTMLDivElement>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [manageProfiles, setManageProfiles] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
   const [advancedOpen, setAdvancedOpen] = useState<Record<string, boolean>>({});
@@ -53,6 +57,7 @@ export function Settings({ api, active = true, preferences, update, storageError
     onClick={() => selectCategory(name)}><span>{label}</span>{changed && <span className="category-dirty" aria-label={t('gui.settings.pendingChanges')} />}</button>;
   const dirty = Object.keys(settings.changes).length;
   const readOnly = settings.mode !== 'full' || !settings.document?.revision;
+  const settingsLocked = readOnly || dirty > 0 || settings.loading || settings.saving || settings.undoing || Object.values(invalid).some(Boolean);
   const dependency = (field: SettingDescription): string => {
     if (!field.depends_on) return '';
     const value = settings.values[field.depends_on];
@@ -82,7 +87,10 @@ export function Settings({ api, active = true, preferences, update, storageError
       <SchemaField field={field} label={settingLabel(field)} description={description}
       value={settings.values[field.key] ?? field.default} issue={settings.issues[field.key]}
       disabled={readOnly || settings.undoing || unsupported || !!unmet || (isMediaSetting(field) && !settings.media) || (platformSettings.has(field.key) && !settings.platform)}
-      onChange={(value) => settings.setValue(field, value)} onValidityChange={(issue) => validity(field.key, issue)} /></div>;
+      onChange={(value) => settings.setValue(field, value)} onValidityChange={(issue) => validity(field.key, issue)} />
+      {field.key === 'ebook_name_template' && active && filtered.includes(field) && settings.document && <EbookNamingPreview api={api} active
+        series={String(settings.values.ebook_series_name || '').trim() || t('ebook_example_book_name')}
+        template={String(settings.values.ebook_name_template ?? field.default ?? '')} />}</div>;
   };
   const hasBatch = ['lines_limit', 'tokens_limit', 'tokens_limit_switch'].every((key) => fields.some((field) => field.key === key));
   const themes: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -138,7 +146,10 @@ export function Settings({ api, active = true, preferences, update, storageError
     <section className="panel registered-settings" aria-labelledby="registered-settings-title">
       <div className="settings-section-heading"><div><h2 id="registered-settings-title">{search ? t('gui.settings.searchResults') : settingCategory(category)}</h2>
         {settings.document?.profile && <span className="muted settings-profile-name">{t('gui.settings.profileName', { name: settings.document.profile.replace(/\.json$/, '') })}</span>}
-      </div><button className="text-button" disabled={settings.loading || settings.saving || settings.undoing} onClick={refresh}>{t('gui.settings.reload')}</button></div>
+      </div><div className="settings-header-actions">
+        <button type="button" className="text-button" disabled={settingsLocked || !settings.document?.profile} onClick={() => setManageProfiles(true)}>{t('menu_profiles')}</button>
+        <button className="text-button" disabled={settings.loading || settings.saving || settings.undoing} onClick={refresh}>{t('gui.settings.reload')}</button>
+      </div></div>
       {confirmDiscard && <div className="settings-discard-confirm" role="group" aria-label={t('gui.settings.confirmReload')}>
         <span>{t('gui.settings.reloadDiscardWarning')}</span>
         <button className="text-button" onClick={refresh}>{t('gui.settings.discardAndReload')}</button>
@@ -188,8 +199,10 @@ export function Settings({ api, active = true, preferences, update, storageError
     </section>
     </div>
     {!showRegistered && settings.error && <Feedback message={settings.error} retry={settings.conflict ? refresh : () => void settings.retrySave()} />}
-    <SettingsTools selected={category} search={search} api={api} active={active} disabled={readOnly || dirty > 0 || settings.saving || settings.undoing || Object.values(invalid).some(Boolean)} onConfigurationChanged={settings.refreshIfClean} />
+    <SettingsTools selected={category} search={search} api={api} active={active} disabled={settingsLocked} onConfigurationChanged={settings.refreshIfClean} />
     </div>
     </div>
+    {manageProfiles && settings.document?.profile && <ProfileManagement api={api} profile={settings.document.profile} active={active}
+      onChange={() => { setEditorRevision((value) => value + 1); settings.refreshIfClean(); }} onClose={() => setManageProfiles(false)} />}
   </div>;
 }

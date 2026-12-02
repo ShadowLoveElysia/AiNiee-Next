@@ -21,7 +21,10 @@ import { batchDescription } from '../api/batchLabel';
 import { batchResumeRequest } from '../api/batch';
 import type { BatchRequest } from '../api/batchContracts';
 import { BatchPreflightDialog, type BatchCheckDraft } from '../components/BatchPreflightDialog';
+import { TaskRunControls } from '../components/TaskRunControls';
+import { TaskRunMonitor } from '../components/TaskRunMonitor';
 import './batchTasks.css';
+import './taskRun.css';
 
 const taskLabels: Record<string, string> = {
   translate: 'gui.tasks.type.translate', polish: 'gui.tasks.type.polish', all_in_one: 'gui.tasks.type.all_in_one',
@@ -47,7 +50,7 @@ function Progress({ status }: { status: TaskStatus }) {
   </div>;
 }
 
-function TaskDetails({ row }: { row: TaskRow }) {
+function TaskDetails({ row, controls }: { row: TaskRow; controls?: { api: ApiClient; active: boolean; disabled: boolean } }) {
   const current = row.snapshot?.status;
   return <div className="task-details">
     <dl>
@@ -57,21 +60,31 @@ function TaskDetails({ row }: { row: TaskRow }) {
       {(row.sourceLanguage || row.targetLanguage) && <div><dt>{t('gui.tasks.language')}</dt><dd>{row.sourceLanguage === 'auto' ? t('gui.tasks.auto_language') : row.sourceLanguage || t('gui.common.inherit')} → {row.targetLanguage || t('gui.common.inherit')}</dd></div>}
     </dl>
     {row.stale && <p className="muted">{t('gui.tasks.stale')}</p>}
-    {current && <><Progress status={current} /><TaskLogs status={current} /></>}
+    {current && <>
+      <Progress status={current} />
+      {!row.isBatch && <TaskRunMonitor status={current} />}
+      {controls && <TaskRunControls key={row.taskId} status={current} {...controls} />}
+      <TaskLogs status={current} />
+    </>}
   </div>;
 }
 
 function TaskLogs({ status }: { status: TaskStatus }) {
+  const [level, setLevel] = useState('all');
+  const filtered = status.logs.filter((log) => level === 'all' || log.type === level);
   return <details className="task-logs"><summary>{t('gui.tasks.logs')}<ChevronDown size={15} /></summary>
-    {status.logs.length === 0 ? <p className="muted">{t('gui.tasks.no_logs')}</p> : <ol aria-label={t('gui.tasks.logs')}>
-      {status.logs.map((log) => <li key={log.seq} className={log.type === 'error' ? 'log-error' : ''}>
+    <label className="task-run-log-filter">{t('gui.taskRun.log_filter')} <select value={level} onChange={(event) => setLevel(event.target.value)}>
+      {['all', 'error', 'warning', 'info', 'debug', 'system'].map((value) => <option key={value} value={value}>{t(`gui.taskRun.log_${value}`)}</option>)}
+    </select></label>
+    {filtered.length === 0 ? <p className="muted">{t(level === 'all' ? 'gui.tasks.no_logs' : 'gui.taskRun.no_filtered_logs')}</p> : <ol aria-label={t('gui.tasks.logs')}>
+      {filtered.map((log) => <li key={log.seq} className={log.type === 'error' ? 'log-error' : ''}>
         <time>{new Date(log.timestamp * 1000).toLocaleTimeString(getIntlLocale(), { hour12: false })}</time><span>{log.message}</span>
       </li>)}
     </ol>}
   </details>;
 }
 
-export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; active?: boolean; onEditFile?: (row: TaskRow) => void }) {
+export function Tasks({ api, active = true, editFileUrl }: { api: ApiClient; active?: boolean; editFileUrl?: (row: TaskRow) => string }) {
   const { queue, snapshot, queueError, statusError, mode, modeError, refreshing, retry } = useTasks(api, active);
   const actions = useQueueActions(api, retry);
   const observed = useSessionTasks(api);
@@ -179,12 +192,15 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
                 <FileText size={18} /><span title={row.name}>{name}</span>
               </button></div>
               <span role="cell">{row.taskType ? (taskLabels[row.taskType] ? t(taskLabels[row.taskType]) : row.taskType) : '—'}</span>
-              <span role="cell"><StatusBadge status={row.status} /></span>
+              <span role="cell"><StatusBadge status={row.status === 'running' && row.snapshot?.status.control?.state.paused
+                && !row.snapshot.status.control.state.pause_pending ? 'paused' : row.status} /></span>
               <span role="cell"><button className="icon-button" title={expanded ? t('gui.tasks.collapse_details') : t('gui.tasks.view_details')} aria-label={t(expanded ? 'gui.tasks.collapse_named' : 'gui.tasks.view_named', { name })}
                 aria-expanded={expanded} onClick={() => setSelected(expanded ? null : row.key)}><ChevronDown className={expanded ? 'rotated' : ''} size={16} /></button></span>
             </div>
             {expanded && <div role="row"><div role="cell" aria-colspan={4}>
-              <TaskDetails row={row} />
+              <TaskDetails row={row} controls={!readOnly && !row.isBatch && !row.queueItem && !row.stale && !!row.snapshot?.status.running
+                && status?.task_id === row.taskId && !['queue', 'batch'].includes(status.task_type || '')
+                ? { api, active, disabled: !!(modeError || statusError) || refreshing || busy } : undefined} />
               {!readOnly && item && index !== undefined && <QueueItemActions item={item} disabled={cannotEdit || protectedItem(item) || !!editor}
                 canMoveUp={canMove(previousIndex)} canMoveDown={canMove(nextIndex)}
                 remove={() => actions.remove(item)} move={(direction) => {
@@ -204,8 +220,9 @@ export function Tasks({ api, active = true, onEditFile }: { api: ApiClient; acti
         <summary><FileText size={16} /><span title={row.name}>{fileName(row.name)}</span><StatusBadge status={row.status} />
           {row.inputPath && !row.isBatch && <TaskRecordActions api={api} active={active} disabled={readOnly || queueRunning} reference={{ inputPath: row.inputPath,
             outputPath: row.outputPath, profile: row.profile, taskId: row.taskId, record: row.execution }} />}
-          {onEditFile && !row.isBatch && ['completed', 'polished'].includes(row.status) && <button type="button" className="icon-button" title={t('gui.tasks.edit_file')} aria-label={t('gui.tasks.edit_file_named', { name: fileName(row.name) })}
-            onClick={(event) => { event.preventDefault(); event.stopPropagation(); onEditFile(row); }}><FilePenLine size={16} /></button>}
+          {editFileUrl && !row.isBatch && ['completed', 'polished'].includes(row.status) && <a className="icon-button" href={editFileUrl(row)}
+            title={t('gui.tasks.edit_file')} aria-label={t('gui.tasks.edit_file_named', { name: fileName(row.name) })}
+            onClick={(event) => event.stopPropagation()}><FilePenLine size={16} /></a>}
         </summary>
         {row.isBatch && <button type="button" className="text-button history-batch-open" onClick={() => { setBatchTarget(row.batchId || row.taskId); setBatchVisible(true); }}>{t('gui.batch.board.show')}</button>}
         {row.isBatch && isBatchResumable(row.status) && !readOnly && <button type="button" className="text-button history-batch-resume" disabled={cannotEdit || !!editor}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, Download, FilePlus2, History, LoaderCircle, RefreshCw, RotateCcw, Sparkles, Upload } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Download, FilePlus2, History, LoaderCircle, RefreshCw, RotateCcw, Sparkles, Trash2, Upload } from 'lucide-react';
 import { ApiClient } from '../api/client';
 import { useGlossary } from '../api/useGlossary';
 import type { RuleEntry, Rules } from '../api/glossaryContracts';
@@ -18,12 +18,14 @@ import { t } from '../i18n';
 import { useVersionMotion } from '../appearance/useVersionMotion';
 import { HorizontalTransition } from '../components/HorizontalTransition';
 import { GlossaryExtraction } from '../components/GlossaryExtraction';
+import { RuleCheckDialog } from '../components/RuleCheckDialog';
 
 export function Glossary({ api, active, animations = true }: { api: ApiClient; active: boolean; animations?: boolean }) {
   const store = useGlossary(api, active);
   const [categoryId, setCategoryId] = useState<CategoryId>('terms');
   const [editor, setEditor] = useState<{ index?: number; entry?: RuleEntry }>();
   const [nameAction, setNameAction] = useState<'new' | 'copy'>();
+  const [deletingProfile, setDeletingProfile] = useState('');
   const [name, setName] = useState('');
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<number[]>();
@@ -35,6 +37,7 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
   const [heldRules, setHeldRules] = useState<Rules>();
   const [extractionOpen, setExtractionOpen] = useState(false);
   const [manualEmpty, setManualEmpty] = useState(false);
+  const [showRuleCheck, setShowRuleCheck] = useState(false);
   const extractionMotion = useVersionMotion(extractionOpen ? 1 : 0, animations);
   useEffect(() => { setManualEmpty(false); }, [store.selected]);
   const pageElement = useRef<HTMLDivElement>(null);
@@ -127,10 +130,16 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
         {store.busy ? <LoaderCircle size={14} className="spin" /> : status === 'saved' ? <Check size={14} /> : null}{store.snapshot && t(`gui.glossary.status.${status}`)}</span>
         <button type="button" className="icon-button" title={t('gui.glossary.undo')} aria-label={t('gui.glossary.undo')} disabled={!store.canUndo || store.busy || removing} onClick={() => void store.undo()}><RotateCcw size={17} /></button>
         <button type="button" className="icon-button" title={t('gui.glossary.reload')} aria-label={t('gui.glossary.reload')} disabled={store.busy || removing} onClick={() => { if (store.dirty) setReloadConfirm(true); else void store.reload(); }}><RefreshCw size={17} /></button>
+        <button type="button" className="icon-button" title={t('gui.management.rules.delete')} aria-label={t('gui.management.rules.delete')}
+          disabled={toolsBlocked} onClick={() => setDeletingProfile(store.selected)}><Trash2 size={17} /></button>
       </div>
     </section>
     {store.error && <Feedback message={store.error} retry={store.dirty && !store.conflict ? () => void store.save() : undefined} />}
     {store.readonly && <p className="glossary-mode-hint">{t('gui.glossary.readonly')}</p>}
+    <div className="glossary-heading-actions"><button type="button" className="secondary-button"
+      disabled={!store.snapshot || store.loading || removing} onClick={() => setShowRuleCheck(true)}>{t('gui.review.rulesCheck')}</button></div>
+    {active && showRuleCheck && <RuleCheckDialog api={api} active={active} name={store.selected} validate={store.validate}
+      onClose={() => setShowRuleCheck(false)} />}
     <HorizontalTransition motion={extractionMotion} keepMounted views={[<div key="rules">
     {store.loading && !store.snapshot ? <Loading /> : !store.snapshot || store.selected === 'None' ? <section className="panel glossary-empty">
       <span className="empty-icon"><BookOpen size={25} /></span><h2>{t('gui.glossary.noProfile')}</h2><p>{t('gui.glossary.noProfileHint')}</p>
@@ -177,6 +186,14 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
     {volumeEditor && !volumeEditor.entry && <GlossaryVolumeTextEditor volume={volumeEditor.volume} label={t(`gui.glossary.category.${volumeEditor.category.id}`)}
       content={volumeEditor.content || ''} busy={store.busy} error={store.error} active={active} onClose={() => setVolumeEditor(undefined)} onApply={(content) => void saveVolume(content)} />}
     {importing && <GlossaryImport api={api} active={active} busy={store.busy} error={store.error} onClose={() => setImporting(false)} parse={store.parse} parseFile={store.parseFile} previewImport={store.importPreview} applyImport={store.applyImport} />}
+    {deletingProfile && <GlossaryDialog active={active} busy={store.busy} title={t('gui.management.rules.delete')} onClose={() => setDeletingProfile('')}>
+      <p>{t('gui.management.rules.confirmDelete', { name: deletingProfile })}</p>
+      {store.error && <Feedback message={store.error} />}
+      <footer className="form-footer"><button type="button" className="secondary-button" disabled={store.busy} onClick={() => setDeletingProfile('')}>{t('gui.common.cancel')}</button>
+        <button type="button" className="primary-button" disabled={toolsBlocked} onClick={async () => {
+          if (await store.deleteProfile(deletingProfile)) { setDeletingProfile(''); setEditor(undefined); setVolumeOpen(false); }
+        }}>{t('gui.management.delete')}</button></footer>
+    </GlossaryDialog>}
     {nameAction && <GlossaryDialog active={active} title={t(nameAction === 'copy' ? 'gui.glossary.saveAs' : 'gui.glossary.newProfile')} onClose={() => setNameAction(undefined)} busy={store.busy}>
       <form onSubmit={async (event) => { event.preventDefault(); if (name.trim() && await store.create(name.trim(), nameAction === 'copy')) setNameAction(undefined); }}>
         <div className="field"><label htmlFor="glossary-profile-name">{t('gui.glossary.profileName')}</label><input id="glossary-profile-name" required maxLength={100} autoFocus value={name} onChange={(event) => setName(event.target.value)} /></div>

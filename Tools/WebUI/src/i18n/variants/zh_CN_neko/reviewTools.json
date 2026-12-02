@@ -1,0 +1,23 @@
+{
+  "gui.export.only": "光吐成品不重翻喵",
+  "gui.export.detect": "让本喵自己猜喵",
+  "gui.export.download": "把吐出来的成品叼走喵",
+  "gui.review.rulesCheck": "查查哪条规矩真管用喵",
+  "gui.review.volume": "第几卷（偷懒可不填）喵",
+  "gui.review.rulesSource": "这就替杂鱼主人拿放大镜验验「{name}」眼下这份规则草稿靠不靠谱喵～",
+  "gui.review.checkFailed": "规则查到一半翻车啦！先滚回规则页把红字报错看清楚，别只会干瞪眼催本喵",
+  "gui.review.effective": "乖乖生效 · {count} 项喵",
+  "gui.review.ineffective": "摸鱼没生效 · {count} 项喵",
+  "gui.review.noIssues": "嘿，这一圈查下来居然没撞见一条打架冲突的规则，难得杂鱼主人没写乱嘛喵～",
+  "gui.review.promptCheck": "提示词验货与试车喵",
+  "gui.review.sample": "喂给它试水的原文喵",
+  "gui.review.translationSample": "要抛光的样本译文（润色译文时才填，别乱塞）喵",
+  "gui.review.pure": "光裸测模板（不掺术语规则）喵",
+  "gui.review.system": "System 调教指令喵",
+  "gui.review.requestHint": "先跟杂鱼主人丑话说前头：点试车可是真会把样本发给所选方案的服务商、要烧 API 饭钱的哦喵～",
+  "gui.review.testResult": "试车吐出来的答卷喵",
+  "gui.review.tokens": "吃进去 {input} Token，吐出来 {output} Token 喵",
+  "gui.review.assemble": "先拼出来瞅一眼喵",
+  "gui.review.test": "丢给模型真试一爪喵",
+  "gui.review.fixAdvanced": "高级参数里还有填歪报错的呢！杂鱼主人先修利索了再按，别想糊弄本喵"
+}
