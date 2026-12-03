@@ -1,0 +1,49 @@
+.live-tool-panel { min-width: 0; }
+.live-tool-heading, .live-tool-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.live-tool-heading { justify-content: space-between; margin-bottom: 18px; }
+.live-tool-heading h2 { margin: 0; }
+.live-tool-heading > select { max-width: 250px; }
+.live-tool-hint { font-size: 12px; line-height: 1.7; margin-bottom: 18px; }
+.live-tool-panel label { display: block; font-size: 12px; }
+.live-tool-panel label > select, .live-tool-panel label > input, .live-tool-panel label > textarea { display: block; margin-top: 8px; }
+.live-tool-panel input:not([type=checkbox]), .live-tool-panel textarea { width: 100%; min-height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
+.live-tool-panel select { height: 38px; font-size: 12px; }
+.live-tool-panel textarea { resize: vertical; line-height: 1.7; }
+.live-tool-panel .muted { font-size: 12px; line-height: 1.7; }
+.live-tool-panel > .live-tool-actions { margin-top: 18px; }
+.live-tool-notice { color: var(--focus); font-size: 12px; line-height: 1.7; margin-top: 14px; }
+.live-tool-confirm { margin: 20px 0; line-height: 1.8; overflow-wrap: anywhere; }
+.live-tool-path { overflow-wrap: anywhere; font-size: 12px; }
+.live-history-list { max-height: 440px; overflow-y: auto; overscroll-behavior: contain; }
+.live-history-list article { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.live-history-list article p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; font-size: 14px; }
+.live-history-list article .live-history-source { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+.live-history-pagination { margin-top: 12px; }
+.live-recording-controls { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 18px; }
+.live-tool-panel .live-tool-toggle { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; }
+.live-tool-panel .live-tool-toggle input { margin: 0; width: auto; }
+.live-mutual-languages { display: grid; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); align-items: end; gap: 12px; margin-bottom: 18px; }
+.live-mutual-languages > button { margin-bottom: 3px; }
+.live-mutual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.live-mutual-grid textarea { min-height: 220px; }
+.live-tool-panel .live-tool-number { display: flex; align-items: center; gap: 10px; }
+.live-tool-panel .live-tool-number input { width: 90px; margin: 0; }
+.live-glossary-table { overflow: auto; max-height: 320px; }
+.live-glossary-table table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.live-glossary-table th { position: sticky; top: 0; background: var(--panel); font-weight: 500; color: var(--muted); }
+.live-glossary-table th, .live-glossary-table td { padding: 11px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.live-glossary-table tr.selected { background: var(--green-soft); }
+.live-glossary-table tbody tr { cursor: pointer; }
+.live-glossary-fields { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px minmax(0, 1fr); gap: 12px; margin-top: 18px; }
+.live-video-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.live-video-fields > .field { grid-column: 1 / -1; margin: 0; }
+.live-video-cloud { grid-column: 1 / -1; display: grid; gap: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.live-video-cloud legend { font-size: 12px; margin: 0; padding: 0 6px; }
+.live-video-progress { margin-top: 16px; }
+.live-video-progress progress { width: 100%; accent-color: var(--focus); margin: 10px 0; }
+@media (max-width: 900px) { .live-glossary-fields { grid-template-columns: 100px minmax(0, 1fr); } }
+@media (max-width: 650px) {
+  .live-mutual-grid, .live-video-fields { grid-template-columns: minmax(0, 1fr); }
+  .live-mutual-languages { gap: 6px; }
+  .live-tool-actions .primary-button { flex: 1; }
+}

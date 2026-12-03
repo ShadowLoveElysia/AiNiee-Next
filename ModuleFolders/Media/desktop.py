@@ -16,12 +16,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 from ModuleFolders.Media.preferences import default_model_root
+from ModuleFolders.Media.subtitle_window import SubtitleWindowMixin
 
 
 MAX_HISTORY_DIALOG_CAPTIONS = 100
 
 
-class DesktopApp:
+class DesktopApp(SubtitleWindowMixin):
     def __init__(self, *, model_root: str | None = None, auto_start: bool = False, managed: bool = False) -> None:
         import tkinter as tk
         from tkinter import ttk
@@ -81,21 +82,8 @@ class DesktopApp:
         self.audio_applications = {}
         self.application_results = queue.Queue()
         self.application_probe_busy = False
-        self.opacity = tk.IntVar(value=88)
-        self.font_size = tk.IntVar(value=26)
-        self.font_family = tk.StringVar(value="PingFang SC" if self.is_macos else "Microsoft YaHei UI")
-        self.font_bold = tk.BooleanVar(value=True)
-        self.translation_color = tk.StringVar(value="#ffffff")
-        self.source_color = tk.StringVar(value="#c8d4e5")
-        self.background_color = tk.StringVar(value="#101827")
-        self.stroke_width = tk.IntVar(value=2)
-        self.stroke_color = tk.StringVar(value="#000000")
+        self.initialize_subtitle_settings()
         self.style_dialog = None
-        self.show_source = tk.BooleanVar(value=True)
-        self.topmost = tk.BooleanVar(value=True)
-        self.locked = tk.BooleanVar(value=False)
-        self.overlay_width = tk.IntVar(value=900)
-        self.overlay_height = tk.IntVar(value=240)
         self.context_segments = tk.IntVar(value=0)
         self.cache_ram_mib = tk.IntVar(value=3072)
         self.glossary_profile = tk.StringVar()
@@ -326,64 +314,7 @@ class DesktopApp:
         video_actions.grid(row=12, column=0, columnspan=3, sticky="ew", pady=8)
         ttk.Button(video_actions, text=self.t("video_title"), command=self.show_video_window).pack(side="left", ipady=5)
 
-        self.background = tk.Toplevel(self.root)
-        self.background.title(self.t("subtitle_title") + " Background")
-        self.background.overrideredirect(True)
-        self.background.configure(bg="#101827")
-        self.background.withdraw()
-        self.overlay = tk.Toplevel(self.root)
-        self.overlay.overrideredirect(True)
-        self.overlay.title(self.t("subtitle_title"))
-        screen_width = self.root.winfo_screenwidth()
-        screen_height = self.root.winfo_screenheight()
-        width = min(900, max(360, screen_width - 80))
-        self.overlay.geometry(f"{width}x240+{max(0, (screen_width - width) // 2)}+{max(0, screen_height - 340)}")
-        self.overlay.minsize(360, 120)
-        self._transparent_color = "systemTransparent" if self.is_macos else "#010203" if os.name == "nt" else "#101827"
-        self.overlay.configure(bg=self._transparent_color)
-        if os.name == "nt":
-            self.overlay.attributes("-transparentcolor", self._transparent_color)
-        elif self.is_macos:
-            self.overlay.attributes("-transparent", True)
-        else:
-            self.lock_button.configure(state="disabled")
-        self.overlay.protocol("WM_DELETE_WINDOW", self.hide_overlay)
-        self.overlay.bind("<Escape>", lambda _: self.hide_overlay())
-        self.background.bind("<Escape>", lambda _: self.hide_overlay())
-        self.overlay.bind("<Map>", lambda event: self.root.after_idle(self.apply_appearance)
-                          if event.widget is self.overlay else None)
-        self.overlay.bind("<Unmap>", lambda _: self.background.withdraw())
-        self.overlay.bind("<Configure>", self._resize)
-        self.overlay_status = tk.Label(self.overlay, text=self.t("waiting"), bg="#101827", fg="#b6c7df",
-                                       anchor="w", font=(self.ui_font, 10))
-        from ModuleFolders.Media.caption_viewport import CaptionViewport
-        self.caption_viewport = CaptionViewport(self.overlay, bg=self._transparent_color)
-        self.caption_viewport.pack(fill="both", expand=True, padx=8, pady=8)
-        from ModuleFolders.Media.outlined_text import OutlinedText
-        self.translation_label = OutlinedText(self.caption_viewport.current_frame, text=self.t("placeholder"), bg=self._transparent_color,
-                                         fg="#ffffff", justify="left", anchor="w", wraplength=840)
-        self.translation_label.pack(fill="both", expand=True, padx=20, pady=4)
-        self.source_label = OutlinedText(self.caption_viewport.current_frame, bg=self._transparent_color, fg="#c8d4e5", justify="left", anchor="w", wraplength=840)
-        self._drag_origin = None
-        for widget in (self.overlay, self.background, self.caption_viewport,
-                       self.caption_viewport.current_frame, self.translation_label, self.source_label):
-            widget.bind("<ButtonPress-1>", self._begin_drag)
-            widget.bind("<B1-Motion>", self._drag)
-            widget.bind("<ButtonRelease-1>", lambda _: setattr(self, "_drag_origin", None))
-        for window in (self.overlay, self.background):
-            window.bind("<MouseWheel>", self._scroll_captions)
-            window.bind("<Button-4>", self._scroll_captions)
-            window.bind("<Button-5>", self._scroll_captions)
-            window.bind("<Prior>", lambda event: self._scroll_captions(event, -self.caption_viewport.winfo_height()))
-            window.bind("<Next>", lambda event: self._scroll_captions(event, self.caption_viewport.winfo_height()))
-            window.bind("<End>", self._show_latest_caption)
-        self.background.bind("<Configure>", self._round_layers)
-        self.overlay_width.set(min(self.overlay_width.get(), max(360, screen_width - 80)))
-        self.overlay_height.set(min(self.overlay_height.get(), max(120, screen_height - 120)))
-        if self.is_macos:
-            self.overlay_height.set(min(self.overlay_height.get(), max(120, screen_height // 3)))
-        self.reset_overlay_position()
-        self.apply_appearance()
+        self.create_subtitle_windows()
         self._poll_after = self.root.after(60, self.poll)
         if self.managed:
             from ModuleFolders.Media.supervisor import start_core_watchdog
@@ -677,31 +608,6 @@ class DesktopApp:
             self.render_history()
         except self.tk.TclError:
             return
-
-    def render_caption_stack(self, source: str, translation: str, *, final: bool = False):
-        captions = list(self.history.captions)
-        if final and captions:
-            captions.pop()
-        self.caption_viewport.set_history(captions)
-        self.translation_label.configure(text=translation)
-        self.source_label.configure(text=source)
-        if self._fit_after is None:
-            self._fit_after = self.root.after_idle(self.fit_caption_history)
-
-    def fit_caption_history(self):
-        self._fit_after = None
-        if self.closed:
-            return
-        if self.translation_label.winfo_width() <= 1:
-            return
-        required = self.translation_label.winfo_reqheight() + 12
-        if self.show_source.get():
-            required += self.source_label.winfo_reqheight() + 14
-        height = min(max(required, getattr(self, "_overlay_base_height", 240)),
-                     1000, max(120, self.root.winfo_screenheight() - 120))
-        if height != self.overlay.winfo_height():
-            self.overlay_height.set(height)
-            self.resize_overlay(automatic=True)
 
     def update_model_details(self) -> None:
         from ModuleFolders.Media.model_catalog import describe_model, get_model, model_files_present
@@ -1014,58 +920,6 @@ class DesktopApp:
         return {"application_pid": application.pid, "application_started": application.started,
                 "application_name": application.name}
 
-    def _resize(self, event) -> None:
-        if event.widget is self.overlay:
-            width = max(280, event.width - 56)
-            self.source_label.configure(wraplength=width)
-            self.translation_label.configure(wraplength=width)
-            self._sync_layers()
-            self._round_layers()
-            if width != getattr(self, "_last_wrap_width", None):
-                self._last_wrap_width = width
-                if self._fit_after is None:
-                    self._fit_after = self.root.after_idle(self.fit_caption_history)
-
-    def _round_layers(self, event=None):
-        from ModuleFolders.Media.window_effects import set_rounded_corners
-        for window in (self.background, self.overlay):
-            try:
-                set_rounded_corners(window, 18)
-            except (self.tk.TclError, OSError, RuntimeError):
-                pass
-
-    def _scroll_captions(self, event, pixels=None):
-        if self.locked.get() or self.opacity.get() < 10:
-            return "break"
-        if pixels is None:
-            button = getattr(event, "num", None)
-            if button in (4, 5):
-                pixels = -48 if button == 4 else 48
-            else:
-                delta = getattr(event, "delta", 0)
-                pixels = -delta * 4 if self.is_macos else -delta / 120 * 48
-        self.caption_viewport.scroll(pixels)
-        return "break"
-
-    def _show_latest_caption(self, event=None):
-        if not self.locked.get() and self.opacity.get() >= 10:
-            self.caption_viewport.show_latest()
-        return "break"
-
-    def _sync_layers(self) -> None:
-        if self.closed or not hasattr(self, "background"):
-            return
-        if self.overlay.state() == "withdrawn":
-            self.background.withdraw()
-            return
-        self.background.geometry(self.overlay.geometry())
-        if self.opacity.get() == 0:
-            self.background.withdraw()
-            self.overlay.lift()
-            return
-        self.background.deiconify()
-        self.overlay.lift(self.background)
-
     def _keep_controls_accessible(self):
         if not self.is_macos or self.closed:
             return
@@ -1077,107 +931,6 @@ class DesktopApp:
                                      visible=self.overlay.state() != "withdrawn")
         except (RuntimeError, OSError, self.tk.TclError):
             self.status.set(self.t("unsupported_window"))
-
-    def hide_overlay(self) -> None:
-        self.overlay.withdraw()
-        self.background.withdraw()
-        self._keep_controls_accessible()
-
-    def resize_overlay(self, *, automatic=False) -> None:
-        if not hasattr(self, "overlay"):
-            return
-        try:
-            width = max(360, min(2400, self.overlay_width.get()))
-            height = max(120, min(1000, self.overlay_height.get()))
-        except (ValueError, self.tk.TclError):
-            return
-        self.overlay_width.set(width)
-        self.overlay_height.set(height)
-        if not automatic:
-            self._overlay_base_height = height
-        self.overlay.geometry(f"{width}x{height}")
-
-    def reset_overlay_position(self) -> None:
-        if not hasattr(self, "overlay"):
-            return
-        self.resize_overlay()
-        width = self.overlay_width.get()
-        height = self.overlay_height.get()
-        x = max(0, (self.root.winfo_screenwidth() - width) // 2)
-        y = max(0, self.root.winfo_screenheight() - height - 100)
-        self.overlay.geometry(f"+{x}+{y}")
-
-    def _begin_drag(self, event) -> None:
-        if self.locked.get():
-            self._drag_origin = None
-            return
-        self._drag_origin = (event.x_root, event.y_root, self.overlay.winfo_x(), self.overlay.winfo_y())
-        self.overlay.focus_set()
-
-    def _drag(self, event) -> None:
-        if self._drag_origin and not self.locked.get():
-            px, py, x, y = self._drag_origin
-            x, y = x + event.x_root - px, y + event.y_root - py
-            self.overlay.geometry(f"{x:+d}{y:+d}")
-
-    def apply_appearance(self) -> None:
-        if not hasattr(self, "overlay"):
-            return
-        from ModuleFolders.Media.window_effects import set_mouse_passthrough
-        try:
-            # Separate native layers keep glyphs opaque while the panel fades.
-            self.overlay.attributes("-alpha", 1.0)
-            self.background.attributes("-alpha", max(1 / 255, self.opacity.get() / 100))
-            topmost = self.locked.get() or self.topmost.get()
-            self.background.attributes("-topmost", topmost)
-            self.overlay.attributes("-topmost", topmost)
-            self._drag_origin = None
-            self.topmost_button.configure(state="disabled" if self.locked.get() else "normal")
-            self._sync_layers()
-            self.root.update_idletasks()
-            self._round_layers()
-            for window in (self.background, self.overlay):
-                set_mouse_passthrough(window, self.locked.get() or (self.is_macos and window is self.background))
-            self._keep_controls_accessible()
-        except (self.tk.TclError, OSError, RuntimeError):
-            if self.locked.get():
-                self.locked.set(False)
-                self.topmost_button.configure(state="normal")
-                for window in (self.background, self.overlay):
-                    try:
-                        set_mouse_passthrough(window, self.is_macos and window is self.background)
-                        window.attributes("-topmost", self.topmost.get())
-                    except (self.tk.TclError, OSError, RuntimeError):
-                        pass
-            self.status.set(self.t("unsupported_window"))
-        if os.name == "nt":
-            used_colors = {self.root.winfo_rgb(self.translation_color.get()), self.root.winfo_rgb(self.source_color.get()),
-                           self.root.winfo_rgb(self.stroke_color.get())}
-            key = next(color for color in ("#010203", "#020304", "#030405", "#040506")
-                       if self.root.winfo_rgb(color) not in used_colors)
-            self._transparent_color = key
-            self.overlay.attributes("-transparentcolor", key)
-            self.overlay.configure(bg=key)
-        self.background.configure(bg=self.background_color.get())
-        self.translation_label.configure(
-            font=(self.font_family.get(), self.font_size.get(), "bold" if self.font_bold.get() else "normal"),
-            fg=self.translation_color.get(), bg=self._transparent_color)
-        self.source_label.configure(font=(self.font_family.get(), max(12, self.font_size.get() - 8)),
-                                    fg=self.source_color.get(), bg=self._transparent_color)
-        for label in (self.translation_label, self.source_label):
-            label.configure(stroke_width=self.stroke_width.get(), stroke_color=self.stroke_color.get())
-        self.caption_viewport.set_appearance(
-            background=self._transparent_color,
-            translation_font=self.translation_label.cget("font"), source_font=self.source_label.cget("font"),
-            translation_color=self.translation_color.get(), source_color=self.source_color.get(),
-            stroke_width=self.stroke_width.get(), stroke_color=self.stroke_color.get(), show_source=self.show_source.get())
-        if self.locked.get() or self.opacity.get() < 10:
-            self.caption_viewport.show_latest()
-        if self.show_source.get():
-            self.source_label.pack(fill="x", padx=20, pady=(2, 12))
-        else:
-            self.source_label.pack_forget()
-        self.refresh_caption_history()
 
     def show_mutual_window(self) -> None:
         if self.closing:
@@ -1209,11 +962,6 @@ class DesktopApp:
         from ModuleFolders.Media.glossary_window import open_glossary_editor
         open_glossary_editor(self)
 
-    def show_overlay(self) -> None:
-        self.overlay.deiconify()
-        self._sync_layers()
-        self.overlay.lift()
-        self._keep_controls_accessible()
 
     @property
     def video_active(self):

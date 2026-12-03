@@ -1,0 +1,36 @@
+.automation-settings-editor { min-width: 0; }
+.automation-settings-editor .settings-tool-hint { margin: 0 0 18px; font-size: 12px; line-height: 1.6; }
+.automation-settings-editor .automation-section { padding: 16px 0; }
+.automation-settings-editor .automation-section > summary { font-weight: 550; margin-bottom: 12px; }
+.automation-settings-editor .automation-section:not([open]) > summary { margin-bottom: 0; }
+.automation-settings-editor .automation-entry { padding: 12px; margin: 10px 0; border-radius: 10px; }
+.automation-settings-editor .automation-entry > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; list-style: none; }
+.automation-settings-editor .automation-entry > summary::-webkit-details-marker { display: none; }
+.automation-settings-editor .automation-entry > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); flex-shrink: 0; }
+.automation-settings-editor .automation-entry[open] > summary::before { transform: rotate(45deg); }
+.automation-settings-editor .automation-entry > summary > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-settings-editor .automation-entry-state { flex-shrink: 0; font-size: 11px; color: var(--muted); }
+.automation-settings-editor .automation-entry-state.is-enabled { color: var(--focus); }
+.automation-settings-editor .schema-field { display: block; padding: 9px 0; border-top: 0; }
+.automation-settings-editor .schema-field-label { margin-bottom: 7px; }
+.automation-settings-editor .schema-field-label label { font-size: 12px; }
+.automation-settings-editor .schema-field-toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.automation-settings-editor .schema-field-toggle .schema-field-label { margin: 0; }
+.automation-settings-editor .schema-field-toggle .schema-field-control { flex-shrink: 0; }
+.automation-settings-editor .schema-field-control input:not([type=checkbox]), .automation-settings-editor .schema-field-control textarea, .automation-settings-editor select { min-height: 36px; font-size: 12px; padding: 8px 10px; border-radius: 8px; }
+.automation-settings-editor select { height: 36px; }
+.automation-settings-editor .path-field { display: flex; gap: 6px; }
+.automation-settings-editor .path-field input { min-width: 0; }
+.automation-settings-editor .path-field .secondary-button { flex-shrink: 0; min-height: 36px; padding: 0 9px; gap: 5px; font-size: 12px; }
+.automation-settings-editor .numeric-controls { display: block; }
+.automation-settings-editor .numeric-slider, .automation-settings-editor .numeric-range { display: none; }
+.automation-settings-editor .numeric-input { width: 100%; }
+.automation-settings-editor .automation-settings-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.automation-settings-editor .automation-advanced { padding-top: 6px; }
+.automation-settings-editor .automation-advanced > summary { font-size: 12px; }
+.automation-settings-editor .automation-advanced .automation-advanced { border-top: 1px solid var(--border); padding-top: 12px; }
+.automation-settings-editor .schema-json { max-height: 240px; }
+.automation-settings-editor .settings-tool-actions { margin: 12px 0 0; gap: 8px; }
+.automation-settings-editor .settings-tool-actions input { min-width: 0; flex-basis: 100%; height: 36px; font-size: 12px; }
+.automation-settings-editor .settings-tool-actions .secondary-button { min-height: 34px; padding: 0 10px; font-size: 12px; }
+.automation-settings-editor .settings-save-notice { font-size: 12px; margin-top: 12px; overflow-wrap: anywhere; }

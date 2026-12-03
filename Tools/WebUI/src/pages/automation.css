@@ -1,0 +1,77 @@
+.automation-page { max-width: 1640px; padding: 40px; }
+.automation-heading, .automation-section-heading, .automation-rule-heading, .automation-manager-controls, .automation-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.automation-heading, .automation-section-heading, .automation-actions { flex-wrap: wrap; }
+.automation-section-heading h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.automation-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+.automation-main { display: grid; gap: 20px; min-width: 0; }
+.automation-managers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.automation-manager, .automation-files, .automation-runs, .automation-logs { padding: 20px; }
+.automation-manager h2 { font-size: 15px; }
+.automation-manager .status-badge { font-size: 11px; }
+.automation-page .muted { font-size: 13px; line-height: 1.6; }
+.automation-manager-controls { margin-top: 16px; }
+.automation-manager-controls > button { min-height: 34px; padding: 0 12px; font-size: 12px; gap: 7px; }
+.automation-rule-list { max-height: 300px; overflow: auto; margin-top: 14px; border-top: 1px solid var(--border); }
+.automation-rule-list > summary { cursor: pointer; padding-top: 12px; color: var(--muted); font-size: 12px; }
+.automation-rule { border-top: 1px solid var(--border); padding: 14px 0 0; margin-top: 14px; }
+.automation-rule:first-child { margin-top: 0; }
+.automation-rule p { margin: 10px 0; }
+.automation-rule-heading > strong { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.automation-rule-heading > .muted, .automation-rule-heading > button { flex-shrink: 0; }
+.automation-metadata { display: grid; gap: 9px; font-size: 12px; margin: 14px 0; }
+.automation-metadata > div { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 12px; }
+.automation-metadata dt { color: var(--muted); }
+.automation-metadata dd { margin: 0; overflow-wrap: anywhere; }
+.automation-path { overflow-wrap: anywhere; font-size: 13px; }
+.automation-files > .muted { margin-top: 8px; }
+.automation-table-overflow { overflow-x: auto; margin-top: 16px; }
+.automation-table-scroll { --file-row-height: 48px; --file-header-height: 40px; height: calc(var(--file-header-height) + 8 * var(--file-row-height)); min-width: 580px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.automation-files table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 12px; text-align: left; }
+.automation-files th, .automation-files td { border-bottom: 1px solid var(--border); padding: 8px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-files th { position: sticky; top: 0; z-index: 1; height: var(--file-header-height); background: var(--panel); font-weight: 500; color: var(--muted); }
+.automation-files tbody tr { height: var(--file-row-height); }
+.automation-files td { height: var(--file-row-height); }
+.automation-files th:nth-child(2) { width: 114px; }
+.automation-files th:nth-child(3) { width: 112px; }
+.automation-files th:last-child { width: 48px; }
+.automation-files td:last-child { text-align: right; padding: 7px 8px; }
+.automation-files .status-badge, .automation-files .text-button { white-space: nowrap; }
+.automation-file-name, .automation-file-rule { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-file-name { line-height: 18px; }
+.automation-file-rule { color: var(--muted); font-size: 10px; line-height: 13px; }
+.automation-empty-files { padding: 28px 0; }
+.automation-run { border-top: 1px solid var(--border); margin-top: 16px; }
+.automation-run > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; padding: 16px 0; }
+.automation-run > summary > span:first-child { overflow-wrap: anywhere; min-width: 0; font-size: 14px; }
+.automation-run > summary .status-badge { flex-shrink: 0; }
+.automation-run-body { font-size: 13px; overflow-wrap: anywhere; }
+.automation-run-body progress { width: 100%; accent-color: var(--focus); }
+.automation-log-list { list-style: none; padding: 14px; margin: 16px 0 0; max-height: 320px; overflow: auto; background: var(--subtle); border-radius: 10px; font: 12px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.automation-log-list li { display: flex; gap: 16px; }
+.automation-log-list time { flex-shrink: 0; color: var(--muted); }
+.automation-log-list li > span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.automation-log-list .log-error { color: var(--danger); }
+.automation-logs select { max-width: 180px; font-size: 13px; }
+.automation-confirm-copy { margin: 20px 0; line-height: 1.7; overflow-wrap: anywhere; }
+.automation-confirm-copy label { display: flex; align-items: flex-start; gap: 10px; }
+.automation-confirm-copy input { flex-shrink: 0; margin-top: 6px; }
+.automation-notice { font-size: 13px; color: var(--focus); }
+.automation-notice a { text-decoration: underline; }
+.automation-settings-panel { position: sticky; top: 24px; padding: 22px; }
+.automation-settings-panel > header { margin-bottom: 16px; }
+.automation-settings-panel h2 { scroll-margin-top: 24px; }
+.automation-settings-panel .automation-settings-hint { font-size: 12px; margin: 0 0 14px; }
+.automation-settings-body { max-height: calc(100dvh - 200px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 5px; }
+@media (max-width: 1200px) {
+  .automation-page { padding: 32px 28px; }
+  .automation-layout { grid-template-columns: minmax(0, 1fr); }
+  .automation-settings-panel { position: static; }
+  .automation-settings-body { max-height: 560px; }
+}
+@media (max-width: 720px) {
+  .automation-page { padding: 28px 20px 40px; }
+  .automation-managers { grid-template-columns: minmax(0, 1fr); }
+  .automation-manager, .automation-files, .automation-runs, .automation-logs, .automation-settings-panel { padding: 18px; }
+  .automation-log-list li { flex-direction: column; gap: 0; margin-bottom: 10px; }
+  .automation-rule-heading { flex-wrap: wrap; }
+}

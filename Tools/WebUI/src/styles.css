@@ -63,13 +63,14 @@ h2 { font-size: 17px; font-weight: 600; }
 strong { font-weight: 550; }
 .muted { color: var(--muted); }
 .app-shell { min-height: 100dvh; padding-left: 64px; }
+.app-shell.has-fixed-sidebar { padding-left: 216px; }
 .sidebar { width: 64px; position: fixed; inset: 0 auto 0 0; z-index: 10; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border-right: 1px solid var(--border); transition: width 170ms ease, box-shadow 170ms ease; }
 .sidebar.is-open { width: 216px; box-shadow: 10px 0 28px #493b4208; }
 .brand { display: flex; align-items: center; height: 108px; gap: 14px; padding: 0 15px; flex-shrink: 0; white-space: nowrap; }
 .brand-symbol { width: 34px; height: 38px; display: grid; place-items: center; color: var(--green-text); background: var(--green); border-radius: 11px; flex-shrink: 0; }
 .brand-name { font-size: 21px; font-weight: 700; letter-spacing: -.7px; }
 .brand-name span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); letter-spacing: 1.4px; margin-top: 4px; }
-.sidebar nav { position: relative; padding: 10px 10px; display: grid; gap: 10px; isolation: isolate; }
+.sidebar nav { position: relative; padding: 10px 10px; display: grid; gap: 10px; isolation: isolate; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .nav-selection { position: absolute; top: 10px; left: 10px; right: 10px; height: 44px; border-radius: 10px; background: var(--green-soft); z-index: -1; pointer-events: none; will-change: transform; }
 .nav-item { display: flex; align-items: center; gap: 17px; height: 44px; padding: 0 12px; border-radius: 10px; white-space: nowrap; color: var(--muted); text-align: left; }
 .nav-item:hover { background: var(--subtle); color: var(--text); }
@@ -78,6 +79,12 @@ strong { font-weight: 550; }
 .sidebar-label { opacity: 0; visibility: hidden; transition: opacity 150ms ease; }
 .is-open .sidebar-label { opacity: 1; visibility: visible; }
 .page { max-width: 1376px; margin: 0 auto; padding: 48px 54px 64px; }
+@media (min-width: 851px) {
+  /* Reserve the expanded sidebar's space without moving content on each toggle. */
+  .app-shell:not(.has-fixed-sidebar) :is(.live-page, .automation-page) {
+    margin-left: max(140px, calc((100% - 1640px) / 2));
+  }
+}
 .page-heading { margin-bottom: 34px; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; align-items: start; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }

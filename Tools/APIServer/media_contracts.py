@@ -179,3 +179,50 @@ class MediaTextResponse(BaseModel):
 class MediaSuccess(BaseModel):
     success: bool
     generation: int | None = None
+
+
+class MediaDesktopCapabilities(BaseModel):
+    platform: str
+    supported: bool
+    mouse_passthrough_supported: bool
+    local_request: bool
+    permission_required: bool
+    reason: str | None = None
+    permission_hints: list[str] = Field(default_factory=list)
+
+
+class MediaOverlayStyle(MediaInput):
+    opacity: int | None = Field(default=None, ge=0, le=100, strict=True)
+    font_size: int | None = Field(default=None, ge=16, le=48, strict=True)
+    font_family: str | None = Field(default=None, min_length=1, max_length=200)
+    font_bold: StrictBool | None = None
+    translation_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    source_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    background_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    stroke_width: int | None = Field(default=None, ge=0, le=6, strict=True)
+    stroke_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    show_source: StrictBool | None = None
+    width: int | None = Field(default=None, ge=360, le=2400, strict=True)
+    height: int | None = Field(default=None, ge=120, le=1000, strict=True)
+
+
+class MediaOverlayRequest(MediaInput):
+    confirmed: StrictBool = False
+    visible: StrictBool | None = None
+    locked: StrictBool | None = None
+    topmost: StrictBool | None = None
+    reset_position: StrictBool = False
+    style: MediaOverlayStyle = Field(default_factory=MediaOverlayStyle)
+
+
+class MediaOverlayResponse(BaseModel):
+    session_id: str | None
+    available: bool
+    permission_granted: bool
+    running: bool
+    visible: bool
+    locked: bool
+    topmost: bool
+    status: str
+    error: str | None = None
+    style: dict[str, Any]

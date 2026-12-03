@@ -29,8 +29,7 @@ _probe_cache = {}
 _probe_cache_lock = threading.Lock()
 PACKAGES = ("torch", "torchaudio", "transformers", "accelerate", "funasr", "sentencepiece",
             "silero_vad", "soundcard", "numpy", "soundfile", "librosa",
-            "huggingface_hub", "safetensors", "rapidjson", "langcodes", "language_data",
-            "openai", "google.genai", "anthropic", "cohere", "boto3")
+            "huggingface_hub", "safetensors", "rapidjson", "langcodes", "language_data")
 MODELS = {
     "sensevoice": ("iic/SenseVoiceSmall", "7bf452403abd7353a300cd760f7adae7701c92c1"),
     "index": ("IndexTeam/Index-Translate-2B", "3473f22736a89e12ece274e2130be2d5898dbda3"),
@@ -415,7 +414,7 @@ def install(device: str, *, translation_device: str = "", recognizer='sensevoice
     extensions = [*torch_packages, transformers, "accelerate", "funasr>=1.2,<2", "sentencepiece",
                   "silero-vad==6.2.3", "soundcard", "numpy", "soundfile", "librosa",
                   "huggingface-hub", "safetensors", "python-rapidjson", "langcodes", "language-data",
-                  "openai>=1.59.3", "google-genai", "anthropic", "cohere", "boto3", *apple_packages]
+                  *apple_packages]
     if uv:
         subprocess.run([sys.executable, '-u', '-m', 'ModuleFolders.Media.package_download', '--python', python,
                         '--index-url', indexes['pypi'], '--extra-index-url', torch_index, *extensions], check=True)
@@ -472,7 +471,7 @@ def main():
         import faulthandler
         faulthandler.enable()
         probe_stage('package discovery')
-        missing = [name for name in PACKAGES if importlib.util.find_spec(name) is None]
+        missing = [name for name in required_packages(args.device) if importlib.util.find_spec(name) is None]
         cuda, gpu, mps = False, "", False
         versions = {}
         import_errors = {}
@@ -582,7 +581,8 @@ def main():
                 probe_stage('MLX imports and Metal availability')
                 for name, minimum in (("mlx", (0, 32, 3)), ("mlx_lm", (0, 32, 0))):
                     if importlib.util.find_spec(name) is None:
-                        missing.append(name)
+                        if name not in missing:
+                            missing.append(name)
                         continue
                     try:
                         module = importlib.import_module(name)

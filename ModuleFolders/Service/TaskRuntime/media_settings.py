@@ -6,6 +6,10 @@ from ModuleFolders.Infrastructure.ApiSecurity import (
     sanitize_data_for_mcp,
 )
 from ModuleFolders.Media import preferences as settings
+from .media_overlay import STYLE_FIELDS
+
+
+PRESENTATION_PREFERENCES = STYLE_FIELDS | {"topmost", "locked", "chat_character_limit"}
 
 
 def preferences() -> dict:
@@ -65,7 +69,7 @@ def update_preferences(changes, expected_revision):
     from .activities import auxiliary_active
     manager = TaskManager()
     with manager._lock:
-        if auxiliary_active():
+        if auxiliary_active() and set(changes) - PRESENTATION_PREFERENCES:
             raise MediaConflict("Stop media processing before changing its settings")
         current = settings.read_preferences(settings.SETTINGS_PATH)
         values = validate_changes(changes, current)

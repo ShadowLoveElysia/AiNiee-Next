@@ -15,6 +15,7 @@ from .activities import register_activity
 from .events import SequencedBuffer
 from .media_settings import preferences, update_preferences, model_catalog, runtime_status
 from .media_runtime import runtime_action, runtime_job
+from .media_overlay import MediaOverlay
 
 
 class MediaConflict(RuntimeError):
@@ -87,6 +88,7 @@ class MediaController:
         self._state = {"session_id": None, "mode": None, "status": "idle", "running": False,
                        "ready": False, "result": None, "error": None}
         self._secrets = ()
+        self._overlay = MediaOverlay()
 
     def active(self):
         return self._session is not None and self._session.active
@@ -104,6 +106,8 @@ class MediaController:
         with manager._lock, self._lock:
             if manager.task_conflict_detail() or self.active() or QueueManager(read_only=True).is_running:
                 raise MediaConflict("Another task or media operation is active")
+            if not self._overlay.close():
+                raise MediaConflict("The desktop subtitle window is still stopping")
             config, interpreter, recording, directory = _session_config(mode, options)
             session = (VideoSession if mode == "video" else LiveSession)(own_process_tree=True)
             self._history.close()
@@ -164,6 +168,7 @@ class MediaController:
                 self._state["ready"] = session.ready
                 self._state["running"] = session.active
                 if not session.active:
+                    self._overlay.close()
                     self._history.end_recording()
                     if self._state["status"] not in {"completed", "failed", "stopped"}:
                         self._state["status"] = "failed" if self._state["error"] else "stopped"
@@ -175,6 +180,7 @@ class MediaController:
         safe = self._safe_event(event)
         self._events.append(safe)
         self._history.accept(safe)
+        self._overlay.accept(safe)
         kind = event.get("type")
         if kind == "ready":
             self._state["status"] = "running"
@@ -202,10 +208,13 @@ class MediaController:
             if self.active():
                 self._state["status"] = "stopping"
                 self._session.stop()
+            if not self._overlay.close():
+                raise MediaConflict("The desktop subtitle window is still stopping")
             return self.status()
 
     def close(self):
         with self._lock:
+            overlay_closed = self._overlay.close()
             if self._session is not None:
                 try:
                     self._session.close()
@@ -215,7 +224,7 @@ class MediaController:
             self._state.update(status="stopped", running=False, ready=False)
             self._history.end_recording()
             self._secrets = ()
-            return True
+            return overlay_closed
 
     def history(self, session_id, start=0, limit=100):
         with self._lock:
@@ -240,7 +249,42 @@ class MediaController:
         with self._lock:
             self._check_identity(session_id)
             self._history.clear()
+            retained = [{key: value for key, value in event.items() if key != "seq"}
+                        for event in self._events if event.get("type") not in {"caption", "transcript", "partial"}]
+            self._events.clear()
+            self._events.extend(retained)
+            self._overlay.clear_history()
             return {"success": True, "generation": self._history.generation}
+
+    def _overlay_identity(self, session_id):
+        if session_id is None:
+            if self.active():
+                raise MediaConflict("Use the active media session to control desktop subtitles")
+            return "preview"
+        self._check_identity(session_id)
+        if self._state["mode"] != "live":
+            raise MediaConflict("Desktop subtitles require a live session")
+        return session_id
+
+    def overlay_status(self, session_id=None):
+        with self._lock:
+            if session_id is not None:
+                self._overlay_identity(session_id)
+            return self._overlay.status(session_id)
+
+    def overlay_update(self, session_id, changes, confirmed=False):
+        with self._lock:
+            identity = self._overlay_identity(session_id)
+            self._overlay.update(identity, changes, confirmed=confirmed,
+                                 history=self._history.captions if self._state["mode"] == "live" else ())
+            return self._overlay.status(session_id)
+
+    def overlay_close(self, session_id=None):
+        with self._lock:
+            self._overlay_identity(session_id)
+            if not self._overlay.close():
+                raise MediaConflict("The desktop subtitle window is still stopping")
+            return self._overlay.status(session_id)
 
     def recording(self, session_id, enabled, directory=None):
         with self._lock:

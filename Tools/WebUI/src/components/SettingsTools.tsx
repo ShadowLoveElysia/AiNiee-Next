@@ -4,7 +4,6 @@ import { ApiClient, ApiError, errorMessage } from '../api/client';
 import { translateSetting } from '../appearance/settingLabels';
 import { t } from '../i18n';
 import { Feedback, Loading } from './Feedback';
-import { AutomationSettings } from './AutomationSettings';
 import { AgentPrompt } from './AgentPrompt';
 import { PluginSettings } from './PluginSettings';
 import { settingsScope, useSettingsHistory } from '../api/settingsHistory';
@@ -16,7 +15,6 @@ interface PoolUndo { before: string[]; after: string[]; scope: string }
 
 export const getSettingsTools = () => [
   { id: 'api-pool', title: translateSetting('menu_api_pool_settings', t('gui.tools.poolTitle')) },
-  { id: 'automation', title: translateSetting('menu_automation', t('gui.tools.automationTitle')) },
   { id: 'plugins', title: t('menu_plugin_settings') },
   { id: 'agent-guide', title: translateSetting('setting_external_agent_mcp_guide', t('gui.tools.agentTitle')) },
 ] as const;
@@ -155,7 +153,6 @@ export function SettingsTools({ selected, search, ...props }: Props & { selected
       const active = props.active && visible;
       return <ToolPanel key={id} title={title} visible={visible}>
         {id === 'api-pool' && <ApiPool {...props} active={active} />}
-        {id === 'automation' && <AutomationSettings {...props} active={active} />}
         {id === 'plugins' && <PluginSettings {...props} active={active} />}
         {id === 'agent-guide' && <AgentPrompt api={props.api} disabled={props.disabled} />}
       </ToolPanel>;

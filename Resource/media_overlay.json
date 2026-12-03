@@ -18,7 +18,7 @@
   "target": "zh",
   "device": "cuda:0",
   "runtime_python": "D:\\AiNiee-Next-main\\AiNiee-Next\\Resource\\MediaRuntime\\Scripts\\python.exe",
-  "package_source": "official",
+  "package_source": "nju",
   "recognizer": "qwen-gguf-1.7b",
   "recognition_device": "auto",
   "asr_endpoint": "http://127.0.0.1:8001/v1",

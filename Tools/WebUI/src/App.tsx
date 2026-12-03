@@ -18,11 +18,14 @@ import { getLanguageRevision, setLocale, subscribeLanguage, t } from './i18n';
 import { Feedback } from './components/Feedback';
 import { Notifications } from './components/Notifications';
 import { Prompts } from './pages/Prompts';
+import { Automation } from './pages/Automation';
+import { LiveTranslation } from './pages/LiveTranslation';
 
 function route(): Page {
   if (window.location.hash.startsWith('#/tasks/cache?')) return 'proofread';
   const path = window.location.hash.slice(2).split(/[/?]/)[0];
-  return path === 'polish' || path === 'glossary' || path === 'prompts' || path === 'proofread' || path === 'tasks' || path === 'api-settings' || path === 'settings' ? path : 'translate';
+  if (path === 'settings' && new URLSearchParams(window.location.hash.split('?')[1]).get('section') === 'automation') return 'automation';
+  return path === 'polish' || path === 'live' || path === 'glossary' || path === 'prompts' || path === 'proofread' || path === 'tasks' || path === 'automation' || path === 'api-settings' || path === 'settings' ? path : 'translate';
 }
 
 function cacheTaskId(hash: string): string {
@@ -93,7 +96,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     const next = { ...preferences, ...changes };
     setPreferences(next); setStorageError(!savePreferences(next, platform.preferences));
   };
-  return <ApiContext.Provider value={api}><Notifications><div className="app-shell">
+  return <ApiContext.Provider value={api}><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('gui.common.skipContent')}</a>
     {languageError && <div className="language-error"><Feedback message={t('gui.common.languageLoadFailed')} retry={() => {
       void setLocale(preferences.language).then(() => setLanguageError(false)).catch(() => setLanguageError(true));
@@ -101,10 +104,12 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     <NavigationLayout page={page} mode={preferences.sidebar} animations={preferences.uiAnimations}>{ {
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
+        live: <LiveTranslation api={api} active={page === 'live'} />,
         glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
         prompts: <Prompts api={api} active={page === 'prompts'} />,
         proofread: <ProofreadDesk api={api} active={page === 'proofread'} taskId={cacheId} location={proofreadLocation} registerNavigationGuard={registerCacheNavigationGuard} />,
         tasks: <Tasks api={api} active={page === 'tasks'} editFileUrl={(task) => `#/proofread?task_id=${encodeURIComponent(task.taskId)}`} />,
+        automation: <Automation api={api} active={page === 'automation'} />,
         'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>

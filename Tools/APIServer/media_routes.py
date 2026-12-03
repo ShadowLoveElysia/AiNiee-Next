@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from Tools.APIServer.media_contracts import (
+    MediaDesktopCapabilities, MediaOverlayRequest, MediaOverlayResponse,
     MediaDiagnosticsResponse, MediaHistoryResponse, MediaJobResponse, MediaModelsResponse, MediaPreferencesResponse,
     MediaPreferencesSaved, MediaPreferencesUpdate, MediaRecordingRequest, MediaRuntimeRequest,
     MediaRuntimeResponse, MediaSessionRequest, MediaSessionResponse, MediaSuccess,
@@ -13,6 +14,29 @@ from Tools.APIServer.responses import ERROR_RESPONSES
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
 
 router = APIRouter(prefix="/api/media", tags=["media"])
+
+
+def _local_desktop_request(request):
+    import ipaddress
+
+    if is_mcp_request(request) or any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-forwarded-host")):
+        return False
+    host = request.url.hostname or ""
+    client = request.client.host if request.client else ""
+    def loopback(value):
+        if value == "localhost":
+            return True
+        try:
+            address = ipaddress.ip_address(value)
+            return address.is_loopback or bool(getattr(address, "ipv4_mapped", None) and address.ipv4_mapped.is_loopback)
+        except ValueError:
+            return False
+    return loopback(host) and loopback(client)
+
+
+def _require_local_desktop(request):
+    if not _local_desktop_request(request):
+        raise HTTPException(403, "Desktop subtitle control requires a direct local Web session")
 
 
 def _approve_external(request, confirmed, *, session_id=None, require_session=False):
@@ -73,6 +97,58 @@ def get_media_models():
 def get_media_runtime():
     from ModuleFolders.Service.TaskRuntime.media import runtime_status
     return _call(runtime_status)
+
+
+@router.get("/desktop/capabilities", response_model=MediaDesktopCapabilities, responses=ERROR_RESPONSES)
+def media_desktop_capabilities(request: Request):
+    from ModuleFolders.Service.TaskRuntime.media_overlay import desktop_capabilities
+    capabilities = desktop_capabilities()
+    hints = ["host_desktop", "local_browser_required"]
+    if capabilities["platform"] == "darwin":
+        hints.append("macos_screen_recording")
+    return {**capabilities, "local_request": _local_desktop_request(request), "permission_hints": hints}
+
+
+@router.get("/desktop/overlay", response_model=MediaOverlayResponse, responses=ERROR_RESPONSES)
+def get_desktop_overlay():
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    return _call(get_media_controller().overlay_status)
+
+
+@router.put("/desktop/overlay", response_model=MediaOverlayResponse, responses=ERROR_RESPONSES)
+def update_desktop_overlay(payload: MediaOverlayRequest, request: Request):
+    _require_local_desktop(request)
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    changes = payload.model_dump(exclude={"confirmed"}, exclude_none=True)
+    return _call(get_media_controller().overlay_update, None, changes, payload.confirmed)
+
+
+@router.post("/desktop/overlay/close", response_model=MediaOverlayResponse, responses=ERROR_RESPONSES)
+def close_desktop_overlay(request: Request):
+    _require_local_desktop(request)
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    return _call(get_media_controller().overlay_close)
+
+
+@router.get("/sessions/{session_id}/overlay", response_model=MediaOverlayResponse, responses=ERROR_RESPONSES)
+def get_session_overlay(session_id: str):
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    return _call(get_media_controller().overlay_status, session_id)
+
+
+@router.put("/sessions/{session_id}/overlay", response_model=MediaOverlayResponse, responses=ERROR_RESPONSES)
+def update_session_overlay(session_id: str, payload: MediaOverlayRequest, request: Request):
+    _require_local_desktop(request)
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    changes = payload.model_dump(exclude={"confirmed"}, exclude_none=True)
+    return _call(get_media_controller().overlay_update, session_id, changes, payload.confirmed)
+
+
+@router.post("/sessions/{session_id}/overlay/close", response_model=MediaOverlayResponse, responses=ERROR_RESPONSES)
+def close_session_overlay(session_id: str, request: Request):
+    _require_local_desktop(request)
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    return _call(get_media_controller().overlay_close, session_id)
 
 
 @router.post("/runtime/{action}", response_model=MediaJobResponse, responses=ERROR_RESPONSES)
