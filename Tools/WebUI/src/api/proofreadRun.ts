@@ -42,8 +42,9 @@ export function useProofreadRun(api: ApiClient) {
 }
 
 /** The application owns observation; disposing a view never stops the server run. */
-export function useProofreadPolling(api: ApiClient) {
+export function useProofreadPolling(api: ApiClient, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const store = session(api);
     let closed = false;
     let controller: AbortController | undefined;
@@ -72,5 +73,5 @@ export function useProofreadPolling(api: ApiClient) {
       if (store.refresh === refresh) store.refresh = undefined;
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [api]);
+  }, [api, enabled]);
 }

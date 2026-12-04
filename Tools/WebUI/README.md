@@ -30,6 +30,20 @@ uv run python -m Tools.APIServer.server --host 127.0.0.1 --port 8000 --serve-web
 
 `npm run preview` 只提供静态资源，不代理 API；完整功能请使用上述 API 托管方式。`node_modules/` 和 `dist/` 是本地依赖、构建产物，不应提交；本次未修改仓库 `.gitignore`。
 
+### 手机局域网提词器
+
+电脑和手机连接同一局域网。构建新版 WebUI 后，从项目根目录显式开启本次服务的局域网访问：
+
+```bash
+uv run python -m Tools.APIServer.server --host 0.0.0.0 --port 8000 --allow-remote-access --serve-web --web-dist Tools/WebUI/dist
+```
+
+电脑在 `http://127.0.0.1:8000/#/live` 启动直播翻译，手机打开 `http://电脑局域网IP:8000/#/live-prompter`，例如 `http://192.168.1.23:8000/#/live-prompter`。替换为电脑的实际局域网 IPv4 地址和服务端口。提词器用黑底大字展示同一个 WebUI 服务实时推送的字幕。向上滑动可回看近期字幕，连接恢复后会继续接收当前会话的字幕。
+
+Windows 项目目录已有 `tmp\启动新版WebUI.bat` 时，也可在命令提示符运行 `tmp\启动新版WebUI.bat --lan`。启动窗口会显示可复制的提词器链接。直接双击脚本仍只监听本机。
+
+局域网模式会开放整个 WebUI。请在可信局域网使用。
+
 ## 结构和接口
 
 - `src/App.tsx`：hash 导航和会话内草稿。

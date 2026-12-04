@@ -20,8 +20,12 @@ import { Notifications } from './components/Notifications';
 import { Prompts } from './pages/Prompts';
 import { Automation } from './pages/Automation';
 import { LiveTranslation } from './pages/LiveTranslation';
+import { LIVE_PROMPTER_HASH, LivePrompter } from './pages/LivePrompter';
 
-function route(): Page {
+type Route = Page | 'live-prompter';
+
+function route(): Route {
+  if (window.location.hash === LIVE_PROMPTER_HASH) return 'live-prompter';
   if (window.location.hash.startsWith('#/tasks/cache?')) return 'proofread';
   const path = window.location.hash.slice(2).split(/[/?]/)[0];
   if (path === 'settings' && new URLSearchParams(window.location.hash.split('?')[1]).get('section') === 'automation') return 'automation';
@@ -46,8 +50,8 @@ function NavigationLayout({ page, mode, animations, children }: { page: Page; mo
 export function App({ platform = browserPlatform }: { platform?: PlatformAdapter }) {
   useSyncExternalStore(subscribeLanguage, getLanguageRevision);
   const [api] = useState(() => new ApiClient(platform.transport));
-  useProofreadPolling(api);
-  const [page, setPage] = useState<Page>(route);
+  const [page, setPage] = useState<Route>(route);
+  useProofreadPolling(api, page !== 'live-prompter');
   const [proofreadLocation, setProofreadLocation] = useState(() => isProofreadLocation(window.location.hash) ? window.location.hash : '#/proofread');
   const rememberedProofreadLocation = useRef(proofreadLocation);
   const cacheId = cacheTaskId(proofreadLocation);
@@ -96,6 +100,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     const next = { ...preferences, ...changes };
     setPreferences(next); setStorageError(!savePreferences(next, platform.preferences));
   };
+  if (page === 'live-prompter') return <LivePrompter api={api} />;
   return <ApiContext.Provider value={api}><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('gui.common.skipContent')}</a>
     {languageError && <div className="language-error"><Feedback message={t('gui.common.languageLoadFailed')} retry={() => {

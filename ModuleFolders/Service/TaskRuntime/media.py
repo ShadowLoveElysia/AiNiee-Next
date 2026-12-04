@@ -90,6 +90,31 @@ class MediaController:
         self._secrets = ()
         self._overlay = MediaOverlay()
 
+    @staticmethod
+    def _notify_live_captions():
+        from ModuleFolders.Service.TaskRuntime.live_captions import live_caption_updates
+        live_caption_updates.notify()
+
+    def live_caption_snapshot(self, previous_session_id, previous_generation, cursor):
+        with self._lock:
+            is_live = self._state["mode"] == "live"
+            session_id = self._state["session_id"] if is_live else None
+            generation = self._history.generation if is_live else 0
+            reset = cursor is None or previous_session_id != session_id or previous_generation != generation
+            events = []
+            sequence = 0
+            if session_id is not None:
+                rows, sequence, buffer_reset = self._events.snapshot(0 if reset else cursor, reset_on_clear=False)
+                reset = reset or buffer_reset
+                for row in rows:
+                    kind = row.get("type")
+                    if kind in {"caption", "partial"}:
+                        text_fields = {key: row[key] for key in ("source_text", "translated_text")
+                                       if isinstance(row.get(key), str)}
+                        events.append({"seq": row["seq"], "type": kind, **text_fields})
+            return generation, sequence, {"session_id": session_id, "running": is_live and self._state["running"],
+                                          "reset": reset, "events": events}
+
     def active(self):
         return self._session is not None and self._session.active
 
@@ -128,6 +153,8 @@ class MediaController:
                     self._state.update(status="stopping" if session.active else "failed", running=session.active,
                                        error={"code": "MEDIA_START_FAILED", "message": "Media session could not start"})
                 raise
+            finally:
+                self._notify_live_captions()
             thread = threading.Thread(target=self._monitor, args=(session,), daemon=True, name="api-media-session")
             thread.start()
             return self.status()
@@ -168,6 +195,8 @@ class MediaController:
                 self._state["ready"] = session.ready
                 self._state["running"] = session.active
                 if not session.active:
+                    if self._state["mode"] == "live":
+                        self._notify_live_captions()
                     self._overlay.close()
                     self._history.end_recording()
                     if self._state["status"] not in {"completed", "failed", "stopped"}:
@@ -179,9 +208,11 @@ class MediaController:
     def _accept_event(self, event):
         safe = self._safe_event(event)
         self._events.append(safe)
+        kind = event.get("type")
+        if self._state["mode"] == "live" and kind in {"caption", "partial"}:
+            self._notify_live_captions()
         self._history.accept(safe)
         self._overlay.accept(safe)
-        kind = event.get("type")
         if kind == "ready":
             self._state["status"] = "running"
         elif kind == "video_complete":
@@ -222,6 +253,8 @@ class MediaController:
                     self._state.update(status="stopping", running=True)
                     return False
             self._state.update(status="stopped", running=False, ready=False)
+            if self._state["mode"] == "live":
+                self._notify_live_captions()
             self._history.end_recording()
             self._secrets = ()
             return overlay_closed
@@ -253,6 +286,8 @@ class MediaController:
                         for event in self._events if event.get("type") not in {"caption", "transcript", "partial"}]
             self._events.clear()
             self._events.extend(retained)
+            if self._state["mode"] == "live":
+                self._notify_live_captions()
             self._overlay.clear_history()
             return {"success": True, "generation": self._history.generation}
 

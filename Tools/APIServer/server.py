@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from ModuleFolders.Infrastructure.RemoteAccessPolicy import ensure_bind_allowed
+from ModuleFolders.Service.TaskRuntime.live_captions import live_caption_updates
 
 _server = None
 _thread = None
@@ -160,6 +161,7 @@ def run_server(
         _options = (monitor_mode, allow_remote_access, serve_web, web_dist)
         _thread = threading.Thread(target=owned.run, name="ainiee-api", daemon=True)
         application.task_manager.set_task_admission(True)
+        live_caption_updates.allow_streams(True)
         _thread.start()
         return _thread
 
@@ -185,6 +187,7 @@ def stop_server(*, cancel_tasks: bool = True) -> bool:
             return False
         if not ready or not auxiliaries_stopped:
             return False
+        live_caption_updates.allow_streams(False)
         _server.should_exit = True
         thread = _thread
     if thread is not None and thread is not threading.current_thread():

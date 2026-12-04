@@ -1,0 +1,70 @@
+.live-prompter {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  overflow: hidden;
+  color-scheme: dark;
+  background: #000;
+  color: #f5f5f5;
+  --prompter-gutter: clamp(1rem, 5vw, 4rem);
+}
+
+.live-prompter-header,
+.live-prompter-footer {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-inline: max(var(--prompter-gutter), env(safe-area-inset-left)) max(var(--prompter-gutter), env(safe-area-inset-right));
+  color: #b8b8b8;
+}
+
+.live-prompter-header { padding-top: env(safe-area-inset-top); }
+.live-prompter-footer { padding-bottom: env(safe-area-inset-bottom); font-size: .875rem; }
+.live-prompter-header h1 { font-size: 1rem; font-weight: 600; letter-spacing: normal; }
+.live-prompter-footer .is-live { color: #a6d8b0; }
+
+.live-prompter button {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  flex-shrink: 0;
+  padding: .375rem .625rem;
+  border-radius: .375rem;
+  color: #ececec;
+}
+
+.live-prompter button:hover { background: #252525; }
+.live-prompter :focus-visible { outline: 2px solid #e3e3e3; outline-offset: -2px; }
+.live-prompter-viewport { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.live-prompter-viewport.is-following { overflow-anchor: none; }
+
+.live-prompter-lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: clamp(1rem, 3dvh, 2rem);
+  width: min(100%, 72rem);
+  min-height: 100%;
+  margin-inline: auto;
+  padding-block: 1rem clamp(1.5rem, 9dvh, 5rem);
+  padding-inline: max(var(--prompter-gutter), env(safe-area-inset-left)) max(var(--prompter-gutter), env(safe-area-inset-right));
+}
+
+.live-prompter-line {
+  flex-shrink: 0;
+  color: #a6a6a6;
+  font-size: clamp(2.25rem, 9.5vmin, 5.75rem);
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.live-prompter-line.is-current { color: #fff; }

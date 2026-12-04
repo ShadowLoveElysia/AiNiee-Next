@@ -28,14 +28,14 @@ class SequencedBuffer(deque):
             super().clear()
             self._cleared_at = self.sequence
 
-    def snapshot(self, cursor: int) -> tuple[list[dict[str, Any]], int, bool]:
+    def snapshot(self, cursor: int, *, reset_on_clear: bool = True) -> tuple[list[dict[str, Any]], int, bool]:
         with self._lock:
             earliest = self[0]["seq"] if self else self.sequence + 1
             reset = (
                 cursor < earliest - 1
                 or cursor > self.sequence
                 or cursor < 0
-                or (self._cleared_at is not None and cursor <= self._cleared_at)
+                or (reset_on_clear and self._cleared_at is not None and cursor <= self._cleared_at)
             )
             items = [dict(item) for item in self if reset or item["seq"] > cursor]
             return items, self.sequence, reset

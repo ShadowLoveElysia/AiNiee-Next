@@ -1,7 +1,9 @@
 """Authenticated HTTP adapters for media capabilities shared with the TUI."""
+import asyncio
+import json
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from Tools.APIServer.media_contracts import (
     MediaDesktopCapabilities, MediaOverlayRequest, MediaOverlayResponse,
@@ -12,6 +14,7 @@ from Tools.APIServer.media_contracts import (
 )
 from Tools.APIServer.responses import ERROR_RESPONSES
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
+from ModuleFolders.Service.TaskRuntime.live_captions import live_caption_updates
 
 router = APIRouter(prefix="/api/media", tags=["media"])
 
@@ -184,6 +187,66 @@ def get_media_session_status(request: Request, session_id: str | None = None, cu
     _approve_external(request, user_confirmed_external_processing, session_id=session_id, require_session=True)
     from ModuleFolders.Service.TaskRuntime.media import get_media_controller
     return _call(get_media_controller().status, session_id, cursor)
+
+
+def _live_stream_cursor(event_id):
+    parts = event_id.split(":", maxsplit=2)
+    if len(parts) != 3 or not parts[0]:
+        return None, None, None
+    session_id, generation, sequence = parts
+    if not all(value.isascii() and value.isdecimal() and len(value) <= 20 for value in (generation, sequence)):
+        return None, None, None
+    return (None if session_id == "idle" else session_id), int(generation), int(sequence)
+
+
+async def _live_caption_frames(controller, event_id):
+    loop = asyncio.get_running_loop()
+    changed = asyncio.Event()
+
+    def wake():
+        try:
+            loop.call_soon_threadsafe(changed.set)
+        except RuntimeError:
+            # The connection's event loop may close while a producer is notifying it.
+            return
+
+    cursor = _live_stream_cursor(event_id)
+    previous_running = None
+    with live_caption_updates.subscribe(wake):
+        changed.set()
+        if not live_caption_updates.is_stopping():
+            yield "retry: 500\n\n"
+        while not live_caption_updates.is_stopping():
+            try:
+                await asyncio.wait_for(changed.wait(), timeout=15)
+            except TimeoutError:
+                yield ": keep-alive\n\n"
+                continue
+            if live_caption_updates.is_stopping():
+                return
+            changed.clear()
+            generation, sequence, frame = await asyncio.to_thread(controller.live_caption_snapshot, *cursor)
+            if live_caption_updates.is_stopping():
+                return
+            cursor = frame["session_id"], generation, sequence
+            if frame["reset"] or frame["events"] or frame["running"] != previous_running:
+                data = json.dumps(frame, separators=(",", ":"))
+                yield f"id: {cursor[0] or 'idle'}:{generation}:{sequence}\ndata: {data}\n\n"
+            previous_running = frame["running"]
+
+
+@router.get("/sessions/live/stream", response_class=StreamingResponse,
+            responses={**ERROR_RESPONSES, 200: {"content": {"text/event-stream": {}}}},
+            openapi_extra={"x-allowed-channels": ["web"]})
+async def stream_live_captions(request: Request, last_event_id: str = ""):
+    from Tools.APIServer import application
+    if is_mcp_request(request) or not application._has_valid_web_session(request):
+        raise HTTPException(403, "Live subtitle streaming requires an authenticated Web session")
+
+    from ModuleFolders.Service.TaskRuntime.media import get_media_controller
+    event_id = request.headers.get("last-event-id", last_event_id)
+    return StreamingResponse(_live_caption_frames(get_media_controller(), event_id), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @router.get("/sessions/diagnostics", response_model=MediaDiagnosticsResponse, responses=ERROR_RESPONSES)

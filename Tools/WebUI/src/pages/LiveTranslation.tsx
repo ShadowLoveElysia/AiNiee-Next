@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioLines, Play, RefreshCw, Save, Square } from 'lucide-react';
+import { AudioLines, Play, RefreshCw, Save, Smartphone, Square } from 'lucide-react';
 import type { ApiClient } from '../api/client';
 import { useLiveTranslation } from '../api/useLiveTranslation';
 import type { LiveRuntimeOptions, LiveSessionOptions } from '../api/liveContracts';
@@ -9,6 +9,7 @@ import { LiveHistoryPanel, LiveMutualPanel, LiveGlossaryPanel, LiveVideoPanel } 
 import { LiveProbeResult, liveProbeModels, type LiveProbeOutcome } from '../components/LiveProbeResult';
 import { Feedback, QuietLoading } from '../components/Feedback';
 import { GlossaryDialog } from '../components/GlossaryDialog';
+import { LIVE_PROMPTER_HASH } from './LivePrompter';
 import { t } from '../i18n';
 import './liveTranslation.css';
 
@@ -140,6 +141,7 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
     fontWeight: draft.font_bold ? 600 : 400, WebkitTextStroke: `${Number(draft.stroke_width || 0)}px ${String(draft.stroke_color || '#000000')}`, paintOrder: 'stroke fill' as const };
   return <div className="page live-page">
     <header className="page-heading live-page-heading"><div><h1><AudioLines size={25} />{t('gui.live.title')}</h1><p className="page-subtitle">{t('gui.live.dependenciesHint')}</p></div><div className="live-actions">
+      <a className="text-button" href={LIVE_PROMPTER_HASH} target="_blank" rel="noopener"><Smartphone size={16} aria-hidden="true" />{t('gui.live.prompter.title')}</a>
       <button className="text-button" disabled={store.busy} onClick={store.refresh}><RefreshCw size={16} />{t('media_refresh')}</button>
       {dirty && settings && <button className="text-button" disabled={locked || running} onClick={() => { setDraft(settings.values); setBaseline(settings.values); setRevision(settings.revision); setInvalid({}); }}>{t('gui.tools.discardReload')}</button>}
       <button className="secondary-button" disabled={locked || (running && !presentationOnly) || !dirty || !revision || hasInvalid} onClick={() => void save()}><Save size={16} />{t('gui.live.save')}</button>
