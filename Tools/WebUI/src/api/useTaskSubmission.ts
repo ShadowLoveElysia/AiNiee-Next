@@ -25,7 +25,7 @@ export function useTaskSubmission(api: ApiClient) {
     let dispatched = false;
     try {
       const signal = controller.signal;
-      const result = await api.request<TaskPreview>('/task/preview', { method: 'POST', body, signal });
+      const result = await api.request<TaskPreview>('/task/preview', { method: 'POST', body, signal, diagnostic: { blocking: true, stage: 'task-preview' } });
       if (!result.valid) { setPreview(result); return; }
       if (result.output_exists && (!policy || result.resolved_output_path !== approvedPath || (policy === 'resume' && !result.cache_exists))) {
         setChoice({ request: { ...body, ...(result.resolved_output_path ? { output_path: result.resolved_output_path } : {}) }, destination, preview: result });
@@ -39,7 +39,7 @@ export function useTaskSubmission(api: ApiClient) {
       };
       const before = destination === 'run' ? await captureCurrentTask(api, signal) : undefined;
       dispatched = true;
-      const response = await api.request<TaskStart | SuccessResponse>(destination === 'run' ? '/task/run' : '/queue', { method: 'POST', body: payload, signal, timeout: 30000 });
+      const response = await api.request<TaskStart | SuccessResponse>(destination === 'run' ? '/task/run' : '/queue', { method: 'POST', body: payload, signal, timeout: 30000, diagnostic: { blocking: true, stage: 'task-start' } });
       if (!response.success) throw new ApiError('message' in response && response.message ? response.message : t('gui.submit.failed'), 409);
       if (destination === 'run') {
         if (!('task_id' in response) || !response.task_id) throw new ApiError(t('gui.submit.missingTaskId'));

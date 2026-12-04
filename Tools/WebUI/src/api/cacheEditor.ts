@@ -32,7 +32,7 @@ export function cacheQuery(projectPath: string, variant: CacheVariant, values: R
     ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])) }).toString();
 }
 
-export function useCachePage(api: ApiClient, projectPath: string, variant: CacheVariant, selection: CacheSelection, active: boolean) {
+export function useCachePage(api: ApiClient, projectPath: string, variant: CacheVariant, selection: CacheSelection, active: boolean, taskId?: string) {
   const [attempt, setAttempt] = useState(0);
   const scope = JSON.stringify([projectPath, variant]);
   const view = JSON.stringify([projectPath, variant, selection]);
@@ -50,18 +50,18 @@ export function useCachePage(api: ApiClient, projectPath: string, variant: Cache
         : selection.file ? { file_path: selection.file } : {}),
     });
     const readPage = async () => {
-      const page = await api.request<CachePage>(`/review/cache/${search ? 'search' : 'items'}?${params}`, { signal: controller.signal });
+      const page = await api.request<CachePage>(`/review/cache/${search ? 'search' : 'items'}?${params}`, { signal: controller.signal, diagnostic: { taskId, stage: 'cache', blocking: true } });
       if (!search && selection.file.includes('/') && page.total === 0) {
         const alternative = new URLSearchParams(params);
         alternative.set('file_path', selection.file.replaceAll('/', '\\'));
-        return api.request<CachePage>(`/review/cache/items?${alternative}`, { signal: controller.signal });
+        return api.request<CachePage>(`/review/cache/items?${alternative}`, { signal: controller.signal, diagnostic: { taskId, stage: 'cache', blocking: true } });
       }
       return page;
     };
     void Promise.all([
       readPage(),
-      api.request<CacheStatistics>(`/review/cache/statistics?${cacheQuery(projectPath, variant)}`, { signal: controller.signal }),
-      api.request<CacheVariants>(`/review/cache/variants?${cacheQuery(projectPath, variant)}`, { signal: controller.signal }).then((variants) => {
+      api.request<CacheStatistics>(`/review/cache/statistics?${cacheQuery(projectPath, variant)}`, { signal: controller.signal, diagnostic: { taskId, stage: 'cache', blocking: true } }),
+      api.request<CacheVariants>(`/review/cache/variants?${cacheQuery(projectPath, variant)}`, { signal: controller.signal, diagnostic: { taskId, stage: 'cache', blocking: true } }).then((variants) => {
         if (!controller.signal.aborted) setState((previous) => ({ ...previous, variants }));
         return variants;
       }),
@@ -75,7 +75,7 @@ export function useCachePage(api: ApiClient, projectPath: string, variant: Cache
       if (!controller.signal.aborted) setState((previous) => ({ ...previous, key, scope, view, page: undefined, loading: false, error: errorMessage(failure) }));
     });
     return () => controller.abort();
-  }, [api, projectPath, variant, selection.query, selection.scope, selection.flagged, selection.file, selection.page, attempt, active, key, scope, view]);
+  }, [api, projectPath, variant, selection.query, selection.scope, selection.flagged, selection.file, selection.page, attempt, active, key, scope, view, taskId]);
   return { ...(state.key === key ? state : { loading: true, error: '', page: state.view === view ? state.page : undefined,
     statistics: state.scope === scope ? state.statistics : undefined, variants: state.scope === scope ? state.variants : undefined }),
     refresh: () => setAttempt((value) => value + 1) };

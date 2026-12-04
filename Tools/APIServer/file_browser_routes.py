@@ -9,7 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from Tools.APIServer.responses import ERROR_RESPONSES
+from Tools.APIServer.responses import ERROR_RESPONSES, diagnostic_error_headers
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 MAX_DIRECTORY_ENTRIES = 5000
@@ -42,13 +42,13 @@ def analysis_inputs(payload: AnalysisFilesRequest, request: Request, response: R
     try:
         return discover(payload.files, list_directory, Path(application.PROJECT_ROOT))
     except FileNotFoundError as exc:
-        raise HTTPException(404, "A selected input no longer exists") from exc
+        raise HTTPException(404, "A selected input no longer exists", headers=diagnostic_error_headers(exc)) from exc
     except PermissionError as exc:
-        raise HTTPException(403, "A selected directory cannot be read") from exc
+        raise HTTPException(403, "A selected directory cannot be read", headers=diagnostic_error_headers(exc)) from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(422, str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(503, "Input metadata is unavailable") from exc
+        raise HTTPException(503, "Input metadata is unavailable", headers=diagnostic_error_headers(exc)) from exc
 
 
 class PathLocation(BaseModel):
@@ -155,12 +155,12 @@ def browse_files(request: Request, response: Response, path: str = Query("", max
         return list_directory(path, project_root=Path(application.PROJECT_ROOT), directories_only=directories_only,
                               show_hidden=show_hidden, offset=offset, limit=limit)
     except FileNotFoundError as exc:
-        raise HTTPException(404, "路径不存在，请选择其他位置或输入有效路径") from exc
+        raise HTTPException(404, "路径不存在，请选择其他位置或输入有效路径", headers=diagnostic_error_headers(exc)) from exc
     except PermissionError as exc:
-        raise HTTPException(403, "无法访问此目录，请选择有读取权限的位置") from exc
+        raise HTTPException(403, "无法访问此目录，请选择有读取权限的位置", headers=diagnostic_error_headers(exc)) from exc
     except NotADirectoryError as exc:
         raise HTTPException(422, "此路径不是文件夹") from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(422, "路径无效，请检查后重试") from exc
     except OSError as exc:
-        raise HTTPException(503, "读取目录失败，请确认磁盘或网络位置可用") from exc
+        raise HTTPException(503, "读取目录失败，请确认磁盘或网络位置可用", headers=diagnostic_error_headers(exc)) from exc

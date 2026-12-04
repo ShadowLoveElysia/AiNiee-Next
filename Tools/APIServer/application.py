@@ -260,7 +260,9 @@ app.include_router(control_router)
 async def handle_unexpected_api_error(request: Request, error: Exception):
     import logging
     logging.getLogger(__name__).error("API operation failed (%s).", type(error).__name__)
-    return JSONResponse(status_code=500, content={"detail": "API operation failed. Check the server logs."})
+    from Tools.APIServer.responses import diagnostic_error_headers
+    return JSONResponse(status_code=500, content={"detail": "API operation failed. Check the server logs."},
+                        headers=diagnostic_error_headers(error))
 
 
 @app.exception_handler(RequestValidationError)

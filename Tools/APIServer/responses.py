@@ -374,3 +374,8 @@ PROOFREAD_REVIEW_RESPONSES = {
         "description": "Review conflict with current report, or an operation error",
     },
 }
+
+
+def diagnostic_error_headers(error: Exception) -> dict[str, str]:
+    """Expose exception identity without changing legacy messages or revealing arguments."""
+    return {"X-AiNiee-Error-Code": type(error).__name__, "X-AiNiee-Error-Source": "application"}

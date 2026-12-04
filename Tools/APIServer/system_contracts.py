@@ -1,5 +1,6 @@
 """System management requests and responses independent of running services."""
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool
 
@@ -88,6 +89,39 @@ class DiagnosticRequest(SystemRequest):
     language: str = "zh_CN"
     allow_llm: bool = False
     confirmed: StrictBool = False
+    mode: Literal["legacy", "local", "deep", "check"] = "legacy"
+    automatic: StrictBool = False
+    failed_recheck: StrictBool = False
+    request_id: UUID | None = None
+    incident_id: str | None = Field(default=None, min_length=1, max_length=160)
+    task_id: str | None = Field(default=None, min_length=1, max_length=160)
+    stage: str | None = Field(default=None, max_length=120)
+    user_note: str | None = Field(default=None, max_length=2000)
+    platform: str | None = Field(default=None, min_length=1, max_length=256)
+    model: str | None = Field(default=None, min_length=1, max_length=256)
+    check_ids: list[Literal["paths", "cache", "configuration", "dependencies"]] = Field(default_factory=list, max_length=4)
+
+
+class DiagnosticPreferencesRequest(SystemRequest):
+    auto_llm: StrictBool = False
+    platform: str | None = Field(default=None, min_length=1, max_length=256)
+    model: str | None = Field(default=None, min_length=1, max_length=256)
+    expected_revision: str = Field(min_length=1)
+    confirmed: StrictBool = False
+
+
+class DiagnosticPreferencesResponse(BaseModel):
+    auto_llm: bool
+    platform: str | None
+    model: str | None
+    revision: str
+    profile: str
+
+
+class DiagnosticCheck(BaseModel):
+    id: Literal["paths", "cache", "configuration", "dependencies"]
+    status: Literal["pass", "fail", "unknown"]
+    message: str
 
 
 class KnowledgeEntry(BaseModel):
@@ -109,6 +143,18 @@ class DiagnosticResponse(BaseModel):
     confidence: float
     matched_rule: str
     token_cost: int
+    source: Literal["local", "llm"] = "local"
+    llm_status: Literal["not_requested", "completed", "failed", "unavailable"] = "not_requested"
+    platform: str | None = None
+    model: str | None = None
+    evidence: list[str] = Field(default_factory=list)
+    missing_information: list[str] = Field(default_factory=list)
+    steps: list[str] = Field(default_factory=list)
+    verification: list[str] = Field(default_factory=list)
+    verification_status: Literal["verified", "unresolved", "unknown"] = "unknown"
+    checks: list[DiagnosticCheck] = Field(default_factory=list)
+    available_checks: list[str] = Field(default_factory=list)
+
 
 
 class RecentProject(BaseModel):

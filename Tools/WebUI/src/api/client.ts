@@ -2,8 +2,14 @@ import { t } from '../i18n';
 import type { RequestTransport } from '../platform/adapter';
 
 export interface FieldIssue { field: string; message: string }
+export interface RequestDiagnosticContext { taskId?: string; stage?: string; blocking?: boolean }
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; signal?: AbortSignal; timeout?: number;
+  diagnostic?: RequestDiagnosticContext;
+}
+export interface ApiFailure { error: ApiError; path: string; method: string; context?: RequestDiagnosticContext }
 export class ApiError extends Error {
-  constructor(message: string, public status = 0, public issues: FieldIssue[] = []) {
+  constructor(message: string, public status = 0, public issues: FieldIssue[] = [], public code?: string, public source?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -21,11 +27,19 @@ async function responseError(response: Response): Promise<ApiError> {
   const fallback = response.status === 413 ? t('gui.errors.fileTooLarge') : t('gui.errors.requestFailed', { status: response.status });
   const message = typeof detail === 'string' ? detail : detail && typeof detail === 'object' && 'message' in detail && typeof detail.message === 'string'
     ? detail.message : fallback;
-  return new ApiError(message, response.status);
+  const metadata = detail && typeof detail === 'object' ? detail as Record<string, unknown> : {};
+  return new ApiError(message, response.status, [], typeof metadata.code === 'string' ? metadata.code : response.headers.get('X-AiNiee-Error-Code') || undefined,
+    typeof metadata.source === 'string' ? metadata.source : response.headers.get('X-AiNiee-Error-Source') || 'http');
 }
 
 export class ApiClient {
   private ready = false;
+  private errorListeners = new Set<(failure: ApiFailure) => void>();
+
+  subscribeErrors(listener: (failure: ApiFailure) => void): () => void {
+    this.errorListeners.add(listener);
+    return () => { this.errorListeners.delete(listener); };
+  }
   private generation = 0;
   private session: { promise: Promise<void>; controller: AbortController; users: number } | null = null;
 
@@ -44,7 +58,7 @@ export class ApiClient {
       return new Response(body, { status: response.status, headers: response.headers });
     } catch (error) {
       if (controller.signal.aborted) throw controller.signal.reason;
-      throw new ApiError(error instanceof ApiError ? error.message : t('gui.errors.unavailable'));
+      throw new ApiError(error instanceof ApiError ? error.message : t('gui.errors.unavailable'), 0, [], 'NETWORK_UNAVAILABLE', 'network');
     } finally {
       clearTimeout(timer);
       init.signal?.removeEventListener('abort', cancel);
@@ -84,7 +98,20 @@ export class ApiClient {
     }
   }
 
-  async request<T>(path: string, options: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; signal?: AbortSignal; timeout?: number } = {}): Promise<T> {
+  async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    try { return await this.perform<T>(path, options); }
+    catch (failure) {
+      if (!options.signal?.aborted && failure instanceof ApiError && !path.startsWith('/system/diagnostics')) {
+        const event: ApiFailure = { error: failure, path: path.split('?')[0], method: options.method || 'GET', context: options.diagnostic };
+        this.errorListeners.forEach((listener) => {
+          try { listener(event); } catch { /* Observation must not change request behavior. */ }
+        });
+      }
+      throw failure;
+    }
+  }
+
+  private async perform<T>(path: string, options: RequestOptions): Promise<T> {
     const { method = 'GET', body, signal, timeout = 15000 } = options;
     await this.bootstrap(signal);
     const generation = this.generation;
@@ -102,7 +129,7 @@ export class ApiClient {
     }
     if (!response.ok) throw await responseError(response);
     try { return await response.json() as T; }
-    catch { throw new ApiError(t('gui.errors.invalidResponse')); }
+    catch { throw new ApiError(t('gui.errors.invalidResponse'), 0, [], 'INVALID_RESPONSE', 'application'); }
   }
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useTasks } from './api/useTasks';
 import { ApiClient } from './api/client';
 import { ApiContext } from './api/ApiContext';
 import { applyAnimationPreference, applyTheme, readPreferences, savePreferences, type Preferences, type SidebarMode } from './appearance/preferences';
@@ -17,6 +18,9 @@ import { browserPlatform, type PlatformAdapter } from './platform/adapter';
 import { getLanguageRevision, setLocale, subscribeLanguage, t } from './i18n';
 import { Feedback } from './components/Feedback';
 import { Notifications } from './components/Notifications';
+import { DiagnosticsProvider } from './diagnostics/DiagnosticsProvider';
+import { DiagnosticBoundary } from './components/DiagnosticBoundary';
+import { DiagnosticObserver } from './components/DiagnosticObserver';
 import { Prompts } from './pages/Prompts';
 import { Automation } from './pages/Automation';
 import { LiveTranslation } from './pages/LiveTranslation';
@@ -45,6 +49,11 @@ function NavigationLayout({ page, mode, animations, children }: { page: Page; mo
       <PageDeck page={page} motion={motion}>{children}</PageDeck>
     </main>
   </>;
+}
+
+function DiagnosticHost({ api, children }: { api: ApiClient; children: ReactNode }) {
+  const { mode } = useTasks(api);
+  return <DiagnosticsProvider api={api} readOnly={mode !== 'full'}>{children}</DiagnosticsProvider>;
 }
 
 export function App({ platform = browserPlatform }: { platform?: PlatformAdapter }) {
@@ -101,7 +110,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     setPreferences(next); setStorageError(!savePreferences(next, platform.preferences));
   };
   if (page === 'live-prompter') return <LivePrompter api={api} />;
-  return <ApiContext.Provider value={api}><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
+  return <ApiContext.Provider value={api}><DiagnosticHost api={api}><DiagnosticBoundary scope="application"><DiagnosticObserver api={api} /><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('gui.common.skipContent')}</a>
     {languageError && <div className="language-error"><Feedback message={t('gui.common.languageLoadFailed')} retry={() => {
       void setLocale(preferences.language).then(() => setLanguageError(false)).catch(() => setLanguageError(true));
@@ -118,5 +127,5 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>
-  </div></Notifications></ApiContext.Provider>;
+  </div></Notifications></DiagnosticBoundary></DiagnosticHost></ApiContext.Provider>;
 }

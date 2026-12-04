@@ -31,7 +31,8 @@ export function ReexportDialog({ api, reference, record, disabled, active, onClo
   useEffect(() => () => request.current?.abort(), []);
   const profiles = useResource<string[]>(api, '/profiles', active);
   const rules = useResource<string[]>(api, '/rules_profiles', active);
-  const job = useJob<ExportResult>(api, reference?.taskId || reference?.inputPath || 'export', active);
+  const job = useJob<ExportResult>(api, reference?.taskId || reference?.inputPath || 'export', active,
+    { diagnostic: { taskId: reference?.taskId || record?.task_id, stage: 'export', blocking: true } });
   const notify = useNotify();
   const busy = loading || job.busy;
   const fieldDisabled = disabled || busy || !!job.result;
@@ -42,6 +43,7 @@ export function ReexportDialog({ api, reference, record, disabled, active, onClo
     const controller = new AbortController(); request.current = controller; setLoading(true); setError('');
     try {
       const result = await api.request<Plan>('/task-records/export-preview', { method: 'POST', signal: controller.signal,
+        diagnostic: { taskId: reference?.taskId || record?.task_id, stage: 'export-preview', blocking: true },
         body: { input_path: input.trim(), output_path: output.trim() || undefined,
           profile: profile || undefined, rules_profile: rulesProfile || undefined, cache_variant: variant || null },
       });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiClient, errorMessage } from './client';
+import { ApiClient, ApiError, errorMessage, type RequestDiagnosticContext } from './client';
 import { t } from '../i18n';
 
 export interface Job<T> {
@@ -9,7 +9,7 @@ export interface Job<T> {
   result: T | null;
   error?: { code: string; message: string } | null;
 }
-interface Run { key: string; controller: AbortController; jobId?: string; closed: boolean; terminal: boolean; stopping: boolean }
+interface Run { diagnostic?: RequestDiagnosticContext; key: string; controller: AbortController; jobId?: string; closed: boolean; terminal: boolean; stopping: boolean }
 
 function delay(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -21,7 +21,7 @@ function delay(signal: AbortSignal) {
 }
 
 /** Own the receipt before cancelling, so a late start response cannot orphan a job. */
-export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDispose = true }: { stopOnDispose?: boolean } = {}) {
+export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDispose = true, diagnostic }: { stopOnDispose?: boolean; diagnostic?: RequestDiagnosticContext } = {}) {
   const current = useRef({ key, active }); current.current = { key, active };
   const mounted = useRef(true);
   const run = useRef<Run | undefined>(undefined);
@@ -45,7 +45,7 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; cancel(); }; }, [cancel]);
   const start = async (path: string, body: unknown, timeoutMs = 30 * 60 * 1000): Promise<T | undefined> => {
     if (!active || run.current) return;
-    const request: Run = { key, controller: new AbortController(), closed: false, terminal: false, stopping: false };
+    const request: Run = { diagnostic, key, controller: new AbortController(), closed: false, terminal: false, stopping: false };
     run.current = request; setState({ key, busy: true, error: '' });
     receipt.current = undefined;
     const timeout = setTimeout(() => {
@@ -53,7 +53,7 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
       cancel();
     }, timeoutMs);
     try {
-      let job = await api.request<Job<T>>(path, { method: 'POST', body, timeout: 30000 });
+      let job = await api.request<Job<T>>(path, { method: 'POST', body, timeout: 30000, diagnostic: request.diagnostic });
       request.jobId = job.job_id; request.terminal = !job.running;
       receipt.current = job.job_id;
       if (!job.job_id) throw new Error(t('gui.jobs.missingReceipt'));
@@ -65,7 +65,12 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
         request.terminal = !job.running;
         if (request.closed || !relevant(request)) { if (stopOnDispose) void stop(request); return; }
       }
-      if (job.status !== 'completed' || job.result === null) throw new Error(t(job.status === 'stopped' ? 'gui.jobs.stopped' : 'gui.jobs.failed'));
+      if (job.status !== 'completed' || job.result === null) {
+        if (job.status !== 'stopped') window.dispatchEvent(new CustomEvent('ainiee:job-failure', { detail: {
+          code: job.error?.code || 'JOB_FAILED', message: job.error?.message || t('gui.jobs.failed'), jobId: job.job_id, ...request.diagnostic,
+        } }));
+        throw new ApiError(t(job.status === 'stopped' ? 'gui.jobs.stopped' : 'gui.jobs.failed'), 0, [], job.error?.code, 'job');
+      }
       setState({ key, busy: false, job, error: '' }); return job.result;
     } catch (failure) {
       if (!request.closed && relevant(request)) setState((value) => ({ ...value, busy: false, error: errorMessage(failure) }));

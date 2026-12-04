@@ -5,6 +5,7 @@ import { translateSetting } from '../appearance/settingLabels';
 import { t } from '../i18n';
 import { Feedback, Loading } from './Feedback';
 import { AgentPrompt } from './AgentPrompt';
+import { DiagnosticSettings } from './DiagnosticSettings';
 import { PluginSettings } from './PluginSettings';
 import { settingsScope, useSettingsHistory } from '../api/settingsHistory';
 
@@ -17,6 +18,7 @@ export const getSettingsTools = () => [
   { id: 'api-pool', title: translateSetting('menu_api_pool_settings', t('gui.tools.poolTitle')) },
   { id: 'plugins', title: t('menu_plugin_settings') },
   { id: 'agent-guide', title: translateSetting('setting_external_agent_mcp_guide', t('gui.tools.agentTitle')) },
+  { id: 'diagnostics', title: t('gui.diagnostics.title') },
 ] as const;
 
 function ToolPanel({ title, visible, children }: { title: string; visible: boolean; children: ReactNode }) {
@@ -153,6 +155,7 @@ export function SettingsTools({ selected, search, ...props }: Props & { selected
       const active = props.active && visible;
       return <ToolPanel key={id} title={title} visible={visible}>
         {id === 'api-pool' && <ApiPool {...props} active={active} />}
+        {id === 'diagnostics' && <DiagnosticSettings api={props.api} active={active} disabled={props.disabled} />}
         {id === 'plugins' && <PluginSettings {...props} active={active} />}
         {id === 'agent-guide' && <AgentPrompt api={props.api} disabled={props.disabled} />}
       </ToolPanel>;

@@ -15,7 +15,6 @@ try:
 except ImportError:
     import json
 
-from ModuleFolders.Base.Base import Base
 from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import TaskConfig
 from ModuleFolders.Infrastructure.TaskConfig.TaskType import TaskType
 
@@ -63,13 +62,12 @@ class LLMErrorAnalyzer:
         task_config.initialize(config_shadow)
         task_config.save_config = lambda new_config: new_config
 
-        original_base_print = Base.print
-        Base.print = lambda *args, **kwargs: None
-        try:
-            task_config.prepare_for_translation(TaskType.TRANSLATION)
-            platform_config = task_config.get_platform_configuration("translationReq")
-        finally:
-            Base.print = original_base_print
+        # Diagnostic configuration must not probe local model slots or alter shared logging.
+        task_config.user_thread_counts = 1
+        task_config.print = lambda *args, **kwargs: None
+        task_config.info = lambda *args, **kwargs: None
+        task_config.prepare_for_translation(TaskType.TRANSLATION)
+        platform_config = task_config.get_platform_configuration("translationReq")
 
         if "model_name" in platform_config and "model" not in platform_config:
             platform_config["model"] = platform_config["model_name"]
@@ -96,6 +94,7 @@ class LLMErrorAnalyzer:
         compact: bool = False,
         knowledge_context: str = "",
         extra_context: Optional[dict] = None,
+        system_prompt_override: Optional[str] = None,
     ) -> tuple[bool, str, int]:
         """Run LLM error analysis. Returns (success, content, token_cost)."""
         from ModuleFolders.Infrastructure.LLMRequester.LLMRequester import LLMRequester
@@ -116,6 +115,7 @@ class LLMErrorAnalyzer:
             if compact
             else self.load_error_analysis_prompt()
         )
+        system_prompt = system_prompt_override or system_prompt
         user_content = (
             self.build_compact_user_content(
                 error_msg,
@@ -168,9 +168,7 @@ class LLMErrorAnalyzer:
         knowledge_context: str = "",
         extra_context: Optional[dict] = None,
     ) -> str:
-        max_error_len = 1500
-        if len(error_msg) > max_error_len:
-            error_msg = error_msg[:max_error_len] + "\n...(已截断)"
+        error_msg = self.compact_error(error_msg)
 
         parts = [f"错误信息:\n{error_msg}"]
         if knowledge_context:
@@ -182,6 +180,28 @@ class LLMErrorAnalyzer:
 
         parts.append(f"环境: Python {sys.version.split()[0]}, OS: {sys.platform}")
         return "\n\n".join(parts)
+
+    @staticmethod
+    def compact_error(error_msg: str, max_chars: int = 6000) -> str:
+        """Keep final exceptions and exception-chain boundaries within a bounded prompt."""
+        if max_chars < 1:
+            raise ValueError("Diagnostic prompt budget must be positive")
+        if max_chars < 256:
+            return error_msg[-max_chars:]
+        if len(error_msg) <= max_chars:
+            return error_msg
+        import re
+        marker = "\n...[middle frames omitted]...\n"
+        lines = error_msg.splitlines(keepends=True)
+        important = [line for line in lines if re.search(
+            r"(?:Error|Exception|Failure|Fault|Interrupt)(?::|$)|direct cause|During handling", line)]
+        anchors = "".join(important)
+        if len(anchors) > max_chars // 2:
+            anchors = anchors[:max_chars // 4] + marker + anchors[-max_chars // 4:]
+        budget = max_chars - len(anchors) - len(marker) * 2
+        head = max(0, budget // 4)
+        tail = max(0, budget - head)
+        return error_msg[:head] + marker + anchors + marker + error_msg[-tail:]
 
     def build_error_analysis_prompt(
         self,
@@ -279,7 +299,7 @@ class LLMErrorAnalyzer:
             lines.append("- recent operations:")
             lines.extend(f"  {line}" for line in str(operation_log).splitlines()[:12])
 
-        for key in ("input_path", "output_path", "task_type"):
+        for key in ("input_path", "output_path", "task_type", "user_note", "stage", "check_evidence", "previous_analysis"):
             value = context.get(key) if isinstance(context, dict) else None
             if value:
                 lines.append(f"- {key}: {value}")

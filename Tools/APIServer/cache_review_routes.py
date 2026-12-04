@@ -23,7 +23,7 @@ from Tools.APIServer.cache_review_contracts import (
     ReviewCacheResolveRequest, ReviewCacheResolveResponse,
 )
 from Tools.APIServer.job_contracts import JobResponse
-from Tools.APIServer.responses import ERROR_RESPONSES
+from Tools.APIServer.responses import ERROR_RESPONSES, diagnostic_error_headers
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
@@ -73,13 +73,13 @@ def _call(function, *args, **kwargs):
     try:
         return function(*args, **kwargs)
     except (FileNotFoundError, KeyError) as exc:
-        raise HTTPException(status_code=404, detail="Requested cache item or report was not found") from exc
+        raise HTTPException(status_code=404, detail="Requested cache item or report was not found", headers=diagnostic_error_headers(exc)) from exc
     except (FileExistsError, JobConflict, CacheWriteConflict) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=str(exc), headers=diagnostic_error_headers(exc)) from exc
     except (ValueError, TypeError, re.error) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(status_code=500, detail="Project file operation failed") from exc
+        raise HTTPException(status_code=500, detail="Project file operation failed", headers=diagnostic_error_headers(exc)) from exc
 
 
 @router.get("/cache/statistics", response_model=ReviewStatisticsResponse, responses=ERROR_RESPONSES)

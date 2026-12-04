@@ -1,0 +1,50 @@
+.diagnostic-notice { position: fixed; right: 24px; bottom: 22px; z-index: 11900; display: flex; align-items: center; gap: 18px; max-width: calc(100vw - 32px); padding: 12px 16px; background: var(--panel); color: var(--text); border: 1px solid var(--warning-border); border-radius: 12px; box-shadow: var(--shadow); }
+.diagnostic-notice > span { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.diagnostic-notice > span > svg { color: var(--warning); flex-shrink: 0; }
+.diagnostic-panel { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.diagnostic-intro { margin: 0 0 20px; color: var(--muted); }
+.diagnostic-summary { margin: 20px 0 12px; padding: 15px 17px; background: var(--subtle); border: 1px solid var(--border); border-radius: 12px; }
+.diagnostic-summary-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.diagnostic-summary p { margin: 9px 0; white-space: pre-wrap; }
+.diagnostic-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.diagnostic-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 8px; background: var(--green-soft); color: var(--text); font-size: 12px; font-weight: 400; }
+.diagnostic-status { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; min-height: 26px; }
+.diagnostic-section { margin: 20px 0; }
+.diagnostic-section h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 9px; font-size: 14px; font-weight: 600; }
+.diagnostic-section ul, .diagnostic-section ol { margin: 0; padding-inline-start: 22px; }
+.diagnostic-section li + li { margin-top: 7px; }
+.diagnostic-section p { margin: 0; white-space: pre-wrap; }
+.diagnostic-checks { list-style: none; padding: 0 !important; }
+.diagnostic-checks li { display: flex; align-items: start; gap: 9px; padding: 10px 12px; background: var(--subtle); border-radius: 9px; }
+.diagnostic-checks li > svg { margin-top: 3px; flex-shrink: 0; }
+.diagnostic-checks li.is-pass > svg { color: var(--focus); }
+.diagnostic-checks li.is-fail > svg { color: var(--danger); }
+.diagnostic-checks li span { display: block; color: var(--muted); }
+.diagnostic-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.diagnostic-error { padding: 10px 12px; border-radius: 9px; background: var(--danger-bg); color: var(--danger); }
+.diagnostic-deep { border-top: 1px solid var(--border); padding-top: 20px; }
+.diagnostic-deep > .field { margin: 14px 0; }
+.diagnostic-model-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.diagnostic-model-fields .field { margin-bottom: 5px; }
+.diagnostic-model-fields .field > label { margin-bottom: 8px; }
+.diagnostic-model-fields .field-error { grid-column: 1 / -1; }
+.diagnostic-privacy { padding: 11px 13px; background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 9px; color: var(--warning); }
+.diagnostic-technical { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 16px; }
+.diagnostic-technical summary { cursor: pointer; }
+.diagnostic-technical textarea { margin-top: 12px; font: 12px/1.6 ui-monospace, monospace !important; }
+.diagnostic-footer { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.diagnostic-footer p { font-size: 12px; color: var(--muted); max-width: 420px; }
+.diagnostic-empty { margin: 24px 0; color: var(--muted); }
+.diagnostic-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.diagnostic-settings-heading h2 { display: flex; align-items: center; gap: 9px; }
+.diagnostic-settings > .muted { margin: 12px 0 20px; font-size: 13px; line-height: 1.7; }
+.diagnostic-auto { display: flex; align-items: start; gap: 10px; font-size: 13px; line-height: 1.7; cursor: pointer; }
+.diagnostic-auto input { flex-shrink: 0; margin-top: 4px; }
+.diagnostic-settings .field-hint { line-height: 1.7; }
+.diagnostic-boundary { margin: 24px; padding: 24px; border: 1px solid var(--warning-border); border-radius: 14px; background: var(--panel); color: var(--text); line-height: 1.7; }
+.diagnostic-boundary h2 { margin-top: 0; }
+@media (max-width: 600px) { .diagnostic-model-fields { grid-template-columns: minmax(0, 1fr); } .diagnostic-notice { right: 16px; bottom: 16px; gap: 10px; } .diagnostic-footer { align-items: start; flex-direction: column; gap: 4px; } }
+
+
+.diagnostic-deep > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.diagnostic-deep[open] > summary { margin-bottom: 16px; }

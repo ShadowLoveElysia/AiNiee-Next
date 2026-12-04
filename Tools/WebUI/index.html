@@ -28,6 +28,22 @@
   </head>
   <body>
     <div id="root"></div>
+    <section id="startup-fallback" hidden role="alert" style="max-width:36rem;margin:12vh auto;padding:1.5rem;font:16px/1.6 system-ui">
+      <h1>界面未能启动 / Interface could not start</h1>
+      <p>请重新加载页面。任务运行状态请重新连接后确认。<br />Reload the page, then check the current task status.</p>
+      <button type="button" onclick="location.reload()">重新加载 / Reload</button>
+    </section>
+    <script>
+      (() => {
+        const root = document.getElementById('root');
+        const fallback = document.getElementById('startup-fallback');
+        const timer = setTimeout(() => { if (!root.hasChildNodes()) fallback.hidden = false; }, 10000);
+        const observer = new MutationObserver(() => {
+          if (root.hasChildNodes()) { clearTimeout(timer); fallback.hidden = true; observer.disconnect(); }
+        });
+        observer.observe(root, { childList: true });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -2,6 +2,7 @@
 import os
 import threading
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
@@ -15,7 +16,7 @@ from Tools.APIServer.responses import ERROR_RESPONSES, ConfigResponse
 from Tools.APIServer.system_contracts import (
     AcknowledgementsResponse, AgentPromptResponse,
     EbookPreviewRequest, EbookPreviewResponse,
-    DiagnosticRequest, DiagnosticResponse, KnowledgeEntry, PlatformCallRequest,
+    DiagnosticRequest, DiagnosticResponse, DiagnosticPreferencesRequest, DiagnosticPreferencesResponse, KnowledgeEntry, PlatformCallRequest,
     PlatformKeysRequest, PlatformSelectRequest, PlatformSummary, ProfileDocumentRequest,
     ProfileDocumentResponse, RecentActivateRequest, RecentCleanRequest, RecentProjectsRequest,
     RecentProjectsResponse, RevisionResponse, ServiceListResponse, ServiceReadinessResponse,
@@ -133,13 +134,79 @@ def diagnostic_knowledge(language: str = "zh_CN", query: str = "", category: str
     return service.diagnostic_knowledge(language, query, category, limit)
 
 
+@router.get("/diagnostics/preferences", response_model=DiagnosticPreferencesResponse, responses=ERROR_RESPONSES,
+            openapi_extra={"x-allowed-channels": ["web"]})
+def diagnostic_preferences(request: Request, response: Response):
+    from Tools.APIServer.provider_routes import _web_caller
+    from ModuleFolders.Service.TaskRuntime import diagnostics
+    _web_caller(request)
+    response.headers["Cache-Control"] = "no-store"
+    return _diagnostic_call(diagnostics.preferences)
+
+
+@router.get("/diagnostics/receipts/{request_id}", response_model=JobResponse, responses=ERROR_RESPONSES,
+            openapi_extra={"x-allowed-channels": ["web"]})
+def diagnostic_receipt(request_id: UUID, request: Request, response: Response):
+    from Tools.APIServer.provider_routes import _web_caller
+    from ModuleFolders.Service.TaskRuntime import diagnostics
+    _web_caller(request)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return diagnostics.receipt(request_id)
+    except KeyError as exc:
+        raise HTTPException(404, "No known diagnostic receipt for this request") from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(503, "Diagnostic receipt lookup is unavailable") from exc
+
+
+@router.put("/diagnostics/preferences", response_model=DiagnosticPreferencesResponse, responses=ERROR_RESPONSES,
+            openapi_extra={"x-allowed-channels": ["web"]})
+def save_diagnostic_preferences(payload: DiagnosticPreferencesRequest, request: Request, response: Response):
+    from Tools.APIServer.provider_routes import _web_caller
+    from ModuleFolders.Service.TaskRuntime import diagnostics
+    _web_caller(request)
+    response.headers["Cache-Control"] = "no-store"
+    return _diagnostic_call(diagnostics.save_preferences, payload)
+
+
+def _diagnostic_call(function, *args):
+    from ModuleFolders.Service.TaskRuntime.diagnostics import DiagnosticBusy
+    try:
+        return function(*args)
+    except DiagnosticBusy as exc:
+        raise HTTPException(409, {"code": "diagnostic_busy", "message": str(exc)}) from exc
+    except profiles.ConfigConflictError as exc:
+        raise HTTPException(409, "Configuration changed; reload before saving") from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(404, "The selected diagnostic task does not exist") from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, "Invalid diagnostic request or provider selection") from exc
+    except (OSError, RuntimeError, ImportError) as exc:
+        raise HTTPException(503, "Local diagnosis is unavailable; the original operation was not changed") from exc
+
+
 @router.post("/diagnostics/run", response_model=DiagnosticResponse | JobResponse, responses=ERROR_RESPONSES)
-def diagnose(payload: DiagnosticRequest):
-    if payload.allow_llm:
-        _confirmed(payload.confirmed)
-        return _call(get_job_manager().start, "diagnostic-analysis",
-                     lambda cancel: service.diagnose(payload.error_text, payload.language, True, cancel))
-    return service.diagnose(payload.error_text, payload.language, False, threading.Event())
+def diagnose(payload: DiagnosticRequest, request: Request):
+    from ModuleFolders.Service.TaskRuntime import diagnostics
+    if payload.mode == "legacy":
+        if payload.automatic:
+            raise HTTPException(422, "Automatic diagnosis requires deep mode")
+        if payload.allow_llm:
+            _confirmed(payload.confirmed)
+            return _call(get_job_manager().start, "diagnostic-analysis",
+                         lambda cancel: diagnostics.legacy(payload, cancel), exclusive=False)
+        return diagnostics.legacy(payload, threading.Event())
+    from Tools.APIServer.provider_routes import _web_caller
+    _web_caller(request)
+    if payload.automatic and payload.mode != "deep":
+        raise HTTPException(422, "Automatic diagnosis requires deep mode")
+    if payload.mode == "local":
+        return _diagnostic_call(diagnostics.run_local, payload)
+    if payload.mode == "check":
+        return _diagnostic_call(diagnostics.check, payload, threading.Event())
+    return _diagnostic_call(diagnostics.start, payload)
 
 
 @router.get("/recent-projects", response_model=RecentProjectsResponse, responses=ERROR_RESPONSES)

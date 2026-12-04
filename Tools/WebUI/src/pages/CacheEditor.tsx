@@ -39,7 +39,7 @@ export function CacheEditor({ api, taskId, task, projectReference, active = true
   const [selection, setSelection] = useState<CacheSelection>(initialSelection);
   const [query, setQuery] = useState('');
   const [pageStatus, setPageStatus] = useState('');
-  const cache = useCachePage(api, projectPath, variant, selection, active);
+  const cache = useCachePage(api, projectPath, variant, selection, active, taskId || undefined);
   const runtime = useTasks(api, active);
   const [draft, setDraft] = useState<EditDraft>();
   const [saving, setSaving] = useState(false);
@@ -126,7 +126,7 @@ export function CacheEditor({ api, taskId, task, projectReference, active = true
     }));
     const bodyEdits = edits.length ? edits : [{ file_path: draft.original.file_path, text_index: draft.original.text_index, status: draft.translation_status }];
     try {
-      await api.request('/review/cache/items', { method: 'PUT', body: { project_path: projectPath, cache_variant: variant,
+      await api.request('/review/cache/items', { method: 'PUT', diagnostic: { taskId, stage: 'cache-save', blocking: true }, body: { project_path: projectPath, cache_variant: variant,
         project_id: draft.original.project_id, expected_revision: draft.original.revision, edits: bodyEdits } });
       if (mounted.current) { setDraft(undefined); refresh(); notify(t('gui.cacheEditor.saved')); }
     } catch (failure) {

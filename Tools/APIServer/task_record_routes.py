@@ -9,7 +9,7 @@ from ModuleFolders.Service.TaskRuntime.jobs import JobConflict, get_job_manager
 from ModuleFolders.Service.TaskRuntime.manager import TaskManager
 from Tools.APIServer.provider_routes import _web_caller
 from Tools.APIServer.job_contracts import JobResponse
-from Tools.APIServer.responses import ERROR_RESPONSES
+from Tools.APIServer.responses import ERROR_RESPONSES, diagnostic_error_headers
 
 router = APIRouter(prefix="/api/task-records", tags=["task-records"])
 
@@ -47,15 +47,15 @@ def _call(function, *args):
     try:
         return function(*args)
     except (ConfigConflictError, JobConflict) as exc:
-        raise HTTPException(409, "The task, cache or configuration changed; reload before exporting") from exc
+        raise HTTPException(409, "The task, cache or configuration changed; reload before exporting", headers=diagnostic_error_headers(exc)) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(404, "The source or selected cache is missing; choose the project's output directory") from exc
+        raise HTTPException(404, "The source or selected cache is missing; choose the project's output directory", headers=diagnostic_error_headers(exc)) from exc
     except exports.SourceCacheMismatch as exc:
-        raise HTTPException(422, "The selected cache does not match the original input. Check both paths before exporting.") from exc
+        raise HTTPException(422, "The selected cache does not match the original input. Check both paths before exporting.", headers=diagnostic_error_headers(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, "Invalid export selection") from exc
     except OSError as exc:
-        raise HTTPException(503, "Execution records or project files are unavailable") from exc
+        raise HTTPException(503, "Execution records or project files are unavailable", headers=diagnostic_error_headers(exc)) from exc
 
 
 @router.get("", response_model=list[dict[str, Any]], responses=ERROR_RESPONSES)
@@ -89,7 +89,7 @@ def download_export(job_id: str, path: str, request: Request):
             raise FileNotFoundError(path)
         file = exports.download_file(job["result"], path)
     except (KeyError, FileNotFoundError) as exc:
-        raise HTTPException(404, "Export file is not available") from exc
+        raise HTTPException(404, "Export file is not available", headers=diagnostic_error_headers(exc)) from exc
     except OSError as exc:
-        raise HTTPException(503, "Unable to read the export file") from exc
+        raise HTTPException(503, "Unable to read the export file", headers=diagnostic_error_headers(exc)) from exc
     return FileResponse(file, filename=file.name, headers={"Cache-Control": "no-store"})

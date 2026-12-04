@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode } from 'react';
+import { DiagnosticBoundary } from './DiagnosticBoundary';
 import { PAGE_ORDER, type Page } from '../appearance/navigation';
 import type { PageMotion } from '../appearance/usePageMotion';
 
@@ -13,7 +14,7 @@ export function PageDeck({ page, motion, children }: { page: Page; motion: PageM
         const pageStyle: CSSProperties = { filter: `blur(${blur}px)`, opacity };
         return <div key={id} className={`page-slot ${id === page ? 'is-current' : ''}`} style={pageStyle}
           data-page={id} inert={id !== page} aria-hidden={id !== page}>
-          {children[id]}
+          <DiagnosticBoundary scope={id} resetKey={page}>{children[id]}</DiagnosticBoundary>
         </div>;
       })}
     </div>
