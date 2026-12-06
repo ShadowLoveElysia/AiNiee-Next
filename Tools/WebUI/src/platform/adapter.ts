@@ -5,6 +5,14 @@ export interface PreferenceStorage {
   setItem(key: string, value: string): void;
 }
 
+export interface PlatformWindow {
+  minimize(): Promise<void>;
+  maximize(): Promise<void>;
+  close(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  startDragging(): Promise<void>;
+}
+
 export interface PlatformAdapter {
   environment: 'browser' | 'tauri';
   transport: RequestTransport;
@@ -17,7 +25,7 @@ export interface PlatformAdapter {
   selectFile?: () => Promise<string | null>;
   selectDirectory?: () => Promise<string | null>;
   openOutput?: (path: string) => Promise<void>;
-  window?: { minimize(): Promise<void>; maximize(): Promise<void>; close(): Promise<void> };
+  window?: PlatformWindow;
 }
 
 export const browserPlatform: PlatformAdapter = {
@@ -29,3 +37,34 @@ export const browserPlatform: PlatformAdapter = {
   },
   capabilities: { nativeFiles: false, openOutput: false, windowControls: false },
 };
+
+interface TauriWindow {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  close(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  startDragging(): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    __TAURI__?: { window?: { getCurrentWindow(): TauriWindow } };
+  }
+}
+
+export function getPlatformAdapter(): PlatformAdapter {
+  const native = window.__TAURI__?.window?.getCurrentWindow();
+  if (!native) return browserPlatform;
+  return {
+    ...browserPlatform,
+    environment: 'tauri',
+    capabilities: { ...browserPlatform.capabilities, windowControls: true },
+    window: {
+      minimize: () => native.minimize(),
+      maximize: () => native.toggleMaximize(),
+      close: () => native.close(),
+      isMaximized: () => native.isMaximized(),
+      startDragging: () => native.startDragging(),
+    },
+  };
+}

@@ -63,9 +63,12 @@ def resolve_task_worker_python(project_root: str, platform_name: str | None = No
         environments = [root / (".venv-win" if windows else ".venv")]
     relative_python = Path("Scripts/python.exe" if windows else "bin/python")
     for candidate in environments:
-        executable = candidate / relative_python
-        if executable.is_file() and os.access(executable, os.X_OK):
-            return str(executable)
+        executables = [candidate / relative_python]
+        if environment and windows:
+            executables.append(candidate / "python.exe")
+        for executable in executables:
+            if executable.is_file() and os.access(executable, os.X_OK):
+                return str(executable)
     raise FileNotFoundError("Task worker Python environment not found: " + ", ".join(str(item / relative_python) for item in environments))
 
 

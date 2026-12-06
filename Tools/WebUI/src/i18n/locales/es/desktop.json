@@ -1,0 +1,7 @@
+{
+  "gui.desktop.windowControls": "Controles de ventana",
+  "gui.desktop.minimize": "Minimizar",
+  "gui.desktop.maximize": "Maximizar",
+  "gui.desktop.restore": "Restaurar ventana",
+  "gui.desktop.controlFailed": "No se pudo realizar la acción. Inténtalo de nuevo."
+}

@@ -1,0 +1,7 @@
+{
+  "gui.desktop.windowControls": "Управление окном",
+  "gui.desktop.minimize": "Свернуть",
+  "gui.desktop.maximize": "Развернуть",
+  "gui.desktop.restore": "Восстановить окно",
+  "gui.desktop.controlFailed": "Не удалось выполнить действие. Повторите попытку."
+}

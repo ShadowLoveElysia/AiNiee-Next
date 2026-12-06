@@ -10,6 +10,10 @@ AiNiee-Next 是一个基于大语言模型的批量翻译工具，支持小说�
 
 ---
 
+## Windows 桌面 GUI
+
+Windows 桌面版采用 Tauri 2 和新 WebUI，提供解压即用的便携 ZIP 与 NSIS 安装 EXE，均通过 `AiNiee-Next.exe` 启动。自绘圆角窗口、标题栏和窗口按钮沿用 WebUI 的浅色／深色主题。构建和下载说明见 [Windows GUI](Tools/TauriShell/README.md)。
+
 ## 快速开始
 
 ### 1. 安装基础环境

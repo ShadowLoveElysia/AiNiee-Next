@@ -1,0 +1,12 @@
+{
+  "name": "ainiee-tauri-shell",
+  "version": "2.7.5",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build --bundles nsis"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

@@ -20,22 +20,51 @@ const navigation = {
 
 export function Sidebar({ page, mode, position }: { page: Page; mode: SidebarMode; position: number }) {
   const sidebar = useRef<HTMLElement>(null);
-  const [temporaryOpen, setTemporaryOpen] = useState(false);
+  const keyboardNavigation = useRef(false);
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocused, setKeyboardFocused] = useState(false);
+  const [touchExpanded, setTouchExpanded] = useState(false);
+  const temporaryOpen = hovered || keyboardFocused || touchExpanded;
   const open = mode === 'fixed' || temporaryOpen;
   useEffect(() => {
-    setTemporaryOpen(false);
-    const closeOutside = (event: PointerEvent) => {
-      if (!sidebar.current?.contains(event.target as Node | null)) setTemporaryOpen(false);
+    const reset = () => {
+      keyboardNavigation.current = false;
+      setHovered(false);
+      setKeyboardFocused(false);
+      setTouchExpanded(false);
     };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
+    reset();
+    const onPointerDown = (event: PointerEvent) => {
+      keyboardNavigation.current = false;
+      setKeyboardFocused(false);
+      const inside = sidebar.current?.contains(event.target as Node | null);
+      setTouchExpanded(!!inside && event.pointerType === 'touch');
+      setHovered(!!inside && event.pointerType !== 'touch');
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      keyboardNavigation.current = true;
+      if (sidebar.current?.contains(document.activeElement)) setKeyboardFocused(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', reset);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', reset);
+    };
   }, [mode]);
 
   return <aside ref={sidebar} className={`sidebar ${open ? 'is-open' : ''}`} aria-label={t('gui.nav.main')} data-mode={mode}
-    onPointerDown={() => setTemporaryOpen(true)}
-    onFocusCapture={() => setTemporaryOpen(true)}
+    onPointerEnter={(event) => { if (event.pointerType !== 'touch') setHovered(true); }}
+    onPointerLeave={(event) => { if (event.pointerType !== 'touch') setHovered(false); }}
+    onFocusCapture={() => { if (keyboardNavigation.current) setKeyboardFocused(true); }}
     onBlurCapture={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTemporaryOpen(false);
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        setKeyboardFocused(false);
+        setTouchExpanded(false);
+      }
     }}>
     <a className="brand" href="#/translate" aria-label={t('gui.nav.brandTranslate')} title="AiNiee-Next">
       <span className="brand-symbol"><img src="/logo.jpg" alt="AiNiee-Next" /></span>

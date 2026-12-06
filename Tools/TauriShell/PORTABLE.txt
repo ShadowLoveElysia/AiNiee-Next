@@ -1,0 +1,16 @@
+AiNiee-Next Windows GUI (Tauri 2)
+
+Extract the entire ZIP, then double-click AiNiee-Next.exe.
+Keep the backend folder next to the executable. Python and Node.js do not
+need to be installed separately.
+
+Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime.
+If WebView2 is missing, use the setup EXE, which installs the runtime when needed.
+The installer may need an internet connection to download WebView2.
+
+Settings, profiles, and task history are stored under the current user's
+Local AppData directory, in the app's backend/Resource folder. This also
+preserves your settings when upgrading or moving the portable executable.
+The portable package and installed app share the same user data.
+
+Close the window to stop this app's backend and its owned tasks.

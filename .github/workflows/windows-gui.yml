@@ -1,0 +1,167 @@
+name: Windows GUI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - '.github/workflows/windows-gui.yml'
+      - 'Tools/TauriShell/**'
+      - 'Tools/WebUI/**'
+      - 'Tools/APIServer/**'
+      - 'Tools/MCPServer/**'
+      - 'Tools/Skills/**'
+      - 'Tools/Agent/**'
+      - 'Tools/Bootstrap/**'
+      - 'Tools/Converters/**'
+      - 'Tools/Ebook/**'
+      - 'ModuleFolders/**'
+      - 'PluginScripts/**'
+      - 'Resource/**'
+      - 'I18N/**'
+      - 'ainiee_cli.py'
+      - 'pyproject.toml'
+  pull_request:
+    paths:
+      - '.github/workflows/windows-gui.yml'
+      - 'Tools/TauriShell/**'
+      - 'Tools/WebUI/**'
+      - 'Tools/APIServer/**'
+      - 'ModuleFolders/**'
+      - 'PluginScripts/**'
+      - 'Resource/**'
+      - 'I18N/**'
+      - 'ainiee_cli.py'
+      - 'pyproject.toml'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-gui-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      UV_LINK_MODE: copy
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Tools/WebUI/package-lock.json
+            Tools/TauriShell/package-lock.json
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.12.5'
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Tools/TauriShell/src-tauri -> target
+
+      - name: Build the new WebUI
+        run: |
+          npm ci --prefix Tools/WebUI
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build --prefix Tools/WebUI
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix Tools/TauriShell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare a standalone Python backend
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP 'gui-python'
+          uv python install 3.12 --install-dir $installDir --no-bin --no-registry --no-config
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $runtimes = @(Get-ChildItem -LiteralPath $installDir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'python.exe') })
+          if ($runtimes.Count -ne 1) { throw 'Expected one standalone Python runtime' }
+          $runtime = $runtimes[0].FullName
+          $python = Join-Path $runtime 'python.exe'
+          uv pip install --python $python --system --break-system-packages --link-mode copy --no-config --no-sources --default-index https://pypi.org/simple -r pyproject.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv pip check --python $python --no-config
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python Tools/TauriShell/prepare_windows.py --runtime-source $runtime --revision $env:GITHUB_SHA --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the Rust shell
+        run: cargo fmt --manifest-path Tools/TauriShell/src-tauri/Cargo.toml -- --check
+
+      - name: Build the desktop executable and installer
+        run: |
+          $config = Join-Path $env:GITHUB_WORKSPACE 'tmp/windows-gui/tauri-build.conf.json'
+          npm run build --prefix Tools/TauriShell -- --config $config -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Assemble the portable package
+        run: |
+          $package = Join-Path $env:GITHUB_WORKSPACE 'tmp/windows-gui'
+          $portable = Join-Path $package 'AiNiee-Next-Windows-x64-portable'
+          New-Item -ItemType Directory -Path $portable | Out-Null
+          Copy-Item -LiteralPath 'Tools/TauriShell/src-tauri/target/release/AiNiee-Next.exe' -Destination $portable
+          Copy-Item -LiteralPath (Join-Path $package 'backend') -Destination $portable -Recurse
+          Copy-Item -LiteralPath 'Tools/TauriShell/PORTABLE.txt' -Destination (Join-Path $portable 'README.txt')
+          $installers = @(Get-ChildItem -LiteralPath 'Tools/TauriShell/src-tauri/target/release/bundle/nsis' -Filter '*.exe')
+          if ($installers.Count -ne 1) { throw 'Expected one NSIS installer' }
+          Copy-Item -LiteralPath $installers[0].FullName -Destination (Join-Path $package 'AiNiee-Next-Windows-x64-setup.exe')
+          # Python's ZIP64 support also handles large backend dependency files.
+          & (Join-Path $package 'backend/runtime/python.exe') -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], sys.argv[3])" (Join-Path $package 'AiNiee-Next-Windows-x64-portable') $package 'AiNiee-Next-Windows-x64-portable'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $deliverables = @('AiNiee-Next-Windows-x64-portable.zip', 'AiNiee-Next-Windows-x64-setup.exe')
+          $checksums = foreach ($file in $deliverables) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $package $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file"
+          }
+          $checksums | Set-Content -LiteralPath (Join-Path $package 'SHA256SUMS.txt') -Encoding utf8
+
+      - name: Upload Windows GUI packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiNiee-Next-Windows-x64
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          path: |
+            tmp/windows-gui/AiNiee-Next-Windows-x64-portable.zip
+            tmp/windows-gui/AiNiee-Next-Windows-x64-setup.exe
+            tmp/windows-gui/SHA256SUMS.txt
+
+  release:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AiNiee-Next-Windows-x64
+          path: windows-gui
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          fail_on_unmatched_files: true
+          files: |
+            windows-gui/*.zip
+            windows-gui/*.exe
+            windows-gui/SHA256SUMS.txt

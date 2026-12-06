@@ -1,0 +1,7 @@
+{
+  "gui.desktop.windowControls": "ウィンドウ操作",
+  "gui.desktop.minimize": "最小化",
+  "gui.desktop.maximize": "最大化",
+  "gui.desktop.restore": "元のサイズに戻す",
+  "gui.desktop.controlFailed": "ウィンドウ操作に失敗しました。再試行してください。"
+}

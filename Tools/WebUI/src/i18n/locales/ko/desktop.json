@@ -1,0 +1,7 @@
+{
+  "gui.desktop.windowControls": "창 제어",
+  "gui.desktop.minimize": "최소화",
+  "gui.desktop.maximize": "최대화",
+  "gui.desktop.restore": "창 복원",
+  "gui.desktop.controlFailed": "창 작업에 실패했습니다. 다시 시도하세요."
+}

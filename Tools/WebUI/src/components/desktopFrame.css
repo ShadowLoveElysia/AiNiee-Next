@@ -1,0 +1,45 @@
+:root[data-platform="tauri"] {
+  --desktop-gutter: 8px;
+  --desktop-titlebar-height: 32px;
+  --desktop-radius: 16px;
+  background: transparent;
+}
+html[data-platform="tauri"]:has(.desktop-canvas.is-maximized) { --desktop-gutter: 0px; --desktop-radius: 0px; }
+html[data-platform="tauri"] body, html[data-platform="tauri"] #root { height: 100dvh; overflow: hidden; background: transparent; }
+.desktop-canvas { height: 100dvh; padding: var(--desktop-gutter); }
+.desktop-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--desktop-radius);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+.desktop-canvas.is-maximized .desktop-frame { border: 0; box-shadow: none; }
+.desktop-titlebar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 var(--desktop-titlebar-height);
+  min-width: 0;
+  background: var(--bg);
+  user-select: none;
+}
+.desktop-drag-region { display: flex; align-items: center; align-self: stretch; gap: 9px; flex: 1; min-width: 0; padding: 0 12px; }
+.desktop-drag-region img { width: 20px; height: 20px; border-radius: 6px; pointer-events: none; }
+.desktop-drag-region span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; letter-spacing: .15px; pointer-events: none; }
+.desktop-window-controls { display: flex; align-self: stretch; gap: 3px; padding: 3px; }
+.desktop-window-controls button { width: 38px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.desktop-window-controls button:hover { background: var(--green-soft); color: var(--text); }
+.desktop-window-controls .desktop-close:hover { background: var(--danger-bg); color: var(--danger); }
+.desktop-window-controls button:focus-visible { outline-offset: -3px; }
+.desktop-control-error { max-width: 240px; padding: 0 12px; font-size: 12px; color: var(--danger); }
+.desktop-content { flex: 1; min-height: 0; position: relative; overflow: hidden; contain: layout paint; }
+.desktop-content .app-shell { height: 100%; min-height: 100%; }
+.desktop-content .app-shell:not(.has-fixed-sidebar) { transition: padding-left 170ms ease; }
+.desktop-content .app-shell:has(.sidebar[data-mode="auto"].is-open) { padding-left: 216px; }
+.desktop-content .app-shell:not(.has-fixed-sidebar) :is(.live-page, .automation-page) { margin-left: auto; }
+.desktop-content #main-content, .desktop-content .page-viewport, .desktop-content .live-prompter { height: 100%; }
+html[data-platform="tauri"] dialog { max-height: calc(100dvh - var(--desktop-gutter) * 2 - var(--desktop-titlebar-height) - 32px); }
+html[data-platform="tauri"] dialog::backdrop { clip-path: inset(var(--desktop-gutter) round var(--desktop-radius)); }

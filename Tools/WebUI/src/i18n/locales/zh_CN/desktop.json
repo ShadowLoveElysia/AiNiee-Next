@@ -1,0 +1,7 @@
+{
+  "gui.desktop.windowControls": "窗口控件",
+  "gui.desktop.minimize": "最小化",
+  "gui.desktop.maximize": "最大化",
+  "gui.desktop.restore": "还原窗口",
+  "gui.desktop.controlFailed": "窗口操作失败，请重试"
+}

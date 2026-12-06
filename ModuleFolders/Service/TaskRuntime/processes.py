@@ -22,7 +22,10 @@ def mark_worker_environment(env: dict, *, nested: bool = False) -> str:
 
 def launch_options() -> dict:
     if os.name == "nt":
-        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP
+        if os.environ.get("AINIEE_DESKTOP") == "1":
+            flags |= subprocess.CREATE_NO_WINDOW
+        return {"creationflags": flags}
     return {"start_new_session": True}
 
 
