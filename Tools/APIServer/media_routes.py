@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 
 from Tools.APIServer.media_contracts import (
     MediaDesktopCapabilities, MediaOverlayRequest, MediaOverlayResponse,
-    MediaDiagnosticsResponse, MediaHistoryResponse, MediaJobResponse, MediaModelsResponse, MediaPreferencesResponse,
+    MediaDiagnosticsResponse, MediaFontsResponse, MediaHistoryResponse, MediaJobResponse, MediaModelsResponse, MediaPreferencesResponse,
     MediaPreferencesSaved, MediaPreferencesUpdate, MediaRecordingRequest, MediaRuntimeRequest,
     MediaRuntimeResponse, MediaSessionRequest, MediaSessionResponse, MediaSuccess,
     MediaTextRequest, MediaTextResponse,
@@ -100,6 +100,12 @@ def get_media_models():
 def get_media_runtime():
     from ModuleFolders.Service.TaskRuntime.media import runtime_status
     return _call(runtime_status)
+
+
+@router.get("/fonts", response_model=MediaFontsResponse, responses=ERROR_RESPONSES)
+def get_media_fonts():
+    from ModuleFolders.Media.fonts import installed_font_families
+    return {"fonts": _call(installed_font_families)}
 
 
 @router.get("/desktop/capabilities", response_model=MediaDesktopCapabilities, responses=ERROR_RESPONSES)

@@ -41,6 +41,10 @@ class MediaModelsResponse(BaseModel):
     recognition: list[MediaModel]
 
 
+class MediaFontsResponse(BaseModel):
+    fonts: list[str]
+
+
 class MediaRuntimeResponse(BaseModel):
     python: str
     managed_python: str

@@ -46,6 +46,13 @@
 .live-recording, .live-overlay-toggles label { display: flex; align-items: center; gap: 9px; font-size: 13px; }
 .live-overlay-toggles { display: flex; gap: 24px; flex-wrap: wrap; margin: 20px 0 12px; }
 .live-overlay-permission { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; }
+.live-font-picker { width: 100%; }
+.live-font-picker .provider-model-menu { left: 0; right: 0; width: 100%; min-width: 0; max-width: none; }
+.live-font-picker .provider-model-trigger > svg, .live-font-picker .provider-model-option > svg { flex-shrink: 0; }
+.live-font-picker .provider-model-option > span { min-width: 0; }
+.live-font-option { display: grid; gap: 5px; min-width: 0; }
+.live-font-name { overflow-wrap: anywhere; }
+.live-font-sample { font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
 .live-color { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; font-size: 13px; }
 .live-color input { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .live-runtime-paths { font-size: 12px; display: grid; gap: 12px; }

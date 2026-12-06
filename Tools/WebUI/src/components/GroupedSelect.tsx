@@ -4,9 +4,10 @@ import { Check, ChevronDown, Plus } from 'lucide-react';
 export interface SelectGroup { label: string; options: { value: string; label: string }[] }
 
 export function GroupedSelect({ id, label, value, groups, placeholder, disabled = false, active = true, onSelect,
-  onCreate, createLabel, trailing, className = '', triggerContent, triggerRef: suppliedRef }: {
+  onCreate, createLabel, trailing, renderOption, className = '', triggerContent, triggerRef: suppliedRef }: {
   id?: string; label: string; value: string; groups: SelectGroup[]; placeholder?: string; disabled?: boolean; active?: boolean;
   onSelect: (value: string) => void; onCreate?: () => void; createLabel?: string; trailing?: (value: string) => ReactNode;
+  renderOption?: (value: string, label: string) => ReactNode;
   className?: string; triggerContent?: ReactNode; triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const [open, setOpen] = useState(false);
@@ -37,7 +38,7 @@ export function GroupedSelect({ id, label, value, groups, placeholder, disabled 
       <div role="listbox" aria-label={label}>{groups.map((group) => <div className="provider-model-group" role="group" aria-label={group.label} key={group.label}>
         <span className="provider-model-group-label">{group.label}</span>{group.options.map((option) => <div key={option.value} role="option" aria-selected={value === option.value}
           className={`provider-model-option-row ${value === option.value ? 'is-selected' : ''}`}><button type="button" className="provider-model-option" title={option.label}
-            onClick={() => { onSelect(option.value); setOpen(false); trigger.current?.focus(); }}><span>{option.label}</span>{value === option.value && <Check size={14} />}</button>{trailing?.(option.value)}</div>)}</div>)}</div>
+            onClick={() => { onSelect(option.value); setOpen(false); trigger.current?.focus(); }}><span>{renderOption ? renderOption(option.value, option.label) : option.label}</span>{value === option.value && <Check size={14} />}</button>{trailing?.(option.value)}</div>)}</div>)}</div>
     </div>}
   </div>;
 }

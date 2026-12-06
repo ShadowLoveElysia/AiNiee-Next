@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Monitor, ShieldCheck } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, Monitor, ShieldCheck } from 'lucide-react';
 import { GlossaryDialog } from './GlossaryDialog';
+import { GroupedSelect } from './GroupedSelect';
 import { Feedback } from './Feedback';
 import { LivePreference, type LiveControlProps } from './LiveControls';
 import type { LiveOverlayStyle } from '../api/liveContracts';
@@ -14,9 +15,12 @@ export function liveAppearance(draft: Record<string, unknown>): LiveOverlayStyle
 
 export function LiveAppearance({ store, draft, setDraft, onValidityChange, active, invalid = false }: Omit<LiveControlProps, 'prepare'> & { active: boolean; invalid?: boolean }) {
   const [grant, setGrant] = useState(false);
+  const fontId = useId();
   useEffect(() => { if (!active) setGrant(false); }, [active]);
   const capabilities = store.desktop.data;
   const overlay = store.overlay.data;
+  const fonts = store.fonts.data?.fonts || [];
+  const fontFamily = String(draft.font_family || '');
   const disabled = store.readOnly || !!store.pending;
   const nativeDisabled = disabled || !capabilities?.supported || !capabilities.local_request || (store.session?.mode === 'video' && store.session.running);
   const field = (name: string, key: string) => <LivePreference key={name} {...{ store, draft, setDraft, name, onValidityChange }} label={t(key)} disabled={disabled} />;
@@ -41,7 +45,23 @@ export function LiveAppearance({ store, draft, setDraft, onValidityChange, activ
       {field('show_source', 'media_bilingual')}{field('font_bold', 'media_bold')}
       {field('opacity', 'media_opacity')}{field('font_size', 'media_font_size')}
       {field('width', 'media_width')}{field('height', 'media_height')}
-      {field('font_family', 'media_font_family')}{field('stroke_width', 'media_stroke_width')}
+      <div className="schema-field" data-setting-key="font_family">
+        <div className="schema-field-label"><label htmlFor={fontId}>{t('media_font_family')}</label></div>
+        <div className="schema-field-control" aria-busy={store.fonts.loading}>
+          <GroupedSelect id={fontId} label={t('media_font_family')} value={fontFamily} active={active}
+            className="live-font-picker" disabled={disabled || !fonts.length}
+            onSelect={(font) => setDraft((current) => ({ ...current, font_family: font }))}
+            groups={[{ label: t('media_font_family'), options: [
+              ...(!fonts.includes(fontFamily) ? [{ value: fontFamily, label: fontFamily || t('gui.controls.notSet') }] : []),
+              ...fonts.map((font) => ({ value: font, label: font })),
+            ] }]}
+            triggerContent={<><span style={{ fontFamily: fontFamily ? JSON.stringify(fontFamily) : undefined }}>{fontFamily || t('gui.controls.notSet')}</span><ChevronDown size={16} aria-hidden="true" /></>}
+            renderOption={(font, label) => <span className="live-font-option"><span className="live-font-name">{label}</span>
+              <span className="live-font-sample" style={{ fontFamily: font ? JSON.stringify(font) : undefined }} aria-hidden="true">{t('media_font_family')} Aa 123</span></span>} />
+          {store.fonts.loading && <p className="muted live-hint" role="status">{t('gui.common.loading')}</p>}
+          {store.fonts.error && <Feedback message={store.fonts.error} retry={store.fonts.retry} />}
+        </div>
+      </div>{field('stroke_width', 'media_stroke_width')}
       {(['translation_color', 'source_color', 'background_color', 'stroke_color'] as const).map((name) => <label key={name} className="live-color">{t(`media_${name}`)}<input type="color" value={String(draft[name] || '#ffffff')} disabled={disabled}
         onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))} /></label>)}
     </div>

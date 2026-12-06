@@ -15,6 +15,10 @@ export interface LiveSettings {
   schema: Record<string, LiveSettingsField>;
 }
 
+export interface LiveFonts {
+  fonts: string[];
+}
+
 export interface LiveModel {
   key: string; name: string; repo: string; revision: string; directory: string; backend: string;
   download_gb: number; present: boolean;

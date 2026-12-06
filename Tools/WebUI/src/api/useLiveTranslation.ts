@@ -4,7 +4,7 @@ import { useResource } from './useResource';
 import type { RuntimeIdentity, SystemMode } from './contracts';
 import { invalidateLiveProbe, liveProbeGeneration, liveProbeKey, liveProbePython, readLiveProbe, writeLiveProbe } from './liveProbeCache';
 import type {
-  LiveApplication, LiveDesktopCapabilities, LiveEvent, LiveHistory, LiveJob, LiveMode, LiveModels, LiveOverlay, LiveOverlayUpdate,
+  LiveApplication, LiveDesktopCapabilities, LiveEvent, LiveFonts, LiveHistory, LiveJob, LiveMode, LiveModels, LiveOverlay, LiveOverlayUpdate,
   LiveRuntime, LiveRuntimeAction, LiveRuntimeOptions, LiveSession, LiveSessionOptions, LiveSettings, LiveTextRequest,
 } from './liveContracts';
 import { t } from '../i18n';
@@ -17,6 +17,7 @@ function mergeEvents(previous: LiveEvent[], incoming: LiveEvent[], reset: boolea
 
 export function useLiveTranslation(api: ApiClient, active: boolean) {
   const settings = useResource<LiveSettings>(api, '/media/settings', active);
+  const fonts = useResource<LiveFonts>(api, '/media/fonts', active);
   const models = useResource<LiveModels>(api, '/media/models', active);
   const modelsDataRef = useRef(models.data); modelsDataRef.current = models.data;
   const probeCatalog = useRef<{ data?: LiveModels; loading: boolean } | undefined>(undefined);
@@ -355,12 +356,12 @@ export function useLiveTranslation(api: ApiClient, active: boolean) {
     });
   };
   const refresh = () => {
-    settings.retry(); models.retry(); runtime.retry(); mode.retry(); desktop.retry();
+    settings.retry(); fonts.retry(); models.retry(); runtime.retry(); mode.retry(); desktop.retry();
     overlay.retry();
     refreshSession();
   };
   return {
-    api, settings, models, runtime, mode, desktop, overlay, devices, applications,
+    api, settings, fonts, models, runtime, mode, desktop, overlay, devices, applications,
     session, sessionError, sessionLoading, job, jobError, latestProbe, probeModelsPending, probeFor, probeKey, probeJobKey,
     history, historyError, historyLoading, pending, actionError, overlayActionError, readOnly, busy: !!pending,
     start, stop, saveSettings, runRuntime, stopJob, setRecording, translateText, cancelText,
