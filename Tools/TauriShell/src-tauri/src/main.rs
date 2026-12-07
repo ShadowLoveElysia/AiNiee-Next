@@ -103,7 +103,7 @@ fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
     .transparent(true)
     .shadow(false)
     .background_color(tauri::window::Color(0, 0, 0, 0))
-    .drag_and_drop(false)
+    .disable_drag_drop_handler()
     .on_navigation(|url| {
         url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(18791)
     })
