@@ -4,26 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - '.github/workflows/windows-gui.yml'
-      - 'Tools/TauriShell/**'
-      - 'Tools/WebUI/**'
-      - 'Tools/APIServer/**'
-      - 'Tools/MCPServer/**'
-      - 'Tools/Skills/**'
-      - 'Tools/Agent/**'
-      - 'Tools/Bootstrap/**'
-      - 'Tools/Converters/**'
-      - 'Tools/Ebook/**'
-      - 'ModuleFolders/**'
-      - 'PluginScripts/**'
-      - 'Resource/**'
-      - 'I18N/**'
-      - 'ainiee_cli.py'
-      - 'pyproject.toml'
   pull_request:
     paths:
       - '.github/workflows/windows-gui.yml'
+      - '.github/workflows/gui-publish.yml'
       - 'Tools/TauriShell/**'
       - 'Tools/WebUI/**'
       - 'Tools/APIServer/**'
@@ -40,11 +24,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-gui-${{ github.event_name }}-${{ github.ref }}
+  group: windows-gui-${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'release' }}
 
 jobs:
   build:
+    if: github.event_name != 'release' || (github.event.release.tag_name != 'web-dist-gui-dev-build' && github.event.release.tag_name != 'dev-build')
+    outputs:
+      commit: ${{ steps.metadata.outputs.commit }}
+      channel: ${{ steps.metadata.outputs.channel }}
+      publish_tag: ${{ steps.metadata.outputs.publish_tag }}
     runs-on: windows-2022
     timeout-minutes: 90
     defaults:
@@ -56,6 +45,18 @@ jobs:
       UV_LINK_MODE: copy
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Resolve the exact update revision and release version
+        id: metadata
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python Tools/TauriShell/update_assets.py context
 
       - uses: actions/setup-node@v4
         with:
@@ -89,19 +90,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Prepare a standalone Python backend
+        id: runtime
         run: |
           $installDir = Join-Path $env:RUNNER_TEMP 'gui-python'
           uv python install 3.12 --install-dir $installDir --no-bin --no-registry --no-config
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $runtimes = @(Get-ChildItem -LiteralPath $installDir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'python.exe') })
-          if ($runtimes.Count -ne 1) { throw 'Expected one standalone Python runtime' }
-          $runtime = $runtimes[0].FullName
-          $python = Join-Path $runtime 'python.exe'
+          python Tools/TauriShell/runtime_paths.py --install-dir $installDir --github-output $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install core dependencies and verify the standalone backend
+        env:
+          DESKTOP_PYTHON: ${{ steps.runtime.outputs.python }}
+          DESKTOP_RUNTIME: ${{ steps.runtime.outputs.runtime }}
+        run: |
+          $runtime = $env:DESKTOP_RUNTIME
+          $python = $env:DESKTOP_PYTHON
           uv pip install --python $python --system --break-system-packages --link-mode copy --no-config --no-sources --default-index https://pypi.org/simple -r pyproject.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv pip check --python $python --no-config
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $python Tools/TauriShell/prepare_windows.py --runtime-source $runtime --revision $env:GITHUB_SHA --check
+          & $python Tools/TauriShell/prepare_windows.py --runtime-source $runtime --revision (git rev-parse HEAD) --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check the Rust shell
@@ -109,6 +117,8 @@ jobs:
 
       - name: Build the desktop executable and installer
         run: |
+          python Tools/TauriShell/update_assets.py clean-native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $config = Join-Path $env:GITHUB_WORKSPACE 'tmp/windows-gui/tauri-build.conf.json'
           npm run build --prefix Tools/TauriShell -- --config $config -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -134,6 +144,11 @@ jobs:
           }
           $checksums | Set-Content -LiteralPath (Join-Path $package 'SHA256SUMS.txt') -Encoding utf8
 
+      - name: Write the desktop update manifest
+        env:
+          UPDATE_CHANNEL: ${{ steps.metadata.outputs.channel }}
+        run: python Tools/TauriShell/update_assets.py desktop --output tmp/windows-gui --channel $env:UPDATE_CHANNEL
+
       - name: Upload Windows GUI packages
         uses: actions/upload-artifact@v4
         with:
@@ -145,23 +160,53 @@ jobs:
             tmp/windows-gui/AiNiee-Next-Windows-x64-portable.zip
             tmp/windows-gui/AiNiee-Next-Windows-x64-setup.exe
             tmp/windows-gui/SHA256SUMS.txt
+            tmp/windows-gui/gui-update-manifest.json
+
+  web-update:
+    if: github.event_name != 'release' || (github.event.release.tag_name != 'web-dist-gui-dev-build' && github.event.release.tag_name != 'dev-build')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve the exact update revision and release version
+        id: metadata
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python Tools/TauriShell/update_assets.py context
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Tools/WebUI/package-lock.json
+      - name: Build the new WebUI
+        run: |
+          npm ci --prefix Tools/WebUI
+          npm run build --prefix Tools/WebUI
+      - name: Bundle source and compiled new WebUI
+        env:
+          UPDATE_CHANNEL: ${{ steps.metadata.outputs.channel }}
+        run: python Tools/TauriShell/update_assets.py web --output tmp/webui-update --channel "$UPDATE_CHANNEL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AiNiee-Next-WebUI-update
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            tmp/webui-update/webui-update.zip
+            tmp/webui-update/webui-update-manifest.json
 
   release:
-    if: github.event_name == 'release'
-    needs: build
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && needs.build.outputs.publish_tag != ''
+    needs: [build, web-update]
     permissions:
       contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: AiNiee-Next-Windows-x64
-          path: windows-gui
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.release.tag_name }}
-          fail_on_unmatched_files: true
-          files: |
-            windows-gui/*.zip
-            windows-gui/*.exe
-            windows-gui/SHA256SUMS.txt
+    uses: ./.github/workflows/gui-publish.yml
+    with:
+      tag: ${{ needs.build.outputs.publish_tag }}
+      channel: ${{ needs.build.outputs.channel }}
+      commit: ${{ needs.build.outputs.commit }}

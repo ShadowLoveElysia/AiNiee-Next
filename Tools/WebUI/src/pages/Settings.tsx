@@ -14,6 +14,7 @@ import { ProfileManagement } from '../components/ProfileManagement';
 import '../components/management.css';
 import type { SettingDescription } from '../api/settingsContracts';
 import { LOCALES, t, type Locale } from '../i18n';
+import { AboutSettings } from '../components/AboutSettings';
 
 export function Settings({ api, active = true, preferences, update, storageError }: {
   api: ApiClient; active?: boolean; preferences: Preferences; update: (value: Partial<Preferences>) => void; storageError: boolean;
@@ -40,6 +41,8 @@ export function Settings({ api, active = true, preferences, update, storageError
   const appearanceKeywords = ['appearance', 'theme', 'systemTheme', 'lightTheme', 'darkTheme', 'sidebarMode', 'fixedSidebar', 'uiAnimations', 'interfaceLanguage']
     .map((key) => t(`gui.settings.${key}`)).concat([t('gui.common.automatic'), t('gui.common.enabled'), t('gui.common.disabled'), ...LOCALES.map((item) => item.label)]).join(' ').toLowerCase();
   const showAppearance = search ? appearanceKeywords.includes(search) : category === 'appearance';
+  const aboutKeywords = ['about', 'currentVersion', 'updateLevel', 'check', 'automatic'].map((key) => t(`gui.updates.${key}`)).join(' ').toLowerCase();
+  const showAbout = search ? aboutKeywords.includes(search) : category === 'about';
   const matchingTool = tools.some(({ title }) => title.toLowerCase().includes(search));
   const filtered = fields.filter((field) => search
     ? `${settingLabel(field)} ${settingDescription(field)} ${field.key}`.toLowerCase().includes(search)
@@ -109,6 +112,7 @@ export function Settings({ api, active = true, preferences, update, storageError
       {categories.map((name) => categoryButton(name, settingCategory(name), fields.some((field) => field.category === name && (field.key in settings.changes || !!invalid[field.key]))))}
       <div className="settings-nav-divider" />
       {tools.map(({ id, title }) => categoryButton(id, title))}
+      {categoryButton('about', t('gui.updates.about'))}
     </nav>
     <div className="settings-content">
     <div hidden={!showAppearance}>
@@ -168,7 +172,7 @@ export function Settings({ api, active = true, preferences, update, storageError
           {settings.undoCount > 0 && <button type="button" className="text-button" disabled={!settings.canUndo} onClick={() => void settings.undo()}><Undo2 size={15} />{t('gui.settings.undoLast')}<span className="muted">{t('gui.settings.undoCount', { count: settings.undoCount })}</span></button>}
           {(dirty > 0 || Object.values(invalid).some(Boolean)) && <button className="text-button" disabled={settings.saving} onClick={() => { settings.discard(); setInvalid({}); setEditorRevision((value) => value + 1); }}>{t('gui.settings.discardChanges')}</button>}
         </div>
-        {filtered.length === 0 && !showAppearance && !matchingTool && <p className="settings-no-results muted">{t('gui.settings.noResults')}</p>}
+        {filtered.length === 0 && !showAppearance && !matchingTool && !showAbout && <p className="settings-no-results muted">{t('gui.settings.noResults')}</p>}
         {categories.map((name) => <section className="settings-category" key={name} aria-label={settingCategory(name)} hidden={!filtered.some((field) => field.category === name)}>
           {search && <h3>{settingCategory(name)}</h3>}
           {fields.some((field) => field.category === name && platformSettings.has(field.key)) && <div className="field">
@@ -199,6 +203,7 @@ export function Settings({ api, active = true, preferences, update, storageError
     </section>
     </div>
     {!showRegistered && settings.error && <Feedback message={settings.error} retry={settings.conflict ? refresh : () => void settings.retrySave()} />}
+    <div hidden={!showAbout}><AboutSettings active={active && showAbout} disabled={settings.mode !== 'full'} /></div>
     <SettingsTools selected={category} search={search} api={api} active={active} disabled={settingsLocked} onConfigurationChanged={settings.refreshIfClean} />
     </div>
     </div>

@@ -10,6 +10,7 @@ const ROOT_FILES: &[&str] = &[
     "uv.lock",
     "build-info.json",
     "requirements-windows.txt",
+    "requirements-runtime.txt",
 ];
 
 #[derive(Deserialize)]
@@ -18,13 +19,15 @@ struct BuildInfo {
 }
 
 fn ordinary_path(path: &Path) -> io::Result<()> {
-    if path.exists() && fs::symlink_metadata(path)?.file_type().is_symlink() {
-        return Err(io::Error::new(
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "symbolic link in application workspace",
-        ));
+        )),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
     }
-    Ok(())
 }
 
 fn copy_tree(source: &Path, target: &Path, overwrite: bool) -> io::Result<()> {

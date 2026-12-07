@@ -19,6 +19,14 @@ class CancelledJob(RuntimeError):
     pass
 
 
+class JobFailure(RuntimeError):
+    """An operation failure whose explicitly authored message may reach the UI."""
+    def __init__(self, code: str, public_message: str):
+        super().__init__(public_message)
+        self.code = code
+        self.public_message = public_message
+
+
 class CommittedResult:
     """An irreversible final publication completed despite a late cancel request."""
     def __init__(self, value):
@@ -39,7 +47,7 @@ class JobManager:
         with self._lock:
             return any(record["state"]["running"] for record in self._records.values())
 
-    def start(self, kind, work, *, metadata=None, exclusive=True):
+    def start(self, kind, work, *, metadata=None, exclusive=True, with_progress=False):
         from .manager import TaskManager
         manager = TaskManager()
         with manager._lock, self._lock:
@@ -65,7 +73,7 @@ class JobManager:
                 "created_at": self._now(), "finished_at": None, "result": None, "error": None,
                 "metadata": split_sensitive_data(metadata or {})[0], "cancel_requested": False,
             }
-            record = {"state": state, "cancel": threading.Event(), "exclusive": exclusive}
+            record = {"state": state, "cancel": threading.Event(), "exclusive": exclusive, "with_progress": with_progress}
             self._records[job_id] = record
             thread = threading.Thread(target=self._run, args=(record, work), daemon=True, name=f"api-{kind}")
             record["thread"] = thread
@@ -85,17 +93,30 @@ class JobManager:
         try:
             if record["cancel"].is_set():
                 raise CancelledJob()
-            value = work(record["cancel"])
+            if record.get("with_progress"):
+                value = work(record["cancel"], lambda value: self._report_progress(record, value))
+            else:
+                value = work(record["cancel"])
             committed = isinstance(value, CommittedResult)
             result = split_sensitive_data(value.value if committed else value)[0]
         except CancelledJob:
             status = "stopped"
+        except JobFailure as exc:
+            status, error = "failed", {"code": exc.code, "message": exc.public_message[:1000]}
         except Exception as exc:
             status, error = "failed", {"code": type(exc).__name__, "message": "Operation failed; inspect the local diagnostic report."}
         with self._lock:
             if record["cancel"].is_set() and not committed:
                 status, result = "stopped", None
             record["state"].update(status=status, running=False, finished_at=self._now(), result=result, error=error)
+
+    def _report_progress(self, record, value):
+        if not isinstance(value, dict):
+            raise ValueError("Job progress must be an object")
+        allowed = {key: value[key] for key in ("stage", "completed", "total", "percent", "message") if key in value}
+        with self._lock:
+            if record["state"]["running"]:
+                record["state"]["progress"] = split_sensitive_data(allowed)[0]
 
     def status(self, job_id):
         with self._lock:

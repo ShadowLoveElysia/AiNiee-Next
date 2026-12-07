@@ -1,0 +1,170 @@
+name: macOS and Linux GUI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-unix.yml'
+      - '.github/workflows/gui-publish.yml'
+      - 'Tools/TauriShell/**'
+      - 'Tools/WebUI/**'
+      - 'Tools/APIServer/**'
+      - 'ModuleFolders/**'
+      - 'PluginScripts/**'
+      - 'Resource/**'
+      - 'I18N/**'
+      - 'ainiee_cli.py'
+      - 'pyproject.toml'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-unix-${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+jobs:
+  metadata:
+    if: github.event_name != 'release' || (github.event.release.tag_name != 'web-dist-gui-dev-build' && github.event.release.tag_name != 'dev-build')
+    runs-on: ubuntu-22.04
+    outputs:
+      commit: ${{ steps.metadata.outputs.commit }}
+      channel: ${{ steps.metadata.outputs.channel }}
+      publish_tag: ${{ steps.metadata.outputs.publish_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve update metadata
+        id: metadata
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python Tools/TauriShell/update_assets.py context
+
+  build:
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: macos
+            arch: arm64
+            bundles: app,dmg
+          - runner: ubuntu-22.04
+            platform: linux
+            arch: x64
+            bundles: appimage,deb
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      PYTHONDONTWRITEBYTECODE: '1'
+      UV_LINK_MODE: copy
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.platform == 'macos' && '14.0' || '' }}
+      NO_STRIP: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.metadata.outputs.commit }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stamp the release version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python Tools/TauriShell/update_assets.py context
+      - name: Install Linux build and runtime libraries
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev libgomp1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Tools/WebUI/package-lock.json
+            Tools/TauriShell/package-lock.json
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.12.5'
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gui-${{ matrix.platform }}-${{ matrix.arch }}
+          workspaces: Tools/TauriShell/src-tauri -> target
+      - name: Build the new WebUI
+        run: |
+          npm ci --prefix Tools/WebUI
+          npm run build --prefix Tools/WebUI
+          npm ci --prefix Tools/TauriShell
+      - name: Install and locate standalone Python
+        id: runtime
+        run: |
+          uv python install 3.12 --install-dir "$RUNNER_TEMP/gui-python" --no-bin --no-config
+          python Tools/TauriShell/runtime_paths.py --install-dir "$RUNNER_TEMP/gui-python" --github-output "$GITHUB_OUTPUT"
+      - name: Prepare and verify the standalone backend
+        env:
+          DESKTOP_PYTHON: ${{ steps.runtime.outputs.python }}
+          DESKTOP_RUNTIME: ${{ steps.runtime.outputs.runtime }}
+          BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
+          DESKTOP_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          "$DESKTOP_PYTHON" -c 'import os, platform; aliases={"arm64":{"arm64","aarch64"},"x64":{"x86_64","amd64"}}; assert platform.machine().lower() in aliases[os.environ["EXPECTED_ARCH"]], "Unexpected runtime architecture"'
+          platform_args=()
+          if [[ "$DESKTOP_PLATFORM" == "macos" ]]; then
+            platform_args=(--python-platform aarch64-apple-darwin)
+          fi
+          uv pip install "${platform_args[@]}" --python "$DESKTOP_PYTHON" --system --break-system-packages --link-mode copy --no-config --no-sources --default-index https://pypi.org/simple -r pyproject.toml
+          uv pip check --python "$DESKTOP_PYTHON" --no-config
+          "$DESKTOP_PYTHON" Tools/TauriShell/prepare_desktop.py --runtime-source "$DESKTOP_RUNTIME" --output tmp/desktop-gui/backend --revision "$BUILD_COMMIT" --check
+      - name: Build native desktop packages
+        env:
+          BUNDLE_FORMATS: ${{ matrix.bundles }}
+        run: |
+          cargo fmt --manifest-path Tools/TauriShell/src-tauri/Cargo.toml -- --check
+          python Tools/TauriShell/update_assets.py clean-native
+          config="$GITHUB_WORKSPACE/tmp/desktop-gui/tauri-build.conf.json"
+          npm run tauri --prefix Tools/TauriShell -- build --bundles "$BUNDLE_FORMATS" --config "$config" --no-sign -- --locked
+      - name: Verify and normalize native packages
+        env:
+          UPDATE_PLATFORM: ${{ matrix.platform }}
+          UPDATE_ARCH: ${{ matrix.arch }}
+          UPDATE_CHANNEL: ${{ needs.metadata.outputs.channel }}
+          BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
+        run: python Tools/TauriShell/update_assets.py native --bundle-root Tools/TauriShell/src-tauri/target/release/bundle --output tmp/native-deliver --platform "$UPDATE_PLATFORM" --arch "$UPDATE_ARCH" --channel "$UPDATE_CHANNEL" --commit "$BUILD_COMMIT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AiNiee-Next-native-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          path: tmp/native-deliver/*
+
+  release:
+    needs: [metadata, build]
+    if: github.event_name != 'pull_request' && needs.metadata.outputs.publish_tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/gui-publish.yml
+    with:
+      tag: ${{ needs.metadata.outputs.publish_tag }}
+      channel: ${{ needs.metadata.outputs.channel }}
+      commit: ${{ needs.metadata.outputs.commit }}

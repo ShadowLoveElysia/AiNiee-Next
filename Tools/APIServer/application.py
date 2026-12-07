@@ -4186,6 +4186,7 @@ from Tools.APIServer.review_routes import router as review_router
 from Tools.APIServer.cache_review_routes import router as cache_review_router
 from Tools.APIServer.system_routes import router as system_router
 from Tools.APIServer.maintenance_routes import router as maintenance_router
+from Tools.APIServer.gui_update_routes import router as gui_update_router
 from Tools.APIServer.host_routes import router as host_router
 from Tools.APIServer.file_browser_routes import router as file_browser_router
 from Tools.APIServer.provider_routes import router as provider_router
@@ -4194,6 +4195,6 @@ from Tools.APIServer.task_record_routes import router as task_record_router
 from Tools.APIServer.upload_batch_routes import router as upload_batch_router
 from Tools.APIServer.batch_routes import router as batch_router
 
-for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, host_router, file_browser_router, provider_router, prompt_router, task_record_router, upload_batch_router, batch_router):
+for domain_router in (automation_router, media_router, review_router, cache_review_router, system_router, maintenance_router, gui_update_router, host_router, file_browser_router, provider_router, prompt_router, task_record_router, upload_batch_router, batch_router):
     app.include_router(domain_router)
 

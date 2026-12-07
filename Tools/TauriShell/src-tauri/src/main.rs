@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod runtime;
 mod workspace;
 
 use backend::Backend;
@@ -32,6 +33,21 @@ fn show_error(message: &str) {
     eprintln!("{message}");
 }
 
+fn window_error() -> &'static str {
+    #[cfg(windows)]
+    {
+        "无法创建应用窗口。请检查 Microsoft Edge WebView2 Runtime 是否已安装。"
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "无法创建应用窗口。请检查系统版本，并使用适合当前 Mac 的应用包。"
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        "无法创建应用窗口。请检查图形会话以及 GTK 和 WebKitGTK 运行库。"
+    }
+}
+
 fn find_package(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let adjacent = std::env::current_exe()
         .ok()
@@ -42,9 +58,7 @@ fn find_package(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .ok()
         .map(|path| path.join("backend"));
     for package in [adjacent, bundled].into_iter().flatten() {
-        if package.join("runtime/python.exe").is_file()
-            && package.join("Tools/TauriShell/backend.py").is_file()
-        {
+        if runtime::available(&package) {
             return Ok(package);
         }
     }
@@ -118,9 +132,7 @@ fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
         Ok(window) => window,
         Err(_) => {
             backend.shutdown();
-            return Err(
-                "无法创建应用窗口。请检查 Microsoft Edge WebView2 Runtime 是否已安装。".to_owned(),
-            );
+            return Err(window_error().to_owned());
         }
     };
     let close_backend = Arc::clone(&backend);

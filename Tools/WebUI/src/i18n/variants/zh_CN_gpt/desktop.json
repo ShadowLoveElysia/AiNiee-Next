@@ -1,0 +1,7 @@
+{
+  "gui.desktop.windowControls": "窗口控件（仅作用于当前桌面壳）",
+  "gui.desktop.minimize": "最小化（不终止后台服务）",
+  "gui.desktop.maximize": "最大化（视屏幕分辨率）",
+  "gui.desktop.restore": "还原窗口（恢复先前尺寸）",
+  "gui.desktop.controlFailed": "窗口操作未能确认成功，可能受宿主桌面环境限制；此提示不代表程序异常，请稍后重试。"
+}

@@ -2,11 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClient, ApiError, errorMessage, type RequestDiagnosticContext } from './client';
 import { t } from '../i18n';
 
+export interface JobProgress {
+  stage: string;
+  completed: number;
+  total: number | null;
+  percent: number | null;
+  message: string;
+}
 export interface Job<T> {
   job_id: string;
   status: 'running' | 'stopping' | 'completed' | 'failed' | 'stopped';
   running: boolean;
   result: T | null;
+  progress?: JobProgress;
   error?: { code: string; message: string } | null;
 }
 interface Run { diagnostic?: RequestDiagnosticContext; key: string; controller: AbortController; jobId?: string; closed: boolean; terminal: boolean; stopping: boolean }
@@ -43,7 +51,7 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
   }, [stop, stopOnDispose]);
   useEffect(() => { setState({ key, busy: false, error: '' }); return cancel; }, [key, active, cancel]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; cancel(); }; }, [cancel]);
-  const start = async (path: string, body: unknown, timeoutMs = 30 * 60 * 1000): Promise<T | undefined> => {
+  const start = async (path: string, body: unknown, timeoutMs = 30 * 60 * 1000, recoverReceipt?: (failure: unknown) => Promise<Job<T>>): Promise<T | undefined> => {
     if (!active || run.current) return;
     const request: Run = { diagnostic, key, controller: new AbortController(), closed: false, terminal: false, stopping: false };
     run.current = request; setState({ key, busy: true, error: '' });
@@ -53,7 +61,9 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
       cancel();
     }, timeoutMs);
     try {
-      let job = await api.request<Job<T>>(path, { method: 'POST', body, timeout: 30000, diagnostic: request.diagnostic });
+      let job: Job<T>;
+      try { job = await api.request<Job<T>>(path, { method: 'POST', body, timeout: 30000, diagnostic: request.diagnostic }); }
+      catch (failure) { if (!recoverReceipt) throw failure; job = await recoverReceipt(failure); }
       request.jobId = job.job_id; request.terminal = !job.running;
       receipt.current = job.job_id;
       if (!job.job_id) throw new Error(t('gui.jobs.missingReceipt'));
@@ -81,6 +91,6 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
     }
   };
   return { busy: state.key === key && active && state.busy, error: state.key === key ? state.error : '',
-    result: state.key === key ? state.job?.result : undefined, start, cancel,
+    job: state.key === key ? state.job : undefined, result: state.key === key ? state.job?.result : undefined, start, cancel,
     stop: () => { if (run.current) void stop(run.current); }, getJobId: () => receipt.current };
 }

@@ -17,16 +17,20 @@ def safe_installer_line(line):
     return line[:500]
 
 
-def stream_response(response, destination, name, *, quiet=False):
+def stream_response(response, destination, name, *, quiet=False, emit=None, cancel=None, max_bytes=None):
     try:
         total = int(response.headers.get('content-length', 0)) or None
     except (TypeError, ValueError):
         total = None
     if response.headers.get('content-encoding', 'identity').lower() != 'identity':
         total = None
-    with DownloadProgress(name, total, emit=(lambda _: None) if quiet else None) as progress:
+    with DownloadProgress(name, total, emit=emit or ((lambda _: None) if quiet else None)) as progress:
         with open(destination, 'wb') as output:
             for chunk in response.iter_content(chunk_size=64 * 1024):
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError("Download cancelled")
+                if max_bytes is not None and sum(progress.positions.values()) + len(chunk) > max_bytes:
+                    raise ValueError("Download exceeds the size limit")
                 if chunk:
                     output.write(chunk)
                     progress.advance(len(chunk))

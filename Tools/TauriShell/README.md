@@ -1,20 +1,44 @@
-# Windows GUI（Tauri 2）
+# 桌面 GUI（Tauri 2）
 
-桌面版复用 `Tools/WebUI` 的 React 界面和 `Tools/APIServer` 的同源 API，不另建业务后端。Tauri 2 负责自绘无边框窗口、窗口控件，以及本次后端进程的启动与退出。
+Windows、macOS 和 Linux 桌面版复用 `Tools/WebUI` 的 React 界面和 `Tools/APIServer` 的同源 API，不另建业务后端。Tauri 2 负责自绘无边框窗口、窗口控件，以及本次后端进程的启动与退出。
+
+> **界面迁移状态**：当前 GUI／新 WebUI 暂未提供漫画编辑器，等待后续迁移；视频翻译编辑器正在开发中。漫画编辑请使用旧版 Web 控制台。
 
 ## 下载与启动
 
-在 GitHub Actions 的 **Windows GUI** 工作流中选择 **Run workflow**，或推送相关代码到 `main` / `master`。构建成功后下载 `AiNiee-Next-Windows-x64` Artifact。发布 GitHub Release 时，同一流程会自动把以下文件挂到该 Release：
+在 GitHub Actions 的 **Windows GUI** 工作流中选择 **Run workflow**，或推送代码到 `main` / `master`。构建成功后下载 `AiNiee-Next-Windows-x64` Artifact。发布 GitHub Release 时，同一流程会自动把以下文件挂到该 Release：
 
 | 文件 | 使用方式 |
 | --- | --- |
 | `AiNiee-Next-Windows-x64-portable.zip` | 完整解压，双击其中的 `AiNiee-Next.exe`；保留旁边的 `backend` 目录 |
 | `AiNiee-Next-Windows-x64-setup.exe` | 运行安装向导，再通过开始菜单或安装目录的 EXE 启动 |
 | `SHA256SUMS.txt` | 下载文件的 SHA-256 校验值 |
+| `gui-update-manifest.json` | GUI 更新器使用的版本、commit、文件大小与 SHA-256 清单 |
+
+macOS 和 Linux 使用 **macOS and Linux GUI** 工作流自动构建，推送 `main` / `master`、拉取请求、发布 Release 或手动运行均可触发。当前提供以下完整功能包：
+
+| 平台 | 系统要求 | 文件 |
+| --- | --- | --- |
+| macOS Apple Silicon | macOS 14+，M 系列处理器 | `AiNiee-Next-macos-arm64.dmg`、`AiNiee-Next-macos-arm64.app.tar.gz` |
+| Linux x64 | Ubuntu 22.04／Debian 12 或相近运行库版本 | `AiNiee-Next-linux-x64.AppImage`、`AiNiee-Next-linux-x64.deb` |
+
+DMG 中的应用可拖入“应用程序”；`.app.tar.gz` 保留可执行权限与内部符号链接。AppImage 首次下载后需赋予执行权限，或通过 DEB 包安装。Mac 包尚未配置开发者证书和公证。Intel Mac 的 MediaPipe／NumPy 依赖不兼容，本轮按用户选择提供 Apple Silicon 完整版。
+
+所有平台携带独立 Python 3.12 与基础依赖。POSIX 运行时保留内部链接与执行位，构建过程会验证搬迁后的 Python、实际 About／preferences HTTP，以及 `.app`、AppImage、DEB 内的后端。原工作流不再按目录数量查找 Python，统一使用 uv 定位解释器并校验 `sys.base_prefix`，避免 minor 版本别名被当作第二套环境。
 
 支持 Windows 10/11 x64。包内携带 Python 3.12 和基础翻译依赖，用户端不需要 Python、Node.js、Rust 或 uv。WebView2 为 Windows 必需组件；缺少时使用安装版，由安装向导下载并安装。便携版在已有 WebView2 的机器上直接启动。
 
-漫画、语音和视频的额外推理运行时与模型仍按现有模块按需准备，不随基础 GUI 包预装。当前工作流未配置代码签名证书。桌面版本通过运行新安装器或替换完整便携包升级。
+漫画、语音和视频的额外推理运行时与模型仍按现有模块按需准备，不随基础 GUI 包预装。当前工作流未配置代码签名证书。也可手动运行新安装器或替换完整便携包升级。
+
+## 关于与更新
+
+“设置 → 关于”提供项目图标、地址、版本、更新层级下拉框、“检查更新”和“自动更新”。正式版跟随 GitHub 正式 Release，测试版使用以 `B` 结尾的版本号，开发版检查 `main` 最新 commit。自动更新只负责检查与提示，下载和更新均需用户确认；详细交互见[新 WebUI 说明](../WebUI/README.md#关于与更新)。GUI 的更新配置独立于 CLI／TUI，原有更新入口保持不变。
+
+便携版下载并校验完整便携包，在退出当前 GUI 后只替换安装目录的 `AiNiee-Next.exe` 和 `backend`，再重新启动；用户数据仍保留在现有用户目录。原包父目录会保留 `.ainiee-previous-*` 备份，确认新版运行正常后可手动清理。安装版下载并校验 EXE 后打开安装向导；源码 WebUI 更新后需要重新启动服务。下载、校验与解压期间可取消；交接或安装器已经启动时显示完成结果，不能再取消已交接的更新。
+
+macOS／Linux 现阶段通过“关于”按层级检查和提示，通过发布页下载对应平台的新包手动替换／安装；不会调用 Windows 更新器。它们的构建工作流与 Windows 共用串行发布任务，避免争抢同一个开发版 Release。
+
+Windows GUI 工作流同时生成 Windows 更新包和包含已编译新 WebUI 的源码更新包，并在同一发布任务附加各自清单。正式／`B` 测试 Release 按 tag 同步版本；`main` 开发构建发布到 `web-dist-gui-dev-build` 预发布条目，发布前再次核对最新 commit。`master`、拉取请求和其他分支的手动构建仅保留 Artifact。开发产物与最新 commit 不符或尚未构建完成时，客户端会提示稍后检查。
 
 ## 窗口与运行数据
 
@@ -36,9 +60,9 @@ npm run build --prefix Tools/WebUI
 npm ci --prefix Tools/TauriShell
 
 uv python install 3.12 --install-dir tmp/windows-gui-python --no-bin --no-registry --no-config
-# 将下面路径替换为上述目录内实际的 cpython-3.12.*-windows-x86_64-none。
-$runtime = (Get-ChildItem tmp/windows-gui-python -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'python.exe') }).FullName
-$python = Join-Path $runtime 'python.exe'
+$runtimeInfo = python Tools/TauriShell/runtime_paths.py --install-dir tmp/windows-gui-python | ConvertFrom-Json
+$runtime = $runtimeInfo.runtime
+$python = $runtimeInfo.python
 uv pip install --python $python --system --break-system-packages --link-mode copy --no-config --no-sources --default-index https://pypi.org/simple -r pyproject.toml
 & $python Tools/TauriShell/prepare_windows.py --runtime-source $runtime
 $config = Join-Path (Get-Location) 'tmp/windows-gui/tauri-build.conf.json'
@@ -47,6 +71,6 @@ npm run build --prefix Tools/TauriShell -- --config $config -- --locked
 
 `prepare_windows.py` 仅接受项目 `tmp` 内的空 staging 目录，按 Git 跟踪列表和资源白名单组包，排除个人配置、profiles、队列记录、媒体个人设置、锁文件和输出目录。实际依赖版本另写入随包的 `requirements-windows.txt`。重复构建需先自行移走或清理上一次 `tmp/windows-gui/backend`。
 
-可执行文件输出到 `Tools/TauriShell/src-tauri/target/release/AiNiee-Next.exe`，NSIS 安装器位于其 `bundle/nsis` 目录。便携版需要将可执行文件和 `tmp/windows-gui/backend` 放在同一个目录后整体压缩；自动工作流已包含此步骤。版本号从 `Resource/Version/version.json` 提取。
+可执行文件输出到 `Tools/TauriShell/src-tauri/target/release/AiNiee-Next.exe`，NSIS 安装器位于其 `bundle/nsis` 目录。便携版需要将可执行文件和 `tmp/windows-gui/backend` 放在同一个目录后整体压缩；自动工作流已包含此步骤。版本号从 `Resource/Version/version.json` 提取。`prepare_desktop.py` 是各平台共享入口；`prepare_windows.py` 保留原命令兼容。macOS／Linux 使用对应系统的 runner，不能在 Windows 直接生成可验证的原生包。
 
 Tauri 窗口与资源格式参考 [Tauri 2 官方文档](https://v2.tauri.app/learn/window-customization/)，安装器行为参考 [Windows Installer](https://v2.tauri.app/distribute/windows-installer/)。

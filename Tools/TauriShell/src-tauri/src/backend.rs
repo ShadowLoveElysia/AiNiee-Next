@@ -31,15 +31,22 @@ pub struct Backend {
 impl Backend {
     pub fn launch(package: &Path, workspace: &Path) -> Result<Self, String> {
         let runtime = package.join("runtime");
-        let mut command = Command::new(runtime.join("python.exe"));
+        let mut command = Command::new(crate::runtime::python(package));
         command
             .args(["-u", "-m", "Tools.TauriShell.backend"])
             .current_dir(workspace)
             .env("UV_PROJECT_ENVIRONMENT", &runtime)
             .env("AINIEE_DESKTOP", "1")
+            .env("AINIEE_DESKTOP_PACKAGE_DIR", package)
+            .env(
+                "AINIEE_DESKTOP_EXE",
+                std::env::current_exe().map_err(|_| "无法定位桌面程序。")?,
+            )
+            .env("AINIEE_DESKTOP_HOST_PID", std::process::id().to_string())
             .env("PYTHONPATH", workspace)
             .env("PYTHONUTF8", "1")
             .env("PYTHONNOUSERSITE", "1")
+            .env("PYTHONDONTWRITEBYTECODE", "1")
             .env("PYTHONIOENCODING", "utf-8")
             .env_remove("PYTHONHOME")
             .stdin(Stdio::piped())
@@ -49,6 +56,11 @@ impl Backend {
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
         }
         let mut child = command
             .spawn()
@@ -119,6 +131,13 @@ impl Backend {
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
                     .status();
+            }
+            #[cfg(unix)]
+            {
+                // The unreaped backend owns this fresh process group, including its descendants.
+                unsafe {
+                    libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+                }
             }
             let _ = child.kill();
             let _ = child.wait();

@@ -1,0 +1,70 @@
+name: Publish desktop GUI assets
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      channel:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name != 'pull_request' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gui-publish-${{ inputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: AiNiee-Next-*
+          merge-multiple: true
+          path: gui-assets
+      - name: Confirm the development build still matches main
+        if: inputs.channel == 'dev'
+        id: main-head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_COMMIT: ${{ inputs.commit }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" == "$BUILT_COMMIT" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer main commit exists; this build will remain an artifact."
+          fi
+      - name: Attach stable or B beta packages
+        if: inputs.channel != 'dev'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          prerelease: ${{ inputs.channel == 'beta' }}
+          make_latest: ${{ inputs.channel == 'stable' && 'true' || 'false' }}
+          fail_on_unmatched_files: true
+          files: gui-assets/*
+      - name: Publish the matching main commit packages
+        if: inputs.channel == 'dev' && steps.main-head.outputs.current == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ inputs.commit }}
+          name: GUI / 新 WebUI 开发版
+          body: |
+            来自 main 的开发构建，包含正在探索的早期功能。
+            Commit: ${{ inputs.commit }}
+            更新器仅接受清单与 main 最新 commit 一致的产物。
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: gui-assets/*

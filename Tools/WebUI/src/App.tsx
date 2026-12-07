@@ -25,6 +25,7 @@ import { Prompts } from './pages/Prompts';
 import { Automation } from './pages/Automation';
 import { LiveTranslation } from './pages/LiveTranslation';
 import { LIVE_PROMPTER_HASH, LivePrompter } from './pages/LivePrompter';
+import { UpdateProvider } from './updates/UpdateProvider';
 
 type Route = Page | 'live-prompter';
 
@@ -110,7 +111,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     setPreferences(next); setStorageError(!savePreferences(next, platform.preferences));
   };
   if (page === 'live-prompter') return <LivePrompter api={api} />;
-  return <ApiContext.Provider value={api}><DiagnosticHost api={api}><DiagnosticBoundary scope="application"><DiagnosticObserver api={api} /><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
+  return <ApiContext.Provider value={api}><UpdateProvider api={api} platform={platform}><DiagnosticHost api={api}><DiagnosticBoundary scope="application"><DiagnosticObserver api={api} /><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('gui.common.skipContent')}</a>
     {languageError && <div className="language-error"><Feedback message={t('gui.common.languageLoadFailed')} retry={() => {
       void setLocale(preferences.language).then(() => setLanguageError(false)).catch(() => setLanguageError(true));
@@ -127,5 +128,5 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>
-  </div></Notifications></DiagnosticBoundary></DiagnosticHost></ApiContext.Provider>;
+  </div></Notifications></DiagnosticBoundary></DiagnosticHost></UpdateProvider></ApiContext.Provider>;
 }

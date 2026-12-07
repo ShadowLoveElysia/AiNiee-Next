@@ -55,6 +55,8 @@ PROFILE_ORIGIN_EXTERNAL_AGENT = "external_agent_guided"
 PROFILE_METADATA_KEYS = {PROFILE_ORIGIN_KEY}
 
 ROOT_ONLY_KEYS = {
+    "gui_update_channel",
+    "gui_auto_check_updates",
     "active_profile",
     "active_rules_profile",
     "wizard_completed",

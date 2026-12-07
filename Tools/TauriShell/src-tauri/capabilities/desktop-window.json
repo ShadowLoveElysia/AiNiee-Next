@@ -12,7 +12,9 @@
     ]
   },
   "platforms": [
-    "windows"
+    "windows",
+    "macOS",
+    "linux"
   ],
   "permissions": [
     "core:window:allow-start-dragging",

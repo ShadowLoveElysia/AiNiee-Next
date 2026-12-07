@@ -1,6 +1,6 @@
 [package]
 name = "ainiee-next-desktop"
-version = "2.7.5"
+version = "3.0.0"
 edition = "2021"
 rust-version = "1.90"
 description = "AiNiee-Next desktop shell"
@@ -22,3 +22,9 @@ tauri-plugin-opener = "~2.5.3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }

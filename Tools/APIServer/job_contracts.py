@@ -14,3 +14,4 @@ class JobResponse(BaseModel):
     result: Any = None
     error: dict[str, str] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    progress: dict[str, Any] | None = None

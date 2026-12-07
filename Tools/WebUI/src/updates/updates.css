@@ -1,0 +1,36 @@
+.about-settings { padding: 28px 30px; }
+.about-project { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+.about-project-logo { width: 68px; height: 68px; border-radius: 18px; flex-shrink: 0; }
+.about-project h2 { font-size: 22px; margin-bottom: 5px; }
+.about-project p { font-size: 12px; }
+.about-project-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--focus); font-size: 12px; overflow-wrap: anywhere; }
+.about-version-row > div { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.about-version-row code, .update-version-detail code { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+.about-update-channel > div, .about-automatic-row > div { min-width: 0; flex: 1; }
+.about-update-channel .field-hint, .about-automatic-row .field-hint { margin-top: 7px; max-width: 560px; line-height: 1.7; }
+.about-update-channel select { flex: 0 0 180px; max-width: 100%; }
+.about-automatic-row > .schema-field-control { flex: 0 0 auto; }
+.about-update-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-top: 24px; }
+.about-error { margin-top: 18px; line-height: 1.7; overflow-wrap: anywhere; }
+.about-error button { margin-left: 10px; }
+.about-read-only { margin-top: 18px; font-size: 12px; }
+.update-dialog-content { padding: 24px; }
+.update-version-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.update-version-heading > strong { min-width: 0; overflow-wrap: anywhere; font-size: 17px; }
+.update-channel-badge { display: inline-flex; padding: 5px 9px; background: var(--green-soft); border-radius: 7px; color: var(--focus); font-size: 12px; flex-shrink: 0; }
+.update-version-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; margin-top: 9px; }
+.update-dialog-content h3 { font-size: 13px; margin: 24px 0 10px; font-weight: 600; }
+.update-release-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(38dvh, 360px); overflow: auto; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--subtle); font-size: 13px; line-height: 1.8; }
+.update-release-link { display: inline-flex; gap: 5px; margin-top: 14px; }
+.update-dialog-content > .field-error { margin-top: 16px; line-height: 1.7; }
+.update-progress-area { padding-top: 28px; }
+.update-progress-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; font-size: 13px; }
+.update-progress-heading > span { display: inline-flex; align-items: center; gap: 9px; }
+.update-progress { display: block; width: 100%; height: 10px; margin: 16px 0 12px; border: 0; border-radius: 20px; overflow: hidden; accent-color: var(--focus); background: var(--subtle); }
+.update-progress::-webkit-progress-bar { background: var(--subtle); border-radius: 20px; }
+.update-progress::-webkit-progress-value { background: var(--focus); border-radius: 20px; }
+.update-progress:not([value]) { background: repeating-linear-gradient(100deg, var(--green-soft) 0 20px, var(--focus) 20px 40px); }
+.update-progress-area p { font-size: 12px; }
+.update-complete-message { margin-top: 24px; line-height: 1.8; }
+.update-dialog-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; padding: 18px 24px; border-top: 1px solid var(--border); }
+@media (max-width: 700px) { .about-settings { padding: 22px 20px; } .about-project { align-items: flex-start; gap: 13px; } .about-project-logo { width: 52px; height: 52px; border-radius: 14px; } .about-project-link { max-width: 100%; font-size: 11px; } .about-update-channel select { flex-basis: 140px; } }

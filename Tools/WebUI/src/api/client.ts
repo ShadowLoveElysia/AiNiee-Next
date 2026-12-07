@@ -6,6 +6,7 @@ export interface RequestDiagnosticContext { taskId?: string; stage?: string; blo
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; signal?: AbortSignal; timeout?: number;
   diagnostic?: RequestDiagnosticContext;
+  observeErrors?: boolean;
 }
 export interface ApiFailure { error: ApiError; path: string; method: string; context?: RequestDiagnosticContext }
 export class ApiError extends Error {
@@ -101,7 +102,7 @@ export class ApiClient {
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     try { return await this.perform<T>(path, options); }
     catch (failure) {
-      if (!options.signal?.aborted && failure instanceof ApiError && !path.startsWith('/system/diagnostics')) {
+      if (options.observeErrors !== false && !options.signal?.aborted && failure instanceof ApiError && !path.startsWith('/system/diagnostics')) {
         const event: ApiFailure = { error: failure, path: path.split('?')[0], method: options.method || 'GET', context: options.diagnostic };
         this.errorListeners.forEach((listener) => {
           try { listener(event); } catch { /* Observation must not change request behavior. */ }
