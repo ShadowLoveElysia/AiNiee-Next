@@ -79,5 +79,11 @@
   "gui.providers.customModels": "自定义模型",
   "gui.providers.modelId": "模型 ID",
   "gui.providers.modelIdRequired": "请输入 1 至 256 个字符的模型 ID",
-  "gui.providers.modelExists": "此模型已存在"
+  "gui.providers.modelExists": "此模型已存在",
+  "gui.providers.assignmentTitle": "设置 API 预设用途",
+  "gui.providers.assignmentPrompt": "是否将刚刚配置的 API 预设「{name}」用于以下任务？",
+  "gui.providers.assignmentHint": "可同时选择翻译和润色。确认后将替换所选用途当前使用的预设；取消则保留当前用途设置。",
+  "gui.providers.assignmentCurrent": "当前使用：{name}",
+  "gui.providers.assignmentUnset": "尚未设置",
+  "gui.providers.assignmentConfirm": "确认并继续"
 }

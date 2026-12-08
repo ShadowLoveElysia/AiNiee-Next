@@ -79,5 +79,11 @@
   "gui.providers.customModels": "自己填的模型喵",
   "gui.providers.modelId": "模型 ID 喵",
   "gui.providers.modelIdRequired": "模型 ID 得是 1 到 256 个字符，杂鱼主人别写超了喵",
-  "gui.providers.modelExists": "这个模型早就在列表里了，别重复塞进来喵"
+  "gui.providers.modelExists": "这个模型早就在列表里了，别重复塞进来喵",
+  "gui.providers.assignmentTitle": "安排 API 预设的工作喵",
+  "gui.providers.assignmentPrompt": "要让刚配置好的 API 预设「{name}」负责下面哪些任务喵？",
+  "gui.providers.assignmentHint": "翻译和润色可以一起选喵。确认后会换成这个预设；取消就保留现在的安排喵。",
+  "gui.providers.assignmentCurrent": "现在用的是：{name}",
+  "gui.providers.assignmentUnset": "还没安排喵",
+  "gui.providers.assignmentConfirm": "确认并继续喵"
 }

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, Download, ImagePlus, KeyRound, LoaderCircle, Plus, RefreshCw, Save } from 'lucide-react';
 import { ApiClient } from '../api/client';
 import { useProviders } from '../api/useProviders';
 import { useProviderModels } from '../api/useProviderModels';
-import { PROVIDER_CREDENTIAL_KEYS, type Provider, type ProviderChanges, type ProviderCredential, type ProviderTemplate } from '../api/providerContracts';
+import { PROVIDER_CREDENTIAL_KEYS, type Provider, type ProviderChanges, type ProviderCredential, type ProviderTask, type ProviderTemplate } from '../api/providerContracts';
+import type { NavigationGuard } from '../appearance/navigation';
 import { t } from '../i18n';
 import { Feedback, Loading } from '../components/Feedback';
 import { GlossaryDialog } from '../components/GlossaryDialog';
@@ -11,6 +12,7 @@ import { ProviderLogo } from '../components/ProviderLogo';
 import { ProviderLogoPicker } from '../components/ProviderLogoPicker';
 import { ProviderList, isCustomProvider } from '../components/ProviderList';
 import { ProviderModelPicker } from '../components/ProviderModelPicker';
+import { ProviderAssignmentDialog } from '../components/ProviderAssignmentDialog';
 import { useJob } from '../api/useJob';
 import { useNotify } from '../components/Notifications';
 
@@ -33,7 +35,9 @@ function CredentialField({ credential, provider, values, disabled, onChange }: {
   </div>;
 }
 
-export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }) {
+export function ApiSettings({ api, active, registerNavigationGuard }: {
+  api: ApiClient; active: boolean; registerNavigationGuard: (guard?: NavigationGuard) => void;
+}) {
   const store = useProviders(api, active);
   const [template, setTemplate] = useState<ProviderTemplate>();
   const [changes, setChanges] = useState<ProviderChanges>({});
@@ -42,7 +46,14 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
   const [newName, setNewName] = useState('');
   const [newTemplate, setNewTemplate] = useState('');
   const [duplicateFrom, setDuplicateFrom] = useState<string>();
-  const [transition, setTransition] = useState<(() => void)>();
+  const [transition, setTransition] = useState<{ action?: () => void }>();
+  const [assignmentCandidate, setAssignmentCandidate] = useState<{ id: string; profile: string | undefined }>();
+  const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [pendingHash, setPendingHash] = useState('');
+  const pendingHashRef = useRef('');
+  const approvedHash = useRef('');
+  const assigning = useRef(false);
+  const editorHash = useRef('#/api-settings');
   const [notice, setNotice] = useState('');
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [extraBody, setExtraBody] = useState<string>();
@@ -51,6 +62,8 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
   const displayed = template || selected;
   const dirty = Object.keys(changes).length > 0 || extraInvalid;
   const disabled = store.readonly || store.busy || store.conflict;
+  const assignmentProvider = assignmentCandidate?.profile === store.profile
+    ? store.providers.find((item) => item.id === assignmentCandidate?.id && item.selected_for.length === 0) : undefined;
   const models = useProviderModels(api, template ? '' : selected?.id || '', store.profile, store.revision, active && !template);
   const test = useJob<{ success: boolean; elapsed_ms: number }>(api, JSON.stringify([store.selectedId, store.profile, store.revision]), active && !template);
   const [testingModel, setTestingModel] = useState('');
@@ -71,7 +84,7 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty, store.operation]);
   const reset = () => { setChanges({}); setExtraBody(undefined); setExtraInvalid(false); setNotice(''); setEditorEpoch((value) => value + 1); };
-  const leave = (action: () => void) => { if (dirty) setTransition(() => action); else { reset(); action(); } };
+  const leave = (action: () => void) => { if (dirty) setTransition({ action }); else { reset(); action(); } };
   const update = (key: string, value: unknown) => {
     setNotice('');
     setChanges((current) => {
@@ -84,8 +97,49 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
   };
   const value = (key: string, fallback: unknown = ''): unknown => changes[key] ?? (selected && (key in selected ? selected[key as keyof Provider] : selected.values[key])) ?? fallback;
   const save = async () => {
-    if (!selected || template || !dirty || extraInvalid || disabled) return;
-    if (await store.save(selected.id, changes)) { reset(); setNotice(t('gui.providers.saved')); }
+    if (!selected || template || !dirty || extraInvalid || disabled) return false;
+    if (!await store.save(selected.id, changes)) return false;
+    if (Object.keys(changes).some((key) => [...PROVIDER_CREDENTIAL_KEYS, 'api_url', 'api_format', 'model', 'region', 'extra_body'].includes(key))) {
+      setAssignmentCandidate({ id: selected.id, profile: store.profile });
+    }
+    reset(); setNotice(t('gui.providers.saved')); return true;
+  };
+  const finishNavigation = () => {
+    const target = pendingHashRef.current;
+    if (!target) return;
+    approvedHash.current = target; pendingHashRef.current = '';
+    setAssignmentOpen(false); setAssignmentCandidate(undefined); setPendingHash('');
+    window.location.hash = target;
+  };
+  useLayoutEffect(() => {
+    if (!active) return;
+    if (window.location.hash.split('?')[0] === '#/api-settings') editorHash.current = window.location.hash;
+    registerNavigationGuard((targetHash) => {
+      const target = targetHash || '#/translate';
+      if (target === approvedHash.current) { approvedHash.current = ''; return true; }
+      if (target.split('?')[0] === '#/api-settings' || !dirty && !store.busy && !assignmentProvider) return true;
+      window.history.replaceState(null, '', editorHash.current);
+      pendingHashRef.current = target; setPendingHash(target); return false;
+    });
+    return () => registerNavigationGuard(undefined);
+  }, [active, dirty, store.busy, assignmentProvider, registerNavigationGuard]);
+  useEffect(() => {
+    if (!pendingHash || store.busy || transition) return;
+    if (assignmentOpen) { if (!assignmentProvider) finishNavigation(); return; }
+    if (dirty) setTransition({});
+    else if (assignmentProvider) setAssignmentOpen(true);
+    else finishNavigation();
+  }, [pendingHash, store.busy, transition, assignmentOpen, dirty, assignmentProvider]);
+  useEffect(() => {
+    if (!active) { pendingHashRef.current = ''; setAssignmentCandidate(undefined); setAssignmentOpen(false); setPendingHash(''); }
+  }, [active]);
+  const cancelTransition = () => { pendingHashRef.current = ''; setTransition(undefined); setPendingHash(''); };
+  const assignAndLeave = async (tasks: ProviderTask[]) => {
+    if (!assignmentProvider || disabled || assigning.current || !tasks.length) return;
+    assigning.current = true;
+    try {
+      if (await store.selectFor(assignmentProvider.id, tasks.length === 2 ? 'both' : tasks[0])) finishNavigation();
+    } finally { assigning.current = false; }
   };
   const fetchModels = async () => {
     if (!selected || dirty || disabled) return;
@@ -171,7 +225,7 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
               <footer className="provider-save-bar"><span role="status">{notice || (dirty ? t('gui.providers.unsaved') : t('gui.providers.saved'))}</span>
                 <button type="submit" className="primary-button" disabled={disabled || !dirty || extraInvalid}>{store.operation === 'save' ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}{t('gui.providers.save')}</button></footer>
               <div className="provider-assignment"><span>{t('gui.providers.useFor')}</span>{(['translate', 'polish'] as const).map((task) => <button type="button" key={task} className="secondary-button"
-                disabled={disabled || dirty || selected.selected_for.includes(task)} onClick={() => void store.selectFor(selected.id, task)}>{selected.selected_for.includes(task) && <Check size={14} />}{t(`gui.providers.${task}`)}</button>)}</div>
+                disabled={disabled || dirty || selected.selected_for.includes(task)} onClick={async () => { if (await store.selectFor(selected.id, task)) setAssignmentCandidate(undefined); }}>{selected.selected_for.includes(task) && <Check size={14} />}{t(`gui.providers.${task}`)}</button>)}</div>
             </form>}
         </> : <div className="glossary-empty"><KeyRound size={28} /><p>{t('gui.providers.chooseProvider')}</p>{store.error && <Feedback message={store.error} retry={() => void store.refresh()} />}</div>}
       </section>
@@ -188,9 +242,15 @@ export function ApiSettings({ api, active }: { api: ApiClient; active: boolean }
           <button type="submit" className="primary-button" disabled={disabled || !newName.trim()}>{t(duplicateFrom ? 'gui.providers.duplicate' : 'gui.providers.create')}</button></footer>
       </form>
     </GlossaryDialog>}
-    {transition && <GlossaryDialog title={t('gui.providers.unsaved')} onClose={() => setTransition(undefined)} active={active}>
-      <p className="glossary-dialog-copy">{t('gui.providers.discardPrompt')}</p><footer className="form-footer"><button type="button" className="secondary-button" onClick={() => setTransition(undefined)}>{t('gui.providers.keepEditing')}</button>
-        <button type="button" className="primary-button" onClick={() => { reset(); transition(); setTransition(undefined); }}>{t('gui.providers.discard')}</button></footer>
+    {transition && <GlossaryDialog title={t('gui.providers.unsaved')} onClose={cancelTransition} active={active} busy={store.busy}>
+      <p className="glossary-dialog-copy">{t('gui.providers.discardPrompt')}</p>
+      {store.error && <Feedback message={store.error} />}
+      <footer className="form-footer"><button type="button" className="secondary-button" disabled={store.busy} onClick={cancelTransition}>{t('gui.providers.keepEditing')}</button>
+        <button type="button" className={pendingHash ? 'secondary-button' : 'primary-button'} disabled={store.busy} onClick={() => { reset(); transition.action?.(); setTransition(undefined); }}>{t('gui.providers.discard')}</button>
+        {pendingHash && <button type="button" className="primary-button" disabled={disabled || extraInvalid} onClick={async () => { if (await save()) { transition.action?.(); setTransition(undefined); } }}>
+          {store.busy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}{t('gui.providers.save')}</button>}</footer>
     </GlossaryDialog>}
+    {assignmentOpen && assignmentProvider && <ProviderAssignmentDialog provider={assignmentProvider} providers={store.providers} active={active}
+      busy={store.busy} disabled={disabled} error={store.error} onClose={finishNavigation} onConfirm={(tasks) => void assignAndLeave(tasks)} />}
   </div>;
 }

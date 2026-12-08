@@ -79,5 +79,11 @@
   "gui.providers.customModels": "カスタムモデル",
   "gui.providers.modelId": "モデル ID",
   "gui.providers.modelIdRequired": "モデル ID を 1～256 文字で入力してください",
-  "gui.providers.modelExists": "このモデルは既に存在します"
+  "gui.providers.modelExists": "このモデルは既に存在します",
+  "gui.providers.assignmentTitle": "API プリセットの用途を設定",
+  "gui.providers.assignmentPrompt": "設定した API プリセット「{name}」を次のタスクに使用しますか？",
+  "gui.providers.assignmentHint": "翻訳と推敲の両方を選択できます。確認すると、選択した用途のプリセットが切り替わります。キャンセルすると現在の設定を維持します。",
+  "gui.providers.assignmentCurrent": "現在の設定：{name}",
+  "gui.providers.assignmentUnset": "未設定",
+  "gui.providers.assignmentConfirm": "確認して続行"
 }

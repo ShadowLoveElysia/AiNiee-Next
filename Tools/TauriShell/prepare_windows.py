@@ -129,14 +129,22 @@ def prepare(runtime_source: Path, output: Path, revision: str) -> None:
     from PIL import Image
     extension = {"win32": "ico", "darwin": "icns", "linux": "png"}[sys.platform]
     icon = output.parent / ("icon." + extension)
+    icons = [str(icon)]
     with Image.open(ROOT / "Tools/WebUI/public/logo.jpg") as image:
         image = image.convert("RGBA")
         if extension == "ico":
             image.save(icon, format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
         else:
-            image.resize((1024, 1024), Image.Resampling.LANCZOS).save(icon, format=extension.upper())
+            # Keep PNG within linuxdeploy's supported sizes; macOS also needs PNG for codegen.
+            icon_size = 1024 if extension == "icns" else 512
+            image = image.resize((icon_size, icon_size), Image.Resampling.LANCZOS)
+            image.save(icon, format=extension.upper())
+            if sys.platform == "darwin":
+                window_icon = output.parent / "icon.png"
+                image.resize((512, 512), Image.Resampling.LANCZOS).save(window_icon, format="PNG")
+                icons.append(str(window_icon))
     (output.parent / "tauri-build.conf.json").write_text(json.dumps({
-        "version": tauri_version(version), "bundle": {"icon": [str(icon)], "resources": {
+        "version": tauri_version(version), "bundle": {"icon": icons, "resources": {
             "../../../tmp/windows-gui/backend/": None, output.as_posix() + "/": "backend/",
         }},
     }, indent=2) + "\n", encoding="utf-8")

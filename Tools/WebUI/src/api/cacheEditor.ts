@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ApiClient, ApiError, errorMessage } from './client';
 import { t } from '../i18n';
+import type { NavigationGuard } from '../appearance/navigation';
 
 export type CacheVariant = 'main' | 'proofread';
 export type CacheField = 'source_text' | 'translated_text' | 'polished_text';
-export type CacheNavigationGuard = (targetHash: string) => boolean;
+export type CacheNavigationGuard = NavigationGuard;
 export function isProofreadLocation(hash: string): boolean {
   return hash === '#/proofread' || hash.startsWith('#/proofread?') || hash.startsWith('#/tasks/cache?');
 }

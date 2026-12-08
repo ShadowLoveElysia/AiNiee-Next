@@ -79,5 +79,11 @@
   "gui.providers.customModels": "Custom models",
   "gui.providers.modelId": "Model ID",
   "gui.providers.modelIdRequired": "Enter a model ID containing 1 to 256 characters",
-  "gui.providers.modelExists": "This model already exists"
+  "gui.providers.modelExists": "This model already exists",
+  "gui.providers.assignmentTitle": "Set API preset usage",
+  "gui.providers.assignmentPrompt": "Use the API preset “{name}” you just configured for these tasks?",
+  "gui.providers.assignmentHint": "You can select both translation and polishing. Confirming replaces the current preset for each selected task; cancelling keeps the current assignments.",
+  "gui.providers.assignmentCurrent": "Currently using: {name}",
+  "gui.providers.assignmentUnset": "Not set",
+  "gui.providers.assignmentConfirm": "Confirm and continue"
 }

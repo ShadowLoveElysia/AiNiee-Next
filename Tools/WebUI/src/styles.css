@@ -677,6 +677,24 @@ progress::-moz-progress-bar { background: var(--focus); }
 .provider-assignment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 22px; font-size: 12px; color: var(--muted); }
 .provider-assignment > span { margin-right: 7px; }
 .provider-assignment button { min-height: 32px; padding: 5px 12px; font-size: 12px; }
+.provider-assignment-dialog-prompt { overflow-wrap: anywhere; margin-bottom: 10px; }
+.provider-assignment-dialog-hint { color: var(--muted); font-size: 12px; line-height: 1.8; margin-bottom: 22px; }
+.provider-assignment-dialog-options { display: grid; gap: 10px; padding: 0; margin: 0 0 22px; border: 0; min-width: 0; }
+.provider-assignment-dialog-legend { padding: 0; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+.provider-assignment-dialog-option { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 15px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle); cursor: pointer; }
+.provider-assignment-dialog-option:has(input:checked) { border-color: var(--focus); background: var(--green-soft); }
+.provider-assignment-dialog-option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.provider-assignment-dialog-option:has(input:disabled) { cursor: default; opacity: .65; }
+.provider-assignment-dialog-option input { width: 17px; height: 17px; margin: 0; flex: 0 0 17px; accent-color: var(--focus); }
+.provider-assignment-dialog-option > svg { flex-shrink: 0; color: var(--focus); }
+.provider-assignment-dialog-option > span { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.provider-assignment-dialog-option strong { font-size: 13px; font-weight: 600; line-height: 1.6; }
+.provider-assignment-dialog-option small { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.provider-assignment-dialog-footer { margin-top: 0; }
+@media (max-width: 480px) {
+  .provider-assignment-dialog-option { padding: 13px 12px; gap: 10px; }
+  .provider-assignment-dialog-footer > button { flex: 1 1 auto; }
+}
 .provider-notice { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
 .provider-template-view dl { margin-bottom: 25px; line-height: 1.8; }
 .provider-list-empty { padding: 30px 14px; color: var(--muted); font-size: 13px; }

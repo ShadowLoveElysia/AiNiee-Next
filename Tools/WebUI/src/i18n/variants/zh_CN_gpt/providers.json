@@ -79,5 +79,11 @@
   "gui.providers.customModels": "自定义模型（不校验真实存在）",
   "gui.providers.modelId": "模型 ID（区分大小写）",
   "gui.providers.modelIdRequired": "模型 ID 长度必须在 1 至 256 个字符之间，当前输入未通过基础校验。",
-  "gui.providers.modelExists": "当前列表中已存在同名模型 ID，无需重复添加。"
+  "gui.providers.modelExists": "当前列表中已存在同名模型 ID，无需重复添加。",
+  "gui.providers.assignmentTitle": "设置 API 预设用途",
+  "gui.providers.assignmentPrompt": "是否将刚刚配置的 API 预设「{name}」设为以下任务使用的预设？",
+  "gui.providers.assignmentHint": "可同时选择翻译和润色。确认后仅切换所选用途的 API 预设；取消则保留当前用途设置。",
+  "gui.providers.assignmentCurrent": "当前使用的 API 预设：{name}",
+  "gui.providers.assignmentUnset": "尚未设置",
+  "gui.providers.assignmentConfirm": "确认设置并继续"
 }

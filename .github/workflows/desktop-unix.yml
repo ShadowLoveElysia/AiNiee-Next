@@ -142,7 +142,16 @@ jobs:
           cargo fmt --manifest-path Tools/TauriShell/src-tauri/Cargo.toml -- --check
           python Tools/TauriShell/update_assets.py clean-native
           config="$GITHUB_WORKSPACE/tmp/desktop-gui/tauri-build.conf.json"
-          npm run tauri --prefix Tools/TauriShell -- build --bundles "$BUNDLE_FORMATS" --config "$config" --no-sign -- --locked
+          set -o pipefail
+          npm run tauri --prefix Tools/TauriShell -- build --verbose --bundles "$BUNDLE_FORMATS" --config "$config" --no-sign -- --locked 2>&1 | tee "$GITHUB_WORKSPACE/tmp/desktop-gui/tauri-build.log"
+      - name: Upload native build failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-build-log-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: tmp/desktop-gui/tauri-build.log
       - name: Verify and normalize native packages
         env:
           UPDATE_PLATFORM: ${{ matrix.platform }}

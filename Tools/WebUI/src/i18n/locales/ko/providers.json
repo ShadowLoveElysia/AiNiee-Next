@@ -79,5 +79,11 @@
   "gui.providers.customModels": "사용자 지정 모델",
   "gui.providers.modelId": "모델 ID",
   "gui.providers.modelIdRequired": "1~256자의 모델 ID를 입력하세요",
-  "gui.providers.modelExists": "이미 존재하는 모델입니다"
+  "gui.providers.modelExists": "이미 존재하는 모델입니다",
+  "gui.providers.assignmentTitle": "API 프리셋 용도 설정",
+  "gui.providers.assignmentPrompt": "방금 설정한 API 프리셋 “{name}”을 다음 작업에 사용할까요?",
+  "gui.providers.assignmentHint": "번역과 윤문을 모두 선택할 수 있습니다. 확인하면 선택한 용도의 프리셋이 변경되며, 취소하면 현재 설정을 유지합니다.",
+  "gui.providers.assignmentCurrent": "현재 사용 중: {name}",
+  "gui.providers.assignmentUnset": "설정되지 않음",
+  "gui.providers.assignmentConfirm": "확인 후 계속"
 }

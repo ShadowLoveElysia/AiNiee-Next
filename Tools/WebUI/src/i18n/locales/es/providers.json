@@ -79,5 +79,11 @@
   "gui.providers.customModels": "Modelos personalizados",
   "gui.providers.modelId": "ID del modelo",
   "gui.providers.modelIdRequired": "Introduce un ID de modelo de entre 1 y 256 caracteres",
-  "gui.providers.modelExists": "Este modelo ya existe"
+  "gui.providers.modelExists": "Este modelo ya existe",
+  "gui.providers.assignmentTitle": "Asignar uso del preajuste de API",
+  "gui.providers.assignmentPrompt": "¿Usar el preajuste de API «{name}» que acabas de configurar para estas tareas?",
+  "gui.providers.assignmentHint": "Puedes seleccionar traducción y pulido a la vez. Al confirmar se sustituye el preajuste actual de cada tarea seleccionada; al cancelar se mantienen las asignaciones actuales.",
+  "gui.providers.assignmentCurrent": "En uso: {name}",
+  "gui.providers.assignmentUnset": "Sin asignar",
+  "gui.providers.assignmentConfirm": "Confirmar y continuar"
 }

@@ -79,5 +79,11 @@
   "gui.providers.customModels": "Свои модели",
   "gui.providers.modelId": "Идентификатор модели",
   "gui.providers.modelIdRequired": "Введите идентификатор модели длиной от 1 до 256 символов",
-  "gui.providers.modelExists": "Эта модель уже существует"
+  "gui.providers.modelExists": "Эта модель уже существует",
+  "gui.providers.assignmentTitle": "Назначение API-пресета",
+  "gui.providers.assignmentPrompt": "Использовать только что настроенный API-пресет «{name}» для этих задач?",
+  "gui.providers.assignmentHint": "Можно выбрать и перевод, и редактирование. Подтверждение заменит текущий пресет для выбранных задач; отмена сохранит текущие назначения.",
+  "gui.providers.assignmentCurrent": "Сейчас используется: {name}",
+  "gui.providers.assignmentUnset": "Не задано",
+  "gui.providers.assignmentConfirm": "Подтвердить и продолжить"
 }

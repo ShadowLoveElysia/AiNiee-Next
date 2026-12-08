@@ -6,6 +6,7 @@ import { applyAnimationPreference, applyTheme, readPreferences, savePreferences,
 import { Sidebar, type Page } from './components/Sidebar';
 import { PageDeck } from './components/PageDeck';
 import { usePageMotion } from './appearance/usePageMotion';
+import type { NavigationGuard } from './appearance/navigation';
 import { Settings } from './pages/Settings';
 import { Tasks } from './pages/Tasks';
 import { ProofreadDesk } from './pages/ProofreadDesk';
@@ -67,6 +68,8 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
   const cacheId = cacheTaskId(proofreadLocation);
   const cacheNavigationGuard = useRef<CacheNavigationGuard | undefined>(undefined);
   const registerCacheNavigationGuard = useCallback((guard?: CacheNavigationGuard) => { cacheNavigationGuard.current = guard; }, []);
+  const apiNavigationGuard = useRef<NavigationGuard | undefined>(undefined);
+  const registerApiNavigationGuard = useCallback((guard?: NavigationGuard) => { apiNavigationGuard.current = guard; }, []);
   const [preferences, setPreferences] = useState(() => readPreferences(platform.preferences));
   const [storageError, setStorageError] = useState(false);
   const [languageError, setLanguageError] = useState(false);
@@ -77,6 +80,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
       const previous = new URL(event.oldURL).hash;
       if (isProofreadLocation(previous)) rememberedProofreadLocation.current = previous;
       const target = window.location.hash;
+      if (apiNavigationGuard.current && !apiNavigationGuard.current(target)) { setPage('api-settings'); return; }
       if (cacheNavigationGuard.current && !cacheNavigationGuard.current(target)) { setPage('proofread'); return; }
       if (isProofreadLocation(target)) {
         if (target === '#/proofread') window.history.replaceState(null, '', rememberedProofreadLocation.current);
@@ -125,7 +129,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         proofread: <ProofreadDesk api={api} active={page === 'proofread'} taskId={cacheId} location={proofreadLocation} registerNavigationGuard={registerCacheNavigationGuard} />,
         tasks: <Tasks api={api} active={page === 'tasks'} editFileUrl={(task) => `#/proofread?task_id=${encodeURIComponent(task.taskId)}`} />,
         automation: <Automation api={api} active={page === 'automation'} />,
-        'api-settings': <ApiSettings api={api} active={page === 'api-settings'} />,
+        'api-settings': <ApiSettings api={api} active={page === 'api-settings'} registerNavigationGuard={registerApiNavigationGuard} />,
         settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
     } }</NavigationLayout>
   </div></Notifications></DiagnosticBoundary></DiagnosticHost></UpdateProvider></ApiContext.Provider>;
