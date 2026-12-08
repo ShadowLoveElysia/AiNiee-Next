@@ -159,7 +159,7 @@ def prepare_platform_call(payload):
         raise profiles.ConfigConflictError()
     platform = _platform_config(payload.platform, config)
     if payload.model is not None:
-        platform["model"] = payload.model
+        platform["model_name"] = payload.model
     return platform
 
 

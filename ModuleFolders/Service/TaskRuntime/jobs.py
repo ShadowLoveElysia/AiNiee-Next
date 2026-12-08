@@ -5,7 +5,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from datetime import datetime, timezone
 import threading
-from traceback import format_tb
+from traceback import walk_tb
 import uuid
 
 from ModuleFolders.Infrastructure.SensitiveData import split_sensitive_data
@@ -23,10 +23,25 @@ class CancelledJob(RuntimeError):
 
 class JobFailure(RuntimeError):
     """An operation failure whose explicitly authored message may reach the UI."""
-    def __init__(self, code: str, public_message: str):
+    def __init__(self, code: str, public_message: str, *, include_evidence=False):
         super().__init__(public_message)
         self.code = code
         self.public_message = public_message
+        self.include_evidence = include_evidence
+
+
+def _safe_exception_evidence(exception):
+    chain, seen = [], set()
+    while exception is not None and id(exception) not in seen and len(chain) < 8:
+        chain.append(exception)
+        seen.add(id(exception))
+        exception = exception.__cause__ or (None if exception.__suppress_context__ else exception.__context__)
+    lines = []
+    for failure in reversed(chain):
+        for frame, line in walk_tb(failure.__traceback__):
+            lines.append(f'File "{frame.f_code.co_filename}", line {line}, in {frame.f_code.co_name}')
+        lines.append(type(failure).__name__)
+    return error_evidence('\n'.join(lines), {}, automatic=True)[-6000:]
 
 
 class CommittedResult:
@@ -105,12 +120,13 @@ class JobManager:
             status = "stopped"
         except JobFailure as exc:
             status, error = "failed", {"code": exc.code, "message": exc.public_message[:1000]}
+            if exc.include_evidence:
+                error["evidence"] = _safe_exception_evidence(exc)
         except Exception as exc:
             status, error = "failed", {
                 "code": type(exc).__name__,
                 "message": "Operation failed; inspect the local diagnostic report.",
-                "evidence": error_evidence("".join(format_tb(exc.__traceback__)) + type(exc).__name__,
-                                           {}, automatic=True)[-6000:],
+                "evidence": _safe_exception_evidence(exc),
             }
         with self._lock:
             if record["cancel"].is_set() and not committed:

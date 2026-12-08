@@ -49,7 +49,10 @@
 .empty-actions { display: flex; justify-content: center; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
 .embedded-heading { display: flex; align-items: center; gap: 12px; }
 .embedded-heading p { font-size: 12px; margin-top: 6px; }
-.extraction-heading { margin: 22px 0 18px; }
+.extraction-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 22px 0 18px; }
+.extraction-heading > .embedded-heading { flex: 1; min-width: 0; }
+.extraction-heading > .embedded-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.extraction-heading > .secondary-button { flex-shrink: 0; }
 .extraction-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 24px; }
 .extraction-grid > section { padding: 24px; }
 .extraction-grid h2 { margin-bottom: 20px; }

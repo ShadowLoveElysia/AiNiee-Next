@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import ConfigConflictError, config_transaction
 from ModuleFolders.Service.TaskRuntime import review, timeline
-from ModuleFolders.Service.TaskRuntime.jobs import JobConflict, get_job_manager
+from ModuleFolders.Service.TaskRuntime.jobs import JobConflict, JobFailure, get_job_manager
 from Tools.APIServer.job_contracts import JobResponse
 from Tools.APIServer.responses import ERROR_RESPONSES
 from Tools.APIServer.review_contracts import (
@@ -30,6 +30,8 @@ def _invoke(function, *args):
         raise HTTPException(status_code=413, detail="JSON file exceeds the 20 MB import limit") from exc
     except (ConfigConflictError, FileExistsError, JobConflict) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except JobFailure as exc:
+        raise HTTPException(status_code=422, detail=exc.public_message[:1000]) from exc
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except FileNotFoundError as exc:

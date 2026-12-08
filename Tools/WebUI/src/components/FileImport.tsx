@@ -5,7 +5,7 @@ import { ApiClient, errorMessage } from '../api/client';
 import type { UploadResult } from '../api/contracts';
 import { Feedback } from './Feedback';
 import { PathPicker } from './PathPicker';
-import { droppedFiles } from '../api/droppedFiles';
+import { captureDroppedFiles, droppedFiles } from '../api/droppedFiles';
 import { ImportedFileCard } from './ImportedFileCard';
 
 export interface DraftFile { path: string; name: string; size?: number }
@@ -99,15 +99,22 @@ export function FileImport({ api, file, disabled, onFile, onBusy, issue, onInval
   };
   return <div className="import-section" onDragEnter={(event) => {
     event.preventDefault(); if (!disabled && !uploadName) { depth.current++; setDragging(true); }
-  }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => {
+  }} onDragOver={(event) => {
+    event.preventDefault(); event.dataTransfer.dropEffect = disabled || request.current ? 'none' : 'copy';
+  }} onDragLeave={(event) => {
     event.preventDefault(); if (--depth.current <= 0) { depth.current = 0; setDragging(false); }
   }} onDrop={(event) => {
     event.preventDefault(); depth.current = 0; setDragging(false);
-    const transfer = event.dataTransfer;
-    void importSelection(transfer.files[0]?.name || t('gui.fileImport.importing'), async (controller) => {
-      const files = await droppedFiles(transfer, batchUpload ? Number.MAX_SAFE_INTEGER : 100, controller.signal);
-      await uploadFiles(files, controller);
-    });
+    if (disabled || request.current) return;
+    try {
+      const transfer = event.dataTransfer;
+      const name = transfer.files[0]?.name || t('gui.fileImport.importing');
+      const sources = captureDroppedFiles(transfer);
+      void importSelection(name, async (controller) => {
+        const files = await droppedFiles(sources, batchUpload ? Number.MAX_SAFE_INTEGER : 100, controller.signal);
+        await uploadFiles(files, controller);
+      });
+    } catch (failure) { setError(errorMessage(failure)); }
   }}>
     {uploadName ? <div className="file-row"><LoaderCircle className="spin" size={24} />
       <div className="file-info"><strong title={uploadName}>{uploadName}</strong><span>{t('gui.fileImport.importing')}</span></div>

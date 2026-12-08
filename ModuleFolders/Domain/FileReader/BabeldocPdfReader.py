@@ -1,9 +1,9 @@
 from pathlib import Path
+from importlib.util import find_spec
 
 from ModuleFolders.Infrastructure.Cache.CacheFile import CacheFile
 from ModuleFolders.Infrastructure.Cache.CacheItem import CacheItem
 from ModuleFolders.Infrastructure.Cache.CacheProject import ProjectType
-from ModuleFolders.Domain.FileAccessor.BabeldocPdfAccessor import BabeldocPdfAccessor
 from ModuleFolders.Domain.FileReader.BaseReader import (
     BaseSourceReader,
     InputConfig,
@@ -24,7 +24,12 @@ class BabeldocPdfReader(BaseSourceReader):
             
         abs_tmp_directory = root_path / self.tmp_directory
 
-        self.file_accessor = BabeldocPdfAccessor(abs_tmp_directory, None)
+        self.abs_tmp_directory = abs_tmp_directory
+        self.file_accessor = None
+
+    @classmethod
+    def is_environ_supported(cls) -> bool:
+        return find_spec("babeldoc") is not None
 
     @classmethod
     def get_project_type(self):
@@ -35,6 +40,10 @@ class BabeldocPdfReader(BaseSourceReader):
         return 'pdf'
 
     def on_read_source(self, file_path: Path, pre_read_metadata: PreReadMetadata) -> CacheFile:
+        # Auto detection constructs every reader; load PDF dependencies only for a PDF.
+        if self.file_accessor is None:
+            from ModuleFolders.Domain.FileAccessor.BabeldocPdfAccessor import BabeldocPdfAccessor
+            self.file_accessor = BabeldocPdfAccessor(self.abs_tmp_directory, None)
         source_texts = self.file_accessor.read_content(file_path)
         return CacheFile(items=[
             CacheItem(source_text=line) for line in source_texts

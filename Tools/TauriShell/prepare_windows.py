@@ -187,6 +187,7 @@ def _check_gui_metadata(opener, origin: str, output: Path) -> None:
 
 def check_backend(output: Path, *, ready_check: Callable[[str], None] | None = None) -> None:
     """Verify a staged backend in a disposable workspace without starting model tasks."""
+    output = output.resolve()
     test_root = ROOT / "tmp/test"
     test_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="windows-gui-", dir=test_root) as directory:

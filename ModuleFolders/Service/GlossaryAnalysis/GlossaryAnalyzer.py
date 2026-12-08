@@ -83,6 +83,7 @@ class GlossaryAnalyzer:
         self.cancel_event = cancel_event
         self.write_diagnostics = write_diagnostics
         self.last_failure_code = ''
+        self.last_failure_exception = None
 
     def _send_request(self, requester, messages, system_prompt, platform_config):
         from ModuleFolders.Base.Base import Base
@@ -248,6 +249,8 @@ class GlossaryAnalyzer:
             if not (os.path.isfile(path) or os.path.isdir(path)):
                 raise ValueError(self._tr('msg_glossary_invalid_input_path', '请选择有效的文件或文件夹路径。'))
         except (OSError, TypeError, ValueError) as exc:
+            self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
+            self.last_failure_exception = exc
             self.console.print(
                 f"{self._tr('msg_glossary_invalid_input_path', '请选择有效的文件或文件夹路径。')}: {exc}",
                 style="red", markup=False,
@@ -256,8 +259,11 @@ class GlossaryAnalyzer:
         return path
 
     def prepare_analysis_scan(self, input_path, analysis_percent=100, analysis_lines=None):
+        self.last_failure_code = ''
+        self.last_failure_exception = None
         input_path = self.validate_input_path(input_path)
         if input_path is None:
+            self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
             return None
 
         is_directory = os.path.isdir(input_path)
@@ -277,8 +283,10 @@ class GlossaryAnalyzer:
                 cache_data = self.file_reader.read_files("auto", input_path, "")
                 all_items = list(cache_data.items_iter()) if cache_data else []
         except Exception as exc:
+            self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
+            self.last_failure_exception = exc
             self.console.print(
-                f"{self._tr('msg_no_content', '无法读取文件内容')}: {exc}",
+                f"{self._tr('msg_no_content', '无法读取文件内容')}: {type(exc).__name__}",
                 style="red", markup=False,
             )
             return None
@@ -286,6 +294,7 @@ class GlossaryAnalyzer:
         total_lines = len(all_items)
 
         if total_lines == 0 or not any(item.source_text.strip() for item in all_items):
+            self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
             self.console.print(self._tr('msg_glossary_no_readable_text', '未找到可分析的文本，请确认文件格式受支持、文件非空且可读取。'), style="red", markup=False)
             return None
 
@@ -349,6 +358,7 @@ class GlossaryAnalyzer:
             tuple: (filtered_terms, glossary_data) 或 None（如果失败）
         """
         self.last_failure_code = ''
+        self.last_failure_exception = None
         scan_result = self.prepare_analysis_scan(input_path, analysis_percent, analysis_lines)
         if scan_result is None:
             self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'

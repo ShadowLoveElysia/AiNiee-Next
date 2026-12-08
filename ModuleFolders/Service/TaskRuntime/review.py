@@ -70,11 +70,21 @@ def resolve_prompt(filename, category):
     return path
 
 
+def _raise_glossary_source_failure(analyzer):
+    cause = getattr(analyzer, 'last_failure_exception', None)
+    message = (
+        "Glossary extraction could not parse the selected source file. Check its format and inspect the safe diagnostic report."
+        if cause is not None else
+        "No readable source text was found. Check that the selected file is not empty and contains text in a supported format."
+    )
+    raise JobFailure('GLOSSARY_SOURCE_UNREADABLE', message, include_evidence=cause is not None) from cause
+
+
 def scan_glossary(payload):
     analyzer = analyzer_for(load_configuration(payload.profile, payload.rules_profile))
     scan = analyzer.prepare_analysis_scan(payload.input_path, payload.analysis_percent, payload.analysis_lines)
     if scan is None:
-        raise ValueError("No readable source text was found")
+        _raise_glossary_source_failure(analyzer)
     return {key: scan[key] for key in ("input_path", "total_lines", "lines_to_analyze", "estimated_tokens", "language_profile")}
 
 
@@ -82,7 +92,7 @@ def frequency(payload):
     analyzer = analyzer_for(load_configuration(payload.profile, payload.rules_profile))
     scan = analyzer.prepare_analysis_scan(payload.input_path)
     if scan is None:
-        raise ValueError("No readable source text was found")
+        _raise_glossary_source_failure(analyzer)
     terms = [term.model_dump() for term in payload.terms]
     result = analyzer._calculate_term_frequency(terms, scan["selected_text"])
     return {key: value for key, value in result.items() if value["count"] >= payload.min_frequency}
@@ -135,6 +145,8 @@ def analyze_glossary(payload, config, cancel):
                 code = getattr(analyzer, 'last_failure_code', '')
                 if code not in messages:
                     code = 'GLOSSARY_NO_RESULTS'
+                if code == 'GLOSSARY_SOURCE_UNREADABLE':
+                    _raise_glossary_source_failure(analyzer)
                 raise JobFailure(code, messages[code])
             filtered = {key: value for key, value in result["term_freq"].items() if value["count"] >= payload.min_frequency}
             structured = analyzer._build_structured_rules_config(filtered, result["structured_analysis"])
