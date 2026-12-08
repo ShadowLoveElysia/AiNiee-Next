@@ -150,7 +150,7 @@ export function DiagnosticsProvider({ api, children, readOnly = false }: { api: 
       ...(requestId ? { requestId, jobId: undefined } : {}), ...(automatic ? { automaticAttempted: true } : {}) });
     try {
       const body = {
-        error_text: incident.input.code + ': ' + incident.input.message,
+        error_text: [incident.input.code + ': ' + incident.input.message, ...(incident.input.evidence || [])].join('\n'),
         language: getBaseLocale(), mode, incident_id: incident.id, request_id: requestId,
         task_id: incident.input.taskId, stage: incident.input.stage,
         ...(mode !== 'local' ? { user_note: sanitizeDiagnosticText(incident.userNote, 2000) } : {}),

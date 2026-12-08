@@ -141,6 +141,12 @@ jobs:
         run: |
           cargo fmt --manifest-path Tools/TauriShell/src-tauri/Cargo.toml -- --check
           python Tools/TauriShell/update_assets.py clean-native
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            # Let linuxdeploy resolve the shared libraries shipped inside Python.
+            runtime_lib="$GITHUB_WORKSPACE/tmp/desktop-gui/backend/runtime/lib"
+            test -d "$runtime_lib"
+            export LD_LIBRARY_PATH="$runtime_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          fi
           config="$GITHUB_WORKSPACE/tmp/desktop-gui/tauri-build.conf.json"
           set -o pipefail
           npm run tauri --prefix Tools/TauriShell -- build --verbose --bundles "$BUNDLE_FORMATS" --config "$config" --no-sign -- --locked 2>&1 | tee "$GITHUB_WORKSPACE/tmp/desktop-gui/tauri-build.log"

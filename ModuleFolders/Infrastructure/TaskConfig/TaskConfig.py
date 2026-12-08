@@ -41,6 +41,12 @@ RULE_RUNTIME_DATA_KEYS = (
 
 DEFAULT_LOCAL_THREAD_COUNT = 4
 
+class PlatformConfigurationError(ValueError):
+    def __init__(self, reason: str, message: str):
+        super().__init__(message)
+        self.reason = reason
+
+
 # 接口请求器
 class TaskConfig(Base):
 
@@ -412,12 +418,12 @@ class TaskConfig(Base):
 
         # 增加获取不到内容时的异常处理
         if self.target_platform is None:
-            raise ValueError(f"当前配置文件中未设置 {mode} 的目标平台，请重新检查接口管理页面，是否设置了执行任务的接口。")
+            raise PlatformConfigurationError("unassigned", f"当前配置文件中未设置 {mode} 的目标平台，请重新检查接口管理页面，是否设置了执行任务的接口。")
 
         # 获取平台配置引用，方便后续操作
         platform_conf = self.platforms.get(self.target_platform)
         if not platform_conf:
-            raise ValueError(f"未找到平台 {self.target_platform} 的具体配置信息。")
+            raise PlatformConfigurationError("missing", f"未找到平台 {self.target_platform} 的具体配置信息。")
 
         # --- 智能同步逻辑 ---
         # 优先使用实例属性 (来自 root config)，如果实例属性为空，则从平台配置中加载

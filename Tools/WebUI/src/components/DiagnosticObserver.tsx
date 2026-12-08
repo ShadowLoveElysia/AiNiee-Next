@@ -4,7 +4,7 @@ import { useTasks } from '../api/useTasks';
 import { normalizeBatchStatus } from '../api/batchStatus';
 import { useDiagnostics } from '../diagnostics/DiagnosticsProvider';
 
-const localException = /\b(FileNotFoundError|PermissionError|JSONDecodeError|UnicodeDecodeError|UnicodeEncodeError|ModuleNotFoundError|ImportError|AttributeError|TypeError|KeyError|IndexError|ValueError|RuntimeError|OSError)\b/;
+const localException = /\b(FileNotFoundError|PermissionError|JSONDecodeError|UnicodeDecodeError|UnicodeEncodeError|ModuleNotFoundError|ImportError|AttributeError|TypeError|KeyError|IndexError|PlatformConfigurationError|ValueError|RuntimeError|OSError)\b/;
 const upstream = /\b(401|403|429|500|502|503|504)\b|rate.?limit|insufficient.?quota|invalid.?api.?key|connection|timeout|timed out|network|SSL|ECONN|断网|连接失败|限流/i;
 const failed = (status: string) => ['failed', 'error', 'partial_failed', 'partial_failure', 'partial'].includes(status);
 
@@ -60,9 +60,14 @@ export function DiagnosticObserver({ api }: { api: ApiClient }) {
     };
     const onRejection = (event: PromiseRejectionEvent) => capture(event.reason, 'promise');
     const onJob = (event: Event) => {
-      const value = (event as CustomEvent<{ code: string; message: string; jobId: string; taskId?: string; stage?: string; blocking?: boolean }>).detail;
+      const value = (event as CustomEvent<{
+        code: string; message: string; jobId: string; taskId?: string; stage?: string; blocking?: boolean; path?: string; evidence?: string;
+      }>).detail;
       if (!value || !localExceptionCode(value.code)) return;
-      report({ code: value.code, source: 'job', message: value.code, taskId: value.taskId, stage: value.stage || 'job', blocking: value.blocking || false });
+      const evidence = [...(value.jobId ? ['job:' + value.jobId] : []),
+        ...(value.evidence || '').split(/\r?\n/).filter((line) => line.trim()).slice(-7)];
+      report({ code: value.code, source: 'job', message: value.message, path: value.path, taskId: value.taskId,
+        stage: value.stage || 'job', blocking: value.blocking || false, evidence });
     };
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);

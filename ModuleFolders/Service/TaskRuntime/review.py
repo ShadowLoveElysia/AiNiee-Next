@@ -9,7 +9,7 @@ import re
 import stat
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
-from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, JobConflict
+from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, JobConflict, JobFailure
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MAX_RULE_IMPORT_BYTES = 20_000_000
@@ -90,6 +90,7 @@ def frequency(payload):
 
 def analyze_glossary(payload, config, cancel):
     from ModuleFolders.Base.Base import Base
+    from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import PlatformConfigurationError
     analyzer = analyzer_for(config, cancel)
     prompt = resolve_prompt(payload.prompt_file, "System") if payload.prompt_file else None
     if prompt is None and config.get("glossary_analysis_prompt_file"):
@@ -106,20 +107,35 @@ def analyze_glossary(payload, config, cancel):
         for source in sources:
             if cancel.is_set():
                 raise CancelledJob()
-            result = analyzer.execute_analysis(
-                source.input_path, payload.analysis_percent, payload.analysis_lines,
-                payload.temp_platform_config, analysis_mode=payload.analysis_mode,
-                prompt_file=str(prompt) if prompt else None,
-                translate_during_analysis=payload.translate_during_analysis,
-                new=payload.new, replace=payload.replace, source_label=source.source_label,
-                source_volume=source.source_volume,
-                incremental_split_target_tokens=payload.incremental_split_target_tokens,
-                legacy_mode=payload.legacy_mode,
-            )
+            try:
+                result = analyzer.execute_analysis(
+                    source.input_path, payload.analysis_percent, payload.analysis_lines,
+                    payload.temp_platform_config, analysis_mode=payload.analysis_mode,
+                    prompt_file=str(prompt) if prompt else None,
+                    translate_during_analysis=payload.translate_during_analysis,
+                    new=payload.new, replace=payload.replace, source_label=source.source_label,
+                    source_volume=source.source_volume,
+                    incremental_split_target_tokens=payload.incremental_split_target_tokens,
+                    legacy_mode=payload.legacy_mode,
+                )
+            except PlatformConfigurationError as exc:
+                if exc.reason == 'unassigned':
+                    raise JobFailure('GLOSSARY_API_NOT_SELECTED',
+                        'Glossary extraction uses the translation API selection. Open API Settings, choose the configured preset, then select Use for > Translate.') from exc
+                raise JobFailure('GLOSSARY_API_UNAVAILABLE',
+                    'The translation API selected for glossary extraction is unavailable. Open API Settings, choose an existing configured preset, then select Use for > Translate.') from exc
             if cancel.is_set():
                 raise CancelledJob()
             if result is None:
-                raise ValueError("Glossary analysis did not produce usable results")
+                messages = {
+                    'GLOSSARY_SOURCE_UNREADABLE': 'Glossary extraction could not read any source text. Check that the selected file exists, is readable, and uses a supported format.',
+                    'GLOSSARY_REQUEST_FAILED': 'The glossary extraction model request failed or returned an empty response. Check the translation API selection and model settings, then retry.',
+                    'GLOSSARY_NO_RESULTS': 'The model returned no usable glossary terms or structured rules. Try a different analysis prompt or a source containing relevant terms.',
+                }
+                code = getattr(analyzer, 'last_failure_code', '')
+                if code not in messages:
+                    code = 'GLOSSARY_NO_RESULTS'
+                raise JobFailure(code, messages[code])
             filtered = {key: value for key, value in result["term_freq"].items() if value["count"] >= payload.min_frequency}
             structured = analyzer._build_structured_rules_config(filtered, result["structured_analysis"])
             for item in structured["prompt_dictionary_data"]:

@@ -11,11 +11,12 @@ export interface JobProgress {
 }
 export interface Job<T> {
   job_id: string;
+  kind?: string;
   status: 'running' | 'stopping' | 'completed' | 'failed' | 'stopped';
   running: boolean;
   result: T | null;
   progress?: JobProgress;
-  error?: { code: string; message: string } | null;
+  error?: { code: string; message: string; evidence?: string } | null;
 }
 interface Run { diagnostic?: RequestDiagnosticContext; key: string; controller: AbortController; jobId?: string; closed: boolean; terminal: boolean; stopping: boolean }
 
@@ -76,10 +77,13 @@ export function useJob<T>(api: ApiClient, key: string, active = true, { stopOnDi
         if (request.closed || !relevant(request)) { if (stopOnDispose) void stop(request); return; }
       }
       if (job.status !== 'completed' || job.result === null) {
+        const code = job.error?.code || 'JOB_FAILED';
+        const message = job.error?.message || t('gui.jobs.failed');
         if (job.status !== 'stopped') window.dispatchEvent(new CustomEvent('ainiee:job-failure', { detail: {
-          code: job.error?.code || 'JOB_FAILED', message: job.error?.message || t('gui.jobs.failed'), jobId: job.job_id, ...request.diagnostic,
+          code, message, jobId: job.job_id, path, evidence: job.error?.evidence, ...request.diagnostic,
+          stage: request.diagnostic?.stage || job.kind || 'job',
         } }));
-        throw new ApiError(t(job.status === 'stopped' ? 'gui.jobs.stopped' : 'gui.jobs.failed'), 0, [], job.error?.code, 'job');
+        throw new ApiError(job.status === 'stopped' ? t('gui.jobs.stopped') : t('gui.jobs.error.' + code, {}, message), 0, [], job.error?.code, 'job');
       }
       setState({ key, busy: false, job, error: '' }); return job.result;
     } catch (failure) {

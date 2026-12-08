@@ -5,10 +5,12 @@ from collections import OrderedDict
 from copy import deepcopy
 from datetime import datetime, timezone
 import threading
+from traceback import format_tb
 import uuid
 
 from ModuleFolders.Infrastructure.SensitiveData import split_sensitive_data
 from .activities import register_activity
+from .diagnostic_safety import error_evidence
 
 
 class JobConflict(RuntimeError):
@@ -104,7 +106,12 @@ class JobManager:
         except JobFailure as exc:
             status, error = "failed", {"code": exc.code, "message": exc.public_message[:1000]}
         except Exception as exc:
-            status, error = "failed", {"code": type(exc).__name__, "message": "Operation failed; inspect the local diagnostic report."}
+            status, error = "failed", {
+                "code": type(exc).__name__,
+                "message": "Operation failed; inspect the local diagnostic report.",
+                "evidence": error_evidence("".join(format_tb(exc.__traceback__)) + type(exc).__name__,
+                                           {}, automatic=True)[-6000:],
+            }
         with self._lock:
             if record["cancel"].is_set() and not committed:
                 status, result = "stopped", None

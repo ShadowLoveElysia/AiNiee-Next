@@ -82,6 +82,7 @@ class GlossaryAnalyzer:
         self._console = output_console
         self.cancel_event = cancel_event
         self.write_diagnostics = write_diagnostics
+        self.last_failure_code = ''
 
     def _send_request(self, requester, messages, system_prompt, platform_config):
         from ModuleFolders.Base.Base import Base
@@ -347,8 +348,10 @@ class GlossaryAnalyzer:
         Returns:
             tuple: (filtered_terms, glossary_data) 或 None（如果失败）
         """
+        self.last_failure_code = ''
         scan_result = self.prepare_analysis_scan(input_path, analysis_percent, analysis_lines)
         if scan_result is None:
+            self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
             return None
 
         from ModuleFolders.Infrastructure.LLMRequester.LLMRequester import LLMRequester
@@ -693,6 +696,7 @@ class GlossaryAnalyzer:
                     self.console.print(
                         f"[yellow]{self._tr('msg_glossary_parse_empty_with_response', '模型返回了内容，但未解析到术语/分类 JSON；已保存原始响应诊断: {}', diagnostic_path)}[/yellow]"
                     )
+                self.last_failure_code = 'GLOSSARY_REQUEST_FAILED' if completed_count == 0 and error_count > 0 else 'GLOSSARY_NO_RESULTS'
                 return None
             self.console.print(f"[yellow]{self.i18n.get('msg_no_terms_found') or '未找到专有名词'}[/yellow]")
             self.console.print(f"[cyan]{self._tr('msg_structured_analysis_found', '已提取到角色/世界观/禁翻表等分类设定，将继续保存分类结果。')}[/cyan]")

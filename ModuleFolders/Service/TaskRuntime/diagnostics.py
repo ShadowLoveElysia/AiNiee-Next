@@ -153,7 +153,9 @@ def run_local(payload, config=None):
                   steps=[line.strip() for line in result['solution'].splitlines() if line.strip()],
                   verification=[], verification_status='unknown', checks=[], available_checks=list(CHECK_IDS))
     if not result['is_matched']:
-        result['missing_information'] = ['Describe the action that failed and any changes made immediately beforehand.']
+        result['missing_information'] = (['请说明失败的操作，以及失败前刚修改过的设置。']
+            if payload.language.startswith('zh') else
+            ['Describe the action that failed and any changes made immediately beforehand.'])
     return safe_document(result, config)
 
 
