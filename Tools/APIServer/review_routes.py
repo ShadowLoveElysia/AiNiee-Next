@@ -53,9 +53,15 @@ def _start(kind, payload, request, work, *, prepare=None):
         from ModuleFolders.Infrastructure.ApiSecurity import contains_redacted_secret
         if contains_redacted_secret(payload.temp_platform_config):
             raise HTTPException(status_code=422, detail="A redacted placeholder is not a usable provider credential")
-    run = _invoke(prepare, payload, config) if prepare else lambda cancel: work(payload, config, cancel)
+    with_progress = kind == "glossary_analysis"
+    if prepare:
+        run = _invoke(prepare, payload, config)
+    elif with_progress:
+        run = lambda cancel, report: work(payload, config, cancel, report)
+    else:
+        run = lambda cancel: work(payload, config, cancel)
     try:
-        return get_job_manager().start(kind, run,
+        return get_job_manager().start(kind, run, with_progress=with_progress,
                                        metadata={"requires_external_confirmation": True})
     except JobConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

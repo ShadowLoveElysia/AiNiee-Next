@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "Будет создана новая подпапка; исходные файлы сохранятся",
   "gui.records.previewExport": "Проверить папку вывода",
   "gui.records.confirmExport": "Подтвердить экспорт",
-  "gui.records.exported": "Повторный экспорт завершён"
+  "gui.records.exported": "Повторный экспорт завершён",
+  "gui.extraction.stage.reading": "Чтение файлов и определение языков…",
+  "gui.extraction.stage.estimating": "Оценка объёма текста для анализа…",
+  "gui.extraction.stage.preparing": "Подготовка запроса на извлечение…",
+  "gui.extraction.stage.requesting": "Модель анализирует текст. Подождите…",
+  "gui.extraction.stage.parsing": "Обработка ответа модели…",
+  "gui.extraction.stage.frequency": "Подсчёт вхождений терминов…",
+  "gui.extraction.stage.finalizing": "Подготовка черновика для проверки…",
+  "gui.extraction.stage.stopping": "Остановка, подождите…"
 }

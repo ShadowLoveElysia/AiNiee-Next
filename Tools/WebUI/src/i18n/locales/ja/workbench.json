@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "新しいサブフォルダーに出力し、既存ファイルを保持します",
   "gui.records.previewExport": "出力先を確認",
   "gui.records.confirmExport": "再エクスポートを実行",
-  "gui.records.exported": "再エクスポートが完了しました"
+  "gui.records.exported": "再エクスポートが完了しました",
+  "gui.extraction.stage.reading": "ファイルを読み込み、言語を検出しています…",
+  "gui.extraction.stage.estimating": "分析するテキスト量を推定しています…",
+  "gui.extraction.stage.preparing": "抽出リクエストを準備しています…",
+  "gui.extraction.stage.requesting": "モデルが分析中です。しばらくお待ちください…",
+  "gui.extraction.stage.parsing": "モデルの応答を整理しています…",
+  "gui.extraction.stage.frequency": "用語の出現回数を集計しています…",
+  "gui.extraction.stage.finalizing": "レビュー用の下書きを作成しています…",
+  "gui.extraction.stage.stopping": "停止しています。しばらくお待ちください…"
 }

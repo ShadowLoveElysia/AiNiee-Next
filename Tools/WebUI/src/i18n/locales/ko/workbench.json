@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "새 하위 폴더로 내보내 기존 출력을 유지합니다",
   "gui.records.previewExport": "내보내기 위치 미리보기",
   "gui.records.confirmExport": "다시 내보내기 확인",
-  "gui.records.exported": "다시 내보내기 완료"
+  "gui.records.exported": "다시 내보내기 완료",
+  "gui.extraction.stage.reading": "파일을 읽고 언어를 감지하는 중…",
+  "gui.extraction.stage.estimating": "분석할 텍스트 분량을 추정하는 중…",
+  "gui.extraction.stage.preparing": "추출 요청을 준비하는 중…",
+  "gui.extraction.stage.requesting": "모델이 분석 중입니다. 잠시 기다려 주세요…",
+  "gui.extraction.stage.parsing": "모델 응답을 정리하는 중…",
+  "gui.extraction.stage.frequency": "용어 출현 횟수를 집계하는 중…",
+  "gui.extraction.stage.finalizing": "검토 초안을 준비하는 중…",
+  "gui.extraction.stage.stopping": "중지하는 중입니다. 잠시 기다려 주세요…"
 }

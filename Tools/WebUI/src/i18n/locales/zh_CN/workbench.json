@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "将创建新的导出子目录，保留原有输出",
   "gui.records.previewExport": "预览导出位置",
   "gui.records.confirmExport": "确认重新导出",
-  "gui.records.exported": "重新导出完成"
+  "gui.records.exported": "重新导出完成",
+  "gui.extraction.stage.reading": "正在读取文件并检测语言…",
+  "gui.extraction.stage.estimating": "正在估算分析文本量…",
+  "gui.extraction.stage.preparing": "正在准备抽取请求…",
+  "gui.extraction.stage.requesting": "模型正在分析，请稍候…",
+  "gui.extraction.stage.parsing": "正在整理模型返回的内容…",
+  "gui.extraction.stage.frequency": "正在统计术语出现次数…",
+  "gui.extraction.stage.finalizing": "正在生成审查草稿…",
+  "gui.extraction.stage.stopping": "正在停止，请稍候…"
 }

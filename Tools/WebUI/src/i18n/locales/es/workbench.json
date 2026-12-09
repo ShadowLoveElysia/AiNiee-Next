@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "Se creará una subcarpeta nueva y se conservará la salida existente",
   "gui.records.previewExport": "Revisar destino",
   "gui.records.confirmExport": "Confirmar exportación",
-  "gui.records.exported": "Exportación completada"
+  "gui.records.exported": "Exportación completada",
+  "gui.extraction.stage.reading": "Leyendo archivos y detectando idiomas…",
+  "gui.extraction.stage.estimating": "Estimando el texto que se analizará…",
+  "gui.extraction.stage.preparing": "Preparando la extracción…",
+  "gui.extraction.stage.requesting": "Esperando a que el modelo analice el texto…",
+  "gui.extraction.stage.parsing": "Procesando la respuesta del modelo…",
+  "gui.extraction.stage.frequency": "Contando las apariciones de términos…",
+  "gui.extraction.stage.finalizing": "Preparando el borrador para revisión…",
+  "gui.extraction.stage.stopping": "Deteniendo la tarea, espera…"
 }

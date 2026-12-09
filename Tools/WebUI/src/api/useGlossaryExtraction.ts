@@ -63,7 +63,8 @@ export function useGlossaryExtraction({ api, rulesProfile, active, disabled, onM
     void targets.selectProfile(rulesProfile, true).then((loaded) => { if (loaded) referenceProfile.current = rulesProfile; });
   }, [active, rulesProfile, targets.busy]);
   const promptFiles = useResource<string[]>(api, '/prompts/System', active);
-  const job = useJob<AnalysisResult | Candidates>(api, `${rulesProfile}:${profile}`, active);
+  // The page deck keeps this workspace mounted while sidebar tabs change.
+  const job = useJob<AnalysisResult | Candidates>(api, `${rulesProfile}:${profile}`, true);
   const notify = useNotify();
   const busy = disabled || job.busy || uploading || scanning || applying || preparing || creatingProfile || targets.busy;
   const terms = result ? ruleEntries(result, RULE_CATEGORIES[0]) : [];

@@ -3,6 +3,7 @@ import sys
 import time
 import shutil
 import hashlib
+import threading
 from typing import Optional
 
 try:
@@ -16,6 +17,54 @@ except ImportError:
 _TIKTOKEN_INITIALIZED = False
 _TIKTOKEN_CACHE_DIR = None
 _SUPPRESS_OUTPUT = False # 新增：控制是否抑制输出
+
+_ENCODING_FILES = {
+    "o200k_base": {
+        "url": "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+        "size": 3613922,
+        "sha256": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d",
+    },
+    "cl100k_base": {
+        "url": "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken",
+        "size": 1681126,
+        "sha256": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7",
+    },
+}
+_LOCAL_ENCODINGS = {}
+_LOCAL_ENCODING_LOCK = threading.RLock()
+
+
+def _default_cache_dir() -> str:
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    return os.path.join(base_dir, "Resource", "Models", "tiktoken")
+
+
+def get_local_encoding(encoding_name: str = "o200k_base"):
+    """Load a verified bundled encoding without requiring a writable cache directory."""
+    global _TIKTOKEN_CACHE_DIR
+    if encoding_name not in _ENCODING_FILES:
+        raise RuntimeError("The requested token encoding is not bundled")
+    with _LOCAL_ENCODING_LOCK:
+        if encoding_name in _LOCAL_ENCODINGS:
+            return _LOCAL_ENCODINGS[encoding_name]
+        cache_dir = _TIKTOKEN_CACHE_DIR or _default_cache_dir()
+        info = _ENCODING_FILES[encoding_name]
+        cache_key = hashlib.sha1(info["url"].encode()).hexdigest()
+        cache_file = os.path.join(cache_dir, cache_key)
+        try:
+            with open(cache_file, "rb") as reader:
+                digest = hashlib.sha256(reader.read(info["size"] + 1)).hexdigest()
+        except OSError as exc:
+            raise RuntimeError("The bundled token encoding is unavailable") from exc
+        if digest != info["sha256"]:
+            raise RuntimeError("The bundled token encoding is invalid")
+        # tiktoken otherwise downloads a missing or invalid encoding without a timeout.
+        os.environ["TIKTOKEN_CACHE_DIR"] = cache_dir
+        _TIKTOKEN_CACHE_DIR = cache_dir
+        import tiktoken
+        encoding = tiktoken.get_encoding(encoding_name)
+        _LOCAL_ENCODINGS[encoding_name] = encoding
+        return encoding
 
 
 def _print_info(msg: str):
@@ -67,11 +116,7 @@ def initialize_tiktoken():
     start_time = time.time()
 
     try:
-        # 1. 确定缓存目录
-        # 使用相对于当前源文件位置的路径，向回退 4 层到达项目根目录
-        # ModuleFolders/Infrastructure/Tokener/TiktokenLoader.py -> 根目录
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        cache_dir = os.path.join(base_dir, "Resource", "Models", "tiktoken")
+        cache_dir = _default_cache_dir()
 
         # 2. 创建目录（如果不存在）
         os.makedirs(cache_dir, exist_ok=True)
@@ -97,19 +142,8 @@ def initialize_tiktoken():
             raise RuntimeError(f"缓存目录不可写: {cache_dir}") from e
 
         # 6. 检查必需的编码文件是否存在
-        required_encodings = {
-            "o200k_base": {
-                "url": "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
-                "size": 3613922,
-            },
-            "cl100k_base": {
-                "url": "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken",
-                "size": 1681126,
-            }
-        }
-
         missing_files = []
-        for name, info in required_encodings.items():
+        for name, info in _ENCODING_FILES.items():
             cache_key = hashlib.sha1(info["url"].encode()).hexdigest()
             cache_file = os.path.join(cache_dir, cache_key)
 
@@ -127,7 +161,7 @@ def initialize_tiktoken():
         if missing_files:
             _print_warning(
                 f"以下编码文件缺失: {', '.join(missing_files)}\n"
-                f"首次使用时将尝试从网络下载到: {cache_dir}"
+                f"Token 计数将使用字符估算，请补齐本地编码缓存: {cache_dir}"
             )
 
         _TIKTOKEN_INITIALIZED = True
@@ -212,8 +246,7 @@ def verify_encoding(encoding_name: str = "o200k_base") -> bool:
         bool: 编码器是否可用
     """
     try:
-        import tiktoken
-        enc = tiktoken.get_encoding(encoding_name)
+        enc = get_local_encoding(encoding_name)
 
         # 测试编码
         test_text = "Hello, 世界"

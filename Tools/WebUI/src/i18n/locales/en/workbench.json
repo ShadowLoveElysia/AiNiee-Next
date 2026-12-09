@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "A new export subdirectory will preserve existing output",
   "gui.records.previewExport": "Preview destination",
   "gui.records.confirmExport": "Confirm re-export",
-  "gui.records.exported": "Re-export completed"
+  "gui.records.exported": "Re-export completed",
+  "gui.extraction.stage.reading": "Reading files and detecting languages…",
+  "gui.extraction.stage.estimating": "Estimating the text to analyze…",
+  "gui.extraction.stage.preparing": "Preparing extraction…",
+  "gui.extraction.stage.requesting": "Waiting for the model to analyze the text…",
+  "gui.extraction.stage.parsing": "Processing the model response…",
+  "gui.extraction.stage.frequency": "Counting term occurrences…",
+  "gui.extraction.stage.finalizing": "Preparing the review draft…",
+  "gui.extraction.stage.stopping": "Stopping, please wait…"
 }

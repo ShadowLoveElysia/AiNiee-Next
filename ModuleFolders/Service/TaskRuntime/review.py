@@ -57,9 +57,10 @@ def load_configuration(profile=None, rules_profile=None):
     )
 
 
-def analyzer_for(config, cancel=None):
+def analyzer_for(config, cancel=None, progress=None):
     from ModuleFolders.Service.GlossaryAnalysis.GlossaryAnalyzer import GlossaryAnalyzer
-    return GlossaryAnalyzer(ReviewHost(config), output_console=_QuietConsole(), cancel_event=cancel, write_diagnostics=False)
+    return GlossaryAnalyzer(ReviewHost(config), output_console=_QuietConsole(), cancel_event=cancel,
+                            write_diagnostics=False, progress=progress)
 
 
 def resolve_prompt(filename, category):
@@ -98,10 +99,19 @@ def frequency(payload):
     return {key: value for key, value in result.items() if value["count"] >= payload.min_frequency}
 
 
-def analyze_glossary(payload, config, cancel):
+def analyze_glossary(payload, config, cancel, report=None):
     from ModuleFolders.Base.Base import Base
     from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import PlatformConfigurationError
-    analyzer = analyzer_for(config, cancel)
+
+    def progress(value):
+        if cancel.is_set():
+            raise CancelledJob()
+        if report is not None:
+            report(value)
+        if cancel.is_set():
+            raise CancelledJob()
+
+    analyzer = analyzer_for(config, cancel, progress=progress)
     prompt = resolve_prompt(payload.prompt_file, "System") if payload.prompt_file else None
     if prompt is None and config.get("glossary_analysis_prompt_file"):
         prompt = resolve_prompt(config["glossary_analysis_prompt_file"], "System")
@@ -168,6 +178,7 @@ def analyze_glossary(payload, config, cancel):
                 "failed_batches": result.get("failed_batches", 0),
             })
             analyzer._merge_structured_rules_into_config(structured, merge_options=options)
+    analyzer._report_progress('finalizing')
     extracted = analyzer_for({**config, **profiles.default_rules_payload()})
     for result in results:
         extracted._merge_structured_rules_into_config(result["rules"], merge_options=result["incremental_options"])

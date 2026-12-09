@@ -107,8 +107,8 @@ class CacheItem(ThreadSafeCache, ExtraMixin):
         # 如果尚未加载，尝试加载
         if cls._encoding is None:
             try:
-                import tiktoken
-                cls._encoding = tiktoken.get_encoding("o200k_base")
+                from ModuleFolders.Infrastructure.Tokener.TiktokenLoader import get_local_encoding
+                cls._encoding = get_local_encoding("o200k_base")
 
             except ImportError as e:
                 cls._encoding_failed = True
@@ -130,8 +130,8 @@ class CacheItem(ThreadSafeCache, ExtraMixin):
                     f"无法加载 tiktoken 编码器: {e}\n\n"
                     f"缓存目录: {cache_dir_info}\n\n"
                     "可能原因：\n"
-                    "1. 编码文件缺失（首次使用需要网络下载）\n"
-                    "2. 网络连接问题（无法访问 Azure Blob Storage）\n"
+                    "1. 本地编码文件缺失或损坏（自动计数不会联网下载）\n"
+                    "2. 本地编码文件不可读取\n"
                     "3. 缓存文件损坏\n"
                     "4. tiktoken 初始化未执行\n\n"
                     "解决方法：\n"

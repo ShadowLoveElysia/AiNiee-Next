@@ -1,6 +1,6 @@
-import tiktoken  # 需要安装库pip install tiktoken
-import tiktoken_ext  # 必须导入这两个库，否则打包后无法运行
+import tiktoken_ext  # Keep encoding plugins discoverable in frozen builds.
 from tiktoken_ext import openai_public
+from ModuleFolders.Infrastructure.Cache.CacheItem import CacheItem
 
 
 class Tokener:
@@ -11,8 +11,6 @@ class Tokener:
     # 计算消息列表内容的tokens的函数
     def num_tokens_from_messages(self, messages) -> int:
         """Return the number of tokens used by a list of messages."""
-        encoding = tiktoken.get_encoding("o200k_base")
-
         tokens_per_message = 3
         tokens_per_name = 1
         num_tokens = 0
@@ -21,7 +19,7 @@ class Tokener:
             for key, value in message.items():
                 # 如果value是字符串类型才计算tokens，否则跳过，因为AI在调用函数时，会在content中回复null，导致报错
                 if isinstance(value, str):
-                    num_tokens += len(encoding.encode(value))
+                    num_tokens += CacheItem.get_token_count(value)
                 if key == "name":
                     num_tokens += tokens_per_name
         num_tokens += 3  # every reply is primed with <|start|>assistant<|message|>
@@ -31,10 +29,9 @@ class Tokener:
     # 计算字符串内容的tokens的函数
     def num_tokens_from_str(self, text) -> int:
         """Return the number of tokens used by a list of messages."""
-        encoding = tiktoken.get_encoding("o200k_base")
 
         if isinstance(text, str):
-            num_tokens = len(encoding.encode(text))
+            num_tokens = CacheItem.get_token_count(text)
         else:
             num_tokens = 0
 

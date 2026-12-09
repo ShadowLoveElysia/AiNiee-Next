@@ -149,34 +149,84 @@ class OpenaiRequester(StreamSupportCache, Base):
                 return False, think, content, pt, ct
 
     def _do_request_sdk(self, client, request_body: dict,
-                        request_timeout: int) -> tuple[bool, str, str, int, int]:
-        """通过 OpenAI SDK 执行请求"""
+                        request_timeout: int, use_stream: bool = False) -> tuple[bool, str, str, int, int]:
+        """Execute one SDK attempt; the project requester owns retries."""
         if Base.request_stopped():
             return True, "STOPPED", "Task stopped by user", 0, 0
 
-        response = client.chat.completions.create(
-            timeout=request_timeout,
-            **request_body
+        options = {**request_body, "stream": use_stream}
+        if isinstance(options.get("extra_body"), dict):
+            options["extra_body"] = {key: value for key, value in options["extra_body"].items()
+                                     if key not in ("stream", "stream_options")}
+        if use_stream:
+            options["stream_options"] = {**(options.get("stream_options") or {}), "include_usage": True}
+        else:
+            options.pop("stream_options", None)
+        response = client.with_options(max_retries=0).chat.completions.create(
+            timeout=request_timeout, **options
         )
-        if not Base.is_task_session_active():
+        if use_stream:
+            content_parts, think_parts = [], []
+            prompt_tokens, completion_tokens = 0, 0
+            try:
+                if Base.request_stopped() or not Base.is_task_session_active():
+                    return True, "STOPPED", "Task stopped by user", 0, 0
+                raw_response = getattr(response, "response", None)
+                content_type = raw_response.headers.get("content-type", "").split(";", 1)[0].lower() if raw_response is not None else ""
+                if content_type == "application/json" or content_type.endswith("+json"):
+                    raw_response.read()
+                    think, content, prompt_tokens, completion_tokens = self._parse_json_response(raw_response.json())
+                    content_parts.append(content or "")
+                    think_parts.append(think or "")
+                else:
+                    for chunk in response:
+                        if Base.request_stopped() or not Base.is_task_session_active():
+                            return True, "STOPPED", "Task stopped by user", 0, 0
+                        usage = getattr(chunk, "usage", None)
+                        if usage is not None:
+                            prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
+                            completion_tokens = getattr(usage, "completion_tokens", 0) or 0
+                        choices = getattr(chunk, "choices", None) or []
+                        if choices:
+                            delta = choices[0].delta
+                            if content := getattr(delta, "content", None):
+                                content_parts.append(content)
+                            if think := getattr(delta, "reasoning_content", None):
+                                think_parts.append(think)
+            finally:
+                response.close()
+            response_content = "".join(content_parts)
+            response_think = "".join(think_parts)
+        else:
+            message = response.choices[0].message
+            response_content = message.content or ""
+            response_think = getattr(message, "reasoning_content", "") or ""
+            prompt_tokens = response.usage.prompt_tokens if response.usage else 0
+            completion_tokens = response.usage.completion_tokens if response.usage else 0
+
+        if Base.request_stopped() or not Base.is_task_session_active():
             return True, "STOPPED", "Task stopped by user", 0, 0
-
-        message = response.choices[0].message
-        response_content = message.content or ""
-
-        # 自适应提取推理过程
-        response_think = ""
         if response_content and "</think>" in response_content:
             splited = response_content.split("</think>")
             response_think = splited[0].removeprefix("<think>").replace("\n\n", "\n")
             response_content = splited[-1]
-        else:
-            response_think = getattr(message, "reasoning_content", "") or ""
-
-        prompt_tokens = response.usage.prompt_tokens if response.usage else 0
-        completion_tokens = response.usage.completion_tokens if response.usage else 0
-
         return False, response_think, response_content, int(prompt_tokens), int(completion_tokens)
+
+    @staticmethod
+    def _is_stream_unsupported_error(error) -> bool:
+        if getattr(error, "status_code", None) not in (400, 404, 405, 415, 422, 501):
+            return False
+        detail = str(error).lower()
+        return "stream" in detail and any(marker in detail for marker in (
+            "not supported", "unsupported", "not support", "not implemented", "not allowed",
+            "must be false", "only non-stream", "only non stream", "unknown parameter", "unrecognized",
+        ))
+
+    def _remember_sdk_stream_support(self, api_url, model_name, supported):
+        try:
+            self._set_stream_support_status(api_url, model_name, supported)
+        except Exception:
+            self.debug("The streaming capability cache could not be updated.")
 
     def _parse_tool_call_response_sdk(self, response, expected_tool_name: str) -> tuple[str, dict]:
         message = response.choices[0].message
@@ -347,8 +397,21 @@ class OpenaiRequester(StreamSupportCache, Base):
             ModelConfigHelper.apply_openai_model_parameters(request_body, platform_config)
 
             if use_sdk:
-                # ===== OpenAI SDK 模式 =====
-                return self._do_request_sdk(client, request_body, request_timeout)
+                api_url = platform_config.get("api_url", "")
+                stream_status = self._get_stream_support_status(api_url, model_name) if enable_stream else False
+                use_stream = bool(enable_stream and stream_status is not False)
+                try:
+                    result = self._do_request_sdk(client, request_body, request_timeout, use_stream)
+                except Exception as stream_error:
+                    if not use_stream or not self._is_stream_unsupported_error(stream_error):
+                        raise
+                    result = self._do_request_sdk(client, request_body, request_timeout, False)
+                    if not result[0]:
+                        self._remember_sdk_stream_support(api_url, model_name, False)
+                    return result
+                if use_stream and stream_status is None and not result[0]:
+                    self._remember_sdk_stream_support(api_url, model_name, True)
+                return result
             else:
                 # ===== 原生 HTTPX 模式 =====
                 api_url = platform_config.get("api_url").rstrip('/')

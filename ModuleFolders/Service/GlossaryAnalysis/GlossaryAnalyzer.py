@@ -71,7 +71,7 @@ GLOSSARY_ANALYSIS_MODES = ("full", "split", "incremental_split")
 class GlossaryAnalyzer:
     """术语分析器，处理AI自动分析术语表的核心逻辑"""
 
-    def __init__(self, cli_menu, *, output_console=None, cancel_event=None, write_diagnostics=True):
+    def __init__(self, cli_menu, *, output_console=None, cancel_event=None, write_diagnostics=True, progress=None):
         """
         初始化术语分析器
 
@@ -82,18 +82,38 @@ class GlossaryAnalyzer:
         self._console = output_console
         self.cancel_event = cancel_event
         self.write_diagnostics = write_diagnostics
+        self.progress = progress
         self.last_failure_code = ''
         self.last_failure_exception = None
 
+    def _report_progress(self, stage):
+        if self.progress is None:
+            return
+        messages = {
+            'reading': 'Reading source files and detecting their language.',
+            'estimating': 'Estimating the selected text token count.',
+            'preparing': 'Preparing the translation API and extraction prompt.',
+            'requesting': 'Waiting for the model response.',
+            'parsing': 'Parsing the model response.',
+            'frequency': 'Counting extracted term occurrences.',
+            'finalizing': 'Preparing the extraction review draft.',
+        }
+        self.progress({'stage': stage, 'completed': 0, 'total': None, 'percent': None, 'message': messages[stage]})
+
     def _send_request(self, requester, messages, system_prompt, platform_config):
         from ModuleFolders.Base.Base import Base
-        if self.cancel_event is None:
-            return requester.sent_request(messages, system_prompt, platform_config)
-        if self.cancel_event.is_set():
+        if self.cancel_event is not None and self.cancel_event.is_set():
             return True, "STOPPED", "", 0, 0
-        with Base.independent_request_scope(self.cancel_event):
+        self._report_progress('requesting')
+        if self.cancel_event is None:
             result = requester.sent_request(messages, system_prompt, platform_config)
-        return (True, "STOPPED", "", 0, 0) if self.cancel_event.is_set() else result
+        else:
+            with Base.independent_request_scope(self.cancel_event):
+                result = requester.sent_request(messages, system_prompt, platform_config)
+            if self.cancel_event.is_set():
+                return True, "STOPPED", "", 0, 0
+        self._report_progress('parsing')
+        return result
 
     @property
     def console(self):
@@ -261,6 +281,7 @@ class GlossaryAnalyzer:
     def prepare_analysis_scan(self, input_path, analysis_percent=100, analysis_lines=None):
         self.last_failure_code = ''
         self.last_failure_exception = None
+        self._report_progress('reading')
         input_path = self.validate_input_path(input_path)
         if input_path is None:
             self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
@@ -306,6 +327,7 @@ class GlossaryAnalyzer:
         lines_to_analyze = max(1, lines_to_analyze)
         items_to_analyze = all_items[:lines_to_analyze]
         selected_text = "\n".join([item.source_text for item in items_to_analyze])
+        self._report_progress('estimating')
         estimated_tokens = self._estimate_token_count(selected_text)
         language_profile = self._build_analysis_language_profile(items_to_analyze)
 
@@ -364,6 +386,7 @@ class GlossaryAnalyzer:
             self.last_failure_code = 'GLOSSARY_SOURCE_UNREADABLE'
             return None
 
+        self._report_progress('preparing')
         from ModuleFolders.Infrastructure.LLMRequester.LLMRequester import LLMRequester
         from ModuleFolders.Infrastructure.TaskConfig.TaskConfig import TaskConfig
         from ModuleFolders.Infrastructure.TaskConfig.TaskType import TaskType
@@ -696,6 +719,7 @@ class GlossaryAnalyzer:
         )
 
         # 统计词频
+        self._report_progress('frequency')
         term_freq = self._calculate_term_frequency(all_terms, selected_text)
 
         if not term_freq:
