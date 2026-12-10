@@ -2,12 +2,17 @@
 
 mod backend;
 mod runtime;
+#[cfg(windows)]
+mod tray;
 mod workspace;
 
 use backend::Backend;
 use std::{
     path::PathBuf,
-    sync::{atomic::Ordering, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     thread,
     time::Duration,
 };
@@ -75,6 +80,25 @@ fn begin_shutdown(app: tauri::AppHandle, backend: Arc<Backend>) {
     });
 }
 
+fn restore_main_window(app: &tauri::AppHandle) {
+    if app
+        .try_state::<Arc<Backend>>()
+        .is_some_and(|backend| backend.stopping.load(Ordering::Acquire))
+    {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        if window
+            .unminimize()
+            .and_then(|_| window.show())
+            .and_then(|_| window.set_focus())
+            .is_err()
+        {
+            show_error("无法恢复应用窗口，请再次点击托盘图标或重新打开应用。");
+        }
+    }
+}
+
 fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
     let package = find_package(app)?;
     let workspace = app
@@ -89,6 +113,7 @@ fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
     )?;
     let backend = Arc::new(Backend::launch(&package, &workspace)?);
     let external_handle = app.clone();
+    let first_load = AtomicBool::new(true);
     let window = WebviewWindowBuilder::new(
         app,
         "main",
@@ -107,11 +132,12 @@ fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
     .on_navigation(|url| {
         url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(18791)
     })
-    .on_page_load(|window, payload| {
+    .on_page_load(move |window, payload| {
         if payload.event() == tauri::webview::PageLoadEvent::Finished
             && payload.url().scheme() == "http"
             && payload.url().host_str() == Some("127.0.0.1")
             && payload.url().port() == Some(18791)
+            && first_load.swap(false, Ordering::AcqRel)
         {
             let _ = window.show();
         }
@@ -135,9 +161,28 @@ fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
             return Err(window_error().to_owned());
         }
     };
+    #[cfg(windows)]
+    let tray_ready = match tray::setup(app, Arc::clone(&backend)) {
+        Ok(()) => true,
+        Err(_) => {
+            show_error("无法创建系统托盘，当前会话将继续使用任务栏最小化。");
+            false
+        }
+    };
+    #[cfg(windows)]
+    let tray_window = window.clone();
     let close_backend = Arc::clone(&backend);
     let handle = app.clone();
     window.on_window_event(move |event| {
+        #[cfg(windows)]
+        if tray_ready
+            && matches!(event, WindowEvent::Resized(_))
+            && !close_backend.stopping.load(Ordering::Acquire)
+            && matches!(tray_window.is_minimized(), Ok(true))
+            && tray_window.hide().is_err()
+        {
+            show_error("无法隐藏应用窗口，将继续保留在任务栏中。");
+        }
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
             begin_shutdown(handle.clone(), Arc::clone(&close_backend));
@@ -162,10 +207,7 @@ fn start(app: &tauri::AppHandle) -> Result<Arc<Backend>, String> {
 fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            restore_main_window(app);
         }))
         .plugin(
             tauri_plugin_opener::Builder::new()

@@ -16,6 +16,7 @@ import time
 
 from ModuleFolders.Media.compute import detect_nvidia_devices
 from ModuleFolders.Media.package_download import checksum
+from ModuleFolders.Media.runtime_paths import runtime_path, runtime_cache_path
 
 
 @dataclass(frozen=True)
@@ -183,7 +184,7 @@ def _download_archive(root, build, progress):
     from requests import RequestException
     from ModuleFolders.Media.gguf_runtime import download_verified
 
-    archive = root / "tmp/ffmpeg" / build.filename
+    archive = runtime_cache_path("ffmpeg", project_root=root, legacy=root / "tmp/ffmpeg") / build.filename
     failures = []
     for label, url in zip(("China mirror", "official fallback"), download_urls(build), strict=True):
         progress(f"FFmpeg {build.version}: connecting ({label})", 0, build.size)
@@ -213,7 +214,7 @@ def _download_archive(root, build, progress):
 
 
 def _prepare_build(root, build, driver, progress, extract):
-    runtime = root / "Resource/MediaRuntime/ffmpeg"
+    runtime = runtime_path("ffmpeg", project_root=root)
     with _installation_lock(runtime, progress):
         return _install_build(runtime, root, build, driver, progress, extract)
 
@@ -257,11 +258,11 @@ def ensure_windows_ffmpeg(ffmpeg, ffprobe, *, root, progress, extract):
     """Reuse working tools, repairing only project-managed incompatible builds."""
     with _PREPARE_LOCK:
         pair = (ffmpeg, ffprobe) if ffmpeg and ffprobe else None
-        runtime = root / "Resource/MediaRuntime/ffmpeg"
+        runtime = runtime_path("ffmpeg", project_root=root)
         if pair and not all(Path(path).resolve().is_relative_to(runtime.resolve()) for path in pair):
             return pair
         driver = nvidia_driver_version()
-        key = (str(root), driver, pair)
+        key = (str(runtime), driver, pair)
         cached = _READY_TOOLS.get(key)
         if cached and all(Path(path).is_file() for path in cached):
             return cached

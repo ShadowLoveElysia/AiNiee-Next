@@ -9,6 +9,7 @@ import tempfile
 import hashlib
 import threading
 from ModuleFolders.Service.Agent.ExternalAgentWriterLease import _interprocess_lock
+from ModuleFolders.Media.runtime_paths import configured_runtime_root, normalize_runtime_root, runtime_location_update
 
 _PREFERENCES_LOCK = threading.RLock()
 
@@ -31,7 +32,7 @@ DEFAULTS = {
     "translation_color": "#ffffff", "source_color": "#c8d4e5", "background_color": "#101827",
     "stroke_width": 2, "stroke_color": "#000000", "show_source": True, "topmost": True,
     "locked": False, "width": 900, "height": 240, "family": "index", "source": "ja",
-    "target": "zh", "device": "auto", "runtime_python": "",
+    "target": "zh", "device": "auto", "runtime_python": "", "runtime_root": "",
     "package_source": "nju",
     "recognizer": "sensevoice", "recognition_device": "auto",
     "asr_endpoint": "http://127.0.0.1:8001/v1",
@@ -98,6 +99,7 @@ def read_preferences(path=SETTINGS_PATH) -> dict:
             data.update(saved)
     except (OSError, ValueError):
         pass
+    data["runtime_root"] = configured_runtime_root(data.get("runtime_root", ""))
     data.pop("history_segments", None)
     if data.get("video_subtitle_mode") not in CHOICES["video_subtitle_mode"]:
         data["video_subtitle_mode"] = ""
@@ -147,6 +149,8 @@ def read_preferences(path=SETTINGS_PATH) -> dict:
 
 
 def validate_preference(key: str, value):
+    if key == "runtime_root":
+        return normalize_runtime_root(value)
     if key.startswith("cloud_asr_"):
         if not isinstance(value, str) or any(char in value for char in "\r\n"):
             raise ValueError("Invalid cloud ASR setting")
@@ -195,13 +199,19 @@ def _save_preferences(changes: dict, path) -> None:
     path = Path(path)
     data = read_preferences(path)
     data.update(changes)
+    if "runtime_root" in changes:
+        data["runtime_root"] = normalize_runtime_root(changes["runtime_root"])
     data.pop("history_segments", None)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(data, stream, ensure_ascii=False, indent=2)
-        os.replace(temporary, path)
+        if "runtime_root" in changes:
+            with runtime_location_update(data["runtime_root"]):
+                os.replace(temporary, path)
+        else:
+            os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

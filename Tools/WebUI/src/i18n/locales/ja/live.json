@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "VRAM は 6GB 以上を推奨します。NVIDIA は RTX 20 シリーズ以降を優先してください。AMD はシリーズを限定しませんが、Vulkan バックエンドとドライバーへの対応が必要です。",
   "gui.live.hardware.details": "旧世代 GPU と VRAM の目安",
   "gui.live.hardware.vulkan": "Windows では、GTX 1080 Ti など十分な VRAM を搭載した旧世代の NVIDIA GPU で、Vulkan と GGUF 翻訳モデルを試せます。Qwen3 GGUF 音声認識では Vulkan を明示的に選択できます。SenseVoice 音声認識には CPU を選択してください。Vulkan に Tensor コアは不要ですが、リアルタイム性能は試運転で確認してください。",
-  "gui.live.hardware.memory": "6GB は軽量な GGUF の組み合わせ向けの入門構成です。翻訳、音声認識、コンテキストで VRAM を共有し、大きなモデルにはより多くの VRAM が必要です。まず環境を検査し、試運転で互換性と遅延を確認してください。"
+  "gui.live.hardware.memory": "6GB は軽量な GGUF の組み合わせ向けの入門構成です。翻訳、音声認識、コンテキストで VRAM を共有し、大きなモデルにはより多くの VRAM が必要です。まず環境を検査し、試運転で互換性と遅延を確認してください。",
+  "gui.live.runtimeRoot": "メディア環境のディレクトリ",
+  "gui.live.runtimeRootHint": "メディア依存関係と推論バックエンドの保存先を選択します。空欄の場合は既定のディレクトリを使用します。",
+  "gui.live.runtimeChangeTitle": "環境の変更を確認",
+  "gui.live.runtimeChangeConfirm": "環境を変更するとアプリの再起動が必要になる場合があります。変更しますか？",
+  "gui.live.installCompletedHint": "インストール処理が終了しました。環境を再確認し、結果に応じて推論バックエンドを設定してください。",
+  "gui.live.probeResult.imports": "インストール済みの依存関係を読み込めませんでした",
+  "gui.live.probeResult.next.imports": "エラーの内容、Python のパス、ネイティブ実行ライブラリを確認してから再検査してください。",
+  "gui.live.probeResult.inference": "llama.cpp 推論バックエンドの設定が必要です",
+  "gui.live.probeResult.next.inference": "推論設定を選択して、選択したデバイス用の llama.cpp バックエンドを準備してください。",
+  "gui.live.probeResult.versions": "依存関係のバージョン",
+  "gui.live.probeResult.installedVersion": "インストール済み",
+  "gui.live.runtimePython": "既存の Python インタープリター（任意）",
+  "gui.live.runtimePythonHint": "指定した場合、検査と実行でこの Python を優先します。空欄の場合は自動準備した環境を使用します。"
 }

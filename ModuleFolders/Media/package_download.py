@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
+from ModuleFolders.Media.runtime_paths import runtime_cache_path
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / 'tmp/package-downloads'
@@ -109,7 +110,8 @@ def checksum(path):
     return digest.hexdigest()
 
 
-def fetch_artifact(artifact, name, *, cache=CACHE):
+def fetch_artifact(artifact, name, *, cache=None):
+    cache = Path(cache) if cache is not None else runtime_cache_path("packages", project_root=ROOT, legacy=CACHE)
     url = artifact['url']
     if urlparse(url).scheme != 'https':
         raise ValueError('Package download requires HTTPS')
@@ -253,7 +255,8 @@ def preserve_torch_pair(packages, installed):
             if name in installed and name not in explicit]
 
 
-def install_packages(uv, python, packages, *, index, extra_index='', cache=CACHE):
+def install_packages(uv, python, packages, *, index, extra_index='', cache=None):
+    cache = Path(cache) if cache is not None else runtime_cache_path("packages", project_root=ROOT, legacy=CACHE)
     info = target_info(python)
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache, prefix='resolution-') as directory:

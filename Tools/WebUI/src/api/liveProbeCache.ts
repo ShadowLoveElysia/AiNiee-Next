@@ -5,6 +5,7 @@ export interface LiveProbeScope {
   runtime_id: string;
   workspace_id: string;
   python: string;
+  runtime_root?: string;
 }
 
 interface ProbeCache {
@@ -34,6 +35,7 @@ export function liveProbeKey(scope: LiveProbeScope | undefined, options: LiveRun
     runtime_id: scope.runtime_id,
     workspace_id: scope.workspace_id,
     python: liveProbePython(scope.python),
+    runtime_root: liveProbePython(scope.runtime_root || ''),
     family: options.family || 'index',
     recognizer: options.recognizer || 'sensevoice',
     device: options.device || 'auto',

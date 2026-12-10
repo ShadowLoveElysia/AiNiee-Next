@@ -16,6 +16,7 @@ class MediaPreferencesResponse(BaseModel):
 class MediaPreferencesUpdate(MediaInput):
     changes: dict[str, Any]
     expected_revision: str = Field(min_length=1)
+    confirm_runtime_change: StrictBool = False
 
 
 class MediaPreferencesSaved(BaseModel):
@@ -48,6 +49,7 @@ class MediaFontsResponse(BaseModel):
 class MediaRuntimeResponse(BaseModel):
     python: str
     managed_python: str
+    runtime_root: str
     managed_installed: bool
     ffmpeg: str | None
     ffprobe: str | None

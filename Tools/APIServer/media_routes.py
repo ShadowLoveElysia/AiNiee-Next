@@ -87,7 +87,7 @@ def get_media_settings():
 @router.put("/settings", response_model=MediaPreferencesSaved, responses=ERROR_RESPONSES)
 def put_media_settings(payload: MediaPreferencesUpdate):
     from ModuleFolders.Service.TaskRuntime.media import update_preferences
-    return _call(update_preferences, payload.changes, payload.expected_revision)
+    return _call(update_preferences, payload.changes, payload.expected_revision, payload.confirm_runtime_change)
 
 
 @router.get("/models", response_model=MediaModelsResponse, responses=ERROR_RESPONSES)

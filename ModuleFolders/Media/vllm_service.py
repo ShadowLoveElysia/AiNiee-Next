@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from ModuleFolders.Media.asr_catalog import get_recognizer, recognition_files_present
+from ModuleFolders.Media.runtime_paths import runtime_path
 
 ROOT = Path(__file__).resolve().parents[2]
 ENVIRONMENT = ROOT / 'Resource/MediaRuntime/vllm-asr-linux'
@@ -29,7 +30,8 @@ def main():
     if not 1024 <= args.port <= 65535 or not 0 < args.gpu_memory < 1:
         parser.error('Invalid port or GPU memory fraction')
     model = get_recognizer(args.recognizer)
-    python = ENVIRONMENT / 'bin/python'
+    environment_root = runtime_path('vllm-asr-linux', project_root=ROOT, legacy=ENVIRONMENT)
+    python = environment_root / 'bin/python'
     if args.action == 'install':
         uv = shutil.which('uv')
         if not uv:
@@ -37,7 +39,7 @@ def main():
         from ModuleFolders.Media.package_sources import SOURCES
         index = SOURCES[args.source][0]
         if not python.is_file():
-            subprocess.run([uv, 'venv', '--python', '3.12', '--seed', '--allow-existing', str(ENVIRONMENT)], check=True)
+            subprocess.run([uv, 'venv', '--python', '3.12', '--seed', '--allow-existing', str(environment_root)], check=True)
         # The official package pins its own Transformers/Torch stack in this environment.
         from ModuleFolders.Media.package_download import install_packages
         install_packages(uv, python, ['qwen-asr[vllm]==0.0.6'], index=index)
@@ -53,9 +55,10 @@ def main():
     if args.attention == 'fa2':
         check += "assert torch.cuda.get_device_capability(0)[0] >= 8, 'FA2 requires supported Ampere-or-newer hardware'"
     subprocess.run([str(python), '-c', check], check=True)
-    environment = os.environ.copy()
+    from ModuleFolders.Media.runtime import subprocess_environment
+    environment = subprocess_environment()
     environment.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
-    launcher = ENVIRONMENT / 'bin/qwen-asr-serve'
+    launcher = environment_root / 'bin/qwen-asr-serve'
     if not launcher.is_file():
         parser.error('qwen-asr-serve is missing; rerun the isolated install')
     args_list = [str(launcher), str((args.model_root / model.directory).resolve()),

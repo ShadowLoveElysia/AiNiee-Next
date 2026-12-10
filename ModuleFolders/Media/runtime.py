@@ -18,6 +18,7 @@ import time
 import venv
 
 from ModuleFolders.Media.model_catalog import TRANSLATION_MODELS, get_model
+from ModuleFolders.Media.runtime_paths import runtime_path, media_runtime_root, RUNTIME_ROOT_ENV
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_ROOT = ROOT / "Resource/MediaRuntime"
@@ -215,9 +216,10 @@ def cuda_execution_check(torch, *, stage=None) -> dict:
 
 
 def runtime_python() -> Path:
+    root = runtime_path(project_root=ROOT, legacy=RUNTIME_ROOT)
     if sys.platform == "darwin":
-        return RUNTIME_ROOT / ("macos-" + platform.machine().lower()) / "bin/python"
-    return RUNTIME_ROOT / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        return root / ("macos-" + platform.machine().lower()) / "bin/python"
+    return root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def selected_python(saved="") -> str:
@@ -235,6 +237,11 @@ def subprocess_environment() -> dict:
         environment.pop(name, None)
     environment["PYTHONUTF8"] = "1"
     environment["PYTHONIOENCODING"] = "utf-8"
+    root = media_runtime_root(project_root=ROOT)
+    environment[RUNTIME_ROOT_ENV] = str(root)
+    if root.resolve() != (ROOT / "Resource/MediaRuntime").resolve():
+        environment.setdefault("UV_CACHE_DIR", str(root / "cache/uv"))
+        environment.setdefault("PIP_CACHE_DIR", str(root / "cache/pip"))
     return environment
 
 
@@ -320,7 +327,7 @@ def clear_probe_cache() -> None:
 def _probe_fingerprint(interpreter):
     python = Path(interpreter or sys.executable)
     prefix = python.parent.parent
-    paths = [python, prefix / 'Lib/site-packages', RUNTIME_ROOT / 'llama-cpp']
+    paths = [python, prefix / 'Lib/site-packages', runtime_path('llama-cpp', project_root=ROOT, legacy=RUNTIME_ROOT / 'llama-cpp')]
     paths.extend(prefix.glob('lib/python*/site-packages'))
     fingerprint = []
     for path in paths:
@@ -386,12 +393,13 @@ def install(device: str, *, translation_device: str = "", recognizer='sensevoice
     uv = shutil.which("uv")
     from ModuleFolders.Media.package_sources import package_indexes
     seed_indexes = package_indexes("cpu")
+    environment = subprocess_environment()
     destination = runtime_python().parent.parent
     if not runtime_python().is_file():
         print("Creating isolated media runtime", flush=True)
         if uv:
             subprocess.run([uv, "venv", "--python", sys.executable if sys.platform == "darwin" else "3.12",
-                            "--seed", "--index-url", seed_indexes["pypi"], "--allow-existing", str(destination)], check=True)
+                            "--seed", "--index-url", seed_indexes["pypi"], "--allow-existing", str(destination)], check=True, env=environment)
         elif getattr(sys, "frozen", False):
             raise RuntimeError("A Python 3.12 interpreter or uv is required to install the media runtime")
         else:
@@ -406,9 +414,9 @@ def install(device: str, *, translation_device: str = "", recognizer='sensevoice
     torch_packages = ["torch==2.9.1" + suffix, "torchaudio==2.9.1" + suffix]
     if uv:
         subprocess.run([sys.executable, '-u', '-m', 'ModuleFolders.Media.package_download', '--python', python,
-                        '--index-url', torch_index, *torch_packages], check=True)
+                        '--index-url', torch_index, *torch_packages], check=True, env=environment)
     else:
-        subprocess.run([*installer, "--index-url", torch_index, *torch_packages], check=True)
+        subprocess.run([*installer, "--index-url", torch_index, *torch_packages], check=True, env=environment)
     apple_packages = ["mlx==0.32.3", "mlx-lm==0.32.0"] if translation_device == "mlx" else []
     transformers = "transformers==5.7.0" if sys.platform == "darwin" else "transformers==5.6.0"
     extensions = [*torch_packages, transformers, "accelerate", "funasr>=1.2,<2", "sentencepiece",
@@ -417,9 +425,9 @@ def install(device: str, *, translation_device: str = "", recognizer='sensevoice
                   *apple_packages]
     if uv:
         subprocess.run([sys.executable, '-u', '-m', 'ModuleFolders.Media.package_download', '--python', python,
-                        '--index-url', indexes['pypi'], '--extra-index-url', torch_index, *extensions], check=True)
+                        '--index-url', indexes['pypi'], '--extra-index-url', torch_index, *extensions], check=True, env=environment)
     else:
-        subprocess.run([*installer, '--index-url', indexes['pypi'], '--extra-index-url', torch_index, *extensions], check=True)
+        subprocess.run([*installer, '--index-url', indexes['pypi'], '--extra-index-url', torch_index, *extensions], check=True, env=environment)
     print(json.dumps({"runtime_python": python}), flush=True)
 
 

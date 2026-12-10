@@ -14,6 +14,8 @@ import sys
 import threading
 import time
 
+from ModuleFolders.Media.runtime_paths import runtime_path
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).with_name("native") / "SystemAudio.swift"
 SYSTEM_AUDIO = "__ainiee_macos_system_audio__"
@@ -29,7 +31,7 @@ def supported() -> bool:
 
 
 def helper_directory() -> Path:
-    return HELPER_ROOT / platform.machine().lower() / "AiNiee Audio Capture.app"
+    return runtime_path("native-audio", project_root=ROOT, legacy=HELPER_ROOT) / platform.machine().lower() / "AiNiee Audio Capture.app"
 
 
 def helper_executable() -> Path:

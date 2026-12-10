@@ -6,7 +6,7 @@ import type { LiveRuntimeOptions, LiveSessionOptions } from '../api/liveContract
 import { LiveConfiguration, LiveRuntime, type LiveDraft, type PrepareAction } from '../components/LiveControls';
 import { LiveAppearance, LiveOverlayFeedback, appearanceKeys, liveAppearance } from '../components/LiveAppearance';
 import { LiveHistoryPanel, LiveMutualPanel, LiveGlossaryPanel, LiveVideoPanel } from '../components/LiveTools';
-import { LiveProbeResult, liveProbeModels, type LiveProbeOutcome } from '../components/LiveProbeResult';
+import { LiveProbeResult, liveProbeIssues, liveProbeModels, type LiveProbeOutcome } from '../components/LiveProbeResult';
 import { Feedback, QuietLoading } from '../components/Feedback';
 import { GlossaryDialog } from '../components/GlossaryDialog';
 import { LIVE_PROMPTER_HASH } from './LivePrompter';
@@ -31,6 +31,7 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
   const [confirmation, setConfirmation] = useState<{ action: PrepareAction | 'start'; options?: LiveRuntimeOptions }>();
   const [startDesktopSubtitles, setStartDesktopSubtitles] = useState(true);
   const [notice, setNotice] = useState('');
+  const [environmentChange, setEnvironmentChange] = useState<{ changes: Record<string, unknown>; revision: string }>();
   const [probeAttempt, setProbeAttempt] = useState<ProbeAttempt>();
   const [probeOutcome, setProbeOutcome] = useState<LiveProbeOutcome>();
   const [probeResultOpen, setProbeResultOpen] = useState(false);
@@ -48,14 +49,14 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
     if (settings && (!revision || !dirty)) { setDraft(settings.values); setBaseline(settings.values); setRevision(settings.revision); }
   }, [settings]);
   useEffect(() => {
-    if (!active) { setConfirmation(undefined); setProbeAttempt(undefined); setProbeResultOpen(false); }
+    if (!active) { setConfirmation(undefined); setEnvironmentChange(undefined); setProbeAttempt(undefined); setProbeResultOpen(false); }
   }, [active]);
   const runtimeOptions: LiveRuntimeOptions = {
     device: String(draft.device || 'auto'), family: String(draft.family || 'index'), recognizer: String(draft.recognizer || 'sensevoice'),
     asr_device: String(draft.recognition_device || 'auto'), asr_endpoint: String(draft.asr_endpoint || 'http://127.0.0.1:8001/v1'),
     model_root: String(draft.model_root || ''), package_source: draft.package_source === 'official' ? 'official' : 'nju',
   };
-  const probeSignature = (options: LiveRuntimeOptions, scope: string | null) => JSON.stringify({ ...options, runtime_python: draft.runtime_python || '', scope });
+  const probeSignature = (options: LiveRuntimeOptions, scope: string | null) => JSON.stringify({ ...options, runtime_python: draft.runtime_python || '', runtime_root: draft.runtime_root || '', scope });
   const signature = probeSignature(runtimeOptions, store.probeKey(runtimeOptions));
   useEffect(() => {
     if (['install', 'configure', 'download'].includes(String(store.job?.metadata.action))) {
@@ -95,11 +96,19 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
     else if (action === 'devices') void store.runRuntime(action, selected);
     else setConfirmation({ action, options: selected });
   };
+  const persistSettings = async (changes: Record<string, unknown>, expectedRevision: string, confirmRuntimeChange = false) => {
+    if (locked || hasInvalid || running && (!presentationOnly || confirmRuntimeChange)) return;
+    const result = await store.saveSettings(changes, expectedRevision, confirmRuntimeChange);
+    if (result) {
+      setDraft(result.values); setBaseline(result.values); setRevision(result.revision); setNotice(t('gui.live.saved'));
+      setEnvironmentChange(undefined);
+    }
+  };
   const save = async () => {
     if (!settings || locked || (running && !presentationOnly) || hasInvalid) return;
     const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(baseline[key])));
-    const result = await store.saveSettings(changes, revision);
-    if (result) { setDraft(result.values); setBaseline(result.values); setRevision(result.revision); setNotice(t('gui.live.saved')); }
+    if (['runtime_root', 'runtime_python'].some((key) => Object.hasOwn(changes, key))) { setEnvironmentChange({ changes, revision }); return; }
+    await persistSettings(changes, revision);
   };
   const requestStart = () => { store.clearActionError(); setStartDesktopSubtitles(true); setConfirmation({ action: 'start' }); };
   const execute = async () => {
@@ -130,6 +139,7 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
   const finals = events.filter((event) => event.type === 'caption').slice(-32);
   const latest = events.filter((event) => ['caption', 'partial', 'transcript'].includes(event.type)).at(-1);
   const lastStatus = events.filter((event) => ['status', 'ready', 'error', 'stopped'].includes(event.type)).at(-1);
+  const latestIssues = liveProbeIssues(store.latestProbe?.result);
   const metrics = finals.at(-1)?.metadata;
   const stats = metrics && typeof metrics === 'object' ? metrics as Record<string, unknown> : {};
   useEffect(() => {
@@ -158,7 +168,9 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
       <div className="live-readiness" role="status"><strong>{t(running ? 'media_listening' : preparing ? 'media_preparing_runtime' : environmentVerified && dirty ? 'gui.settings.unsaved' : ready ? 'media_setup_complete' : 'gui.live.probeNeeded')}</strong>
         {dirty && <p>{t('gui.live.unsaved')}</p>}
         {!modelReady && store.models.data && <p>{t('media_models_missing')}</p>}
-        {!!store.latestProbe?.result?.missing?.length && <p>{t('gui.live.missingDependencies', { packages: store.latestProbe.result.missing.join(', ') })}</p>}
+        {!!latestIssues.packages.length && <p>{t('gui.live.missingDependencies', { packages: latestIssues.packages.join(', ') })}</p>}
+        {!!latestIssues.inference.length && <p>{t('gui.live.probeResult.next.inference')}</p>}
+        {!!latestIssues.imports.length && <p>{t('gui.live.probeResult.imports')}</p>}
         {store.latestProbe?.result?.compute_error && <p>{store.latestProbe.result.compute_error}</p>}
         {lastStatus && <p>{t(`media_${lastStatus.message || lastStatus.type}`, undefined, String(lastStatus.message || lastStatus.type))}</p>}
         <button className="text-button" disabled={locked || running || dirty} onClick={() => { setTab('environment'); prepare('probe'); }}>{t('media_check_environment')}</button>
@@ -198,6 +210,15 @@ export function LiveTranslation({ api, active }: { api: ApiClient; active: boole
       </div>}
       {store.actionError && <Feedback message={store.actionError} />}
       <footer className="form-footer"><button className="secondary-button" disabled={store.busy} onClick={() => setConfirmation(undefined)}>{t('gui.common.cancel')}</button><button className="primary-button" disabled={locked} onClick={() => void execute()}>{t('gui.live.confirm')}</button></footer>
+    </GlossaryDialog>}
+    {environmentChange && <GlossaryDialog title={t('gui.live.runtimeChangeTitle')} active={active} busy={store.busy} onClose={() => setEnvironmentChange(undefined)}>
+      <p className="glossary-dialog-copy">{t('gui.live.runtimeChangeConfirm')}</p>
+      <dl className="live-probe-details">{(['runtime_root', 'runtime_python'] as const).filter((key) => Object.hasOwn(environmentChange.changes, key)).map((key) => <div key={key}>
+        <dt>{t(key === 'runtime_root' ? 'gui.live.runtimeRoot' : 'gui.live.isolated')}</dt><dd>{String(environmentChange.changes[key] || t('gui.common.inherit'))}</dd>
+      </div>)}</dl>
+      {store.actionError && <Feedback message={store.actionError} />}
+      <footer className="form-footer"><button type="button" className="secondary-button" disabled={store.busy} onClick={() => setEnvironmentChange(undefined)}>{t('gui.common.cancel')}</button>
+        <button type="button" className="primary-button" disabled={locked || running || hasInvalid} onClick={() => void persistSettings(environmentChange.changes, environmentChange.revision, true)}>{t('gui.live.confirm')}</button></footer>
     </GlossaryDialog>}
     <LiveOverlayFeedback store={store} draft={draft} active={active} invalid={hasInvalid} />
   </div>;

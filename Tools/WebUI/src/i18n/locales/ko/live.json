@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "VRAM은 최소 6GB를 권장합니다. NVIDIA는 RTX 20 시리즈 이상을 우선 권장합니다. AMD는 특정 시리즈로 제한하지 않지만, Vulkan 백엔드 및 드라이버와 호환되어야 합니다.",
   "gui.live.hardware.details": "구형 GPU 및 VRAM 안내",
   "gui.live.hardware.vulkan": "Windows에서는 GTX 1080 Ti처럼 VRAM이 충분한 구형 NVIDIA GPU로 Vulkan과 GGUF 번역 모델을 시도할 수 있습니다. Qwen3 GGUF 음성 인식은 Vulkan을 명시적으로 선택할 수 있으며, SenseVoice 음성 인식은 CPU를 선택하세요. Vulkan에는 Tensor 코어가 필요하지 않지만, 실시간 처리 속도는 시험 실행으로 확인해야 합니다.",
-  "gui.live.hardware.memory": "6GB는 가벼운 GGUF 조합을 위한 입문 구성입니다. 번역, 음성 인식 및 문맥이 VRAM을 함께 사용하며, 큰 모델에는 더 많은 VRAM이 필요합니다. 먼저 환경을 검사한 다음 시험 실행으로 호환성과 지연 시간을 확인하세요."
+  "gui.live.hardware.memory": "6GB는 가벼운 GGUF 조합을 위한 입문 구성입니다. 번역, 음성 인식 및 문맥이 VRAM을 함께 사용하며, 큰 모델에는 더 많은 VRAM이 필요합니다. 먼저 환경을 검사한 다음 시험 실행으로 호환성과 지연 시간을 확인하세요.",
+  "gui.live.runtimeRoot": "미디어 환경 디렉터리",
+  "gui.live.runtimeRootHint": "미디어 의존성과 추론 백엔드를 저장할 위치를 선택하세요. 비워 두면 기본 디렉터리를 사용합니다.",
+  "gui.live.runtimeChangeTitle": "환경 변경 확인",
+  "gui.live.runtimeChangeConfirm": "환경을 변경하면 앱을 다시 시작해야 할 수 있습니다. 변경하시겠습니까?",
+  "gui.live.installCompletedHint": "설치 단계가 끝났습니다. 환경을 다시 확인하고 결과에 따라 추론 백엔드를 구성하세요.",
+  "gui.live.probeResult.imports": "설치된 의존성을 불러오지 못했습니다",
+  "gui.live.probeResult.next.imports": "오류 내용, Python 경로 및 네이티브 런타임 라이브러리를 확인한 뒤 다시 검사하세요.",
+  "gui.live.probeResult.inference": "llama.cpp 추론 백엔드 구성이 필요합니다",
+  "gui.live.probeResult.next.inference": "추론 구성을 선택해 선택한 장치용 llama.cpp 백엔드를 준비하세요.",
+  "gui.live.probeResult.versions": "의존성 버전",
+  "gui.live.probeResult.installedVersion": "설치됨",
+  "gui.live.runtimePython": "기존 Python 인터프리터(선택 사항)",
+  "gui.live.runtimePythonHint": "지정하면 검사와 실행에서 이 Python을 우선 사용합니다. 비워 두면 자동으로 준비된 환경을 사용합니다."
 }

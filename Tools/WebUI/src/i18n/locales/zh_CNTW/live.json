@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "建議至少 6GB 顯示記憶體。NVIDIA 優先選擇 RTX 20 系列及以上；AMD 不限定型號系列，但須相容於 Vulkan 後端與驅動程式。",
   "gui.live.hardware.details": "舊顯示卡與顯示記憶體建議",
   "gui.live.hardware.vulkan": "Windows 下，GTX 1080 Ti 等顯示記憶體達標的較早 NVIDIA 顯示卡可嘗試 Vulkan，並選擇 GGUF 翻譯模型。Qwen3 GGUF 辨識可明確選擇 Vulkan；SenseVoice 辨識請選擇 CPU。Vulkan 不要求 Tensor 核心，即時速度需試執行確認。",
-  "gui.live.hardware.memory": "6GB 是輕量 GGUF 組合的入門配置；翻譯、辨識和上下文會共同占用顯示記憶體，大型模型需要更多顯示記憶體。請先檢測環境，再試執行以確認相容性與延遲。"
+  "gui.live.hardware.memory": "6GB 是輕量 GGUF 組合的入門配置；翻譯、辨識和上下文會共同占用顯示記憶體，大型模型需要更多顯示記憶體。請先檢測環境，再試執行以確認相容性與延遲。",
+  "gui.live.runtimeRoot": "媒體環境目錄",
+  "gui.live.runtimeRootHint": "選擇媒體相依套件與推論後端的存放目錄。留空使用預設目錄。",
+  "gui.live.runtimeChangeTitle": "確認調整環境",
+  "gui.live.runtimeChangeConfirm": "調整環境可能需要重新啟動應用程式，是否確認",
+  "gui.live.installCompletedHint": "安裝步驟已結束。請重新檢測環境，並依檢測結果設定推論後端。",
+  "gui.live.probeResult.imports": "已安裝的相依套件無法載入",
+  "gui.live.probeResult.next.imports": "請查看具體錯誤，確認 Python 路徑和本機執行階段函式庫後重新檢測。",
+  "gui.live.probeResult.inference": "需要設定 llama.cpp 推論後端",
+  "gui.live.probeResult.next.inference": "選擇「設定推論」以準備所選裝置對應的 llama.cpp 後端。",
+  "gui.live.probeResult.versions": "相依套件版本",
+  "gui.live.probeResult.installedVersion": "已安裝",
+  "gui.live.runtimePython": "現有 Python 解譯器（選填）",
+  "gui.live.runtimePythonHint": "指定 Python 後，檢測與執行會優先使用它；留空使用自動準備的環境。"
 }

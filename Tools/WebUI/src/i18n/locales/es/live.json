@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "Se recomiendan al menos 6GB de VRAM. Para NVIDIA, es preferible la serie RTX 20 o posterior. No se especifica una serie concreta de AMD, pero la tarjeta y los controladores deben ser compatibles con el backend Vulkan.",
   "gui.live.hardware.details": "GPU antiguas y memoria de vídeo",
   "gui.live.hardware.vulkan": "En Windows, las tarjetas NVIDIA antiguas con suficiente VRAM, como la GTX 1080 Ti, pueden probar Vulkan con un modelo de traducción GGUF. Vulkan se puede seleccionar explícitamente para el reconocimiento Qwen3 GGUF; para SenseVoice, elige CPU. Vulkan no requiere núcleos Tensor, pero debes comprobar la velocidad en tiempo real con una prueba.",
-  "gui.live.hardware.memory": "6GB es una configuración inicial para combinaciones ligeras de modelos GGUF. La traducción, el reconocimiento y el contexto comparten VRAM, y los modelos más grandes necesitan más memoria. Comprueba primero el entorno y después realiza una prueba para confirmar la compatibilidad y la latencia."
+  "gui.live.hardware.memory": "6GB es una configuración inicial para combinaciones ligeras de modelos GGUF. La traducción, el reconocimiento y el contexto comparten VRAM, y los modelos más grandes necesitan más memoria. Comprueba primero el entorno y después realiza una prueba para confirmar la compatibilidad y la latencia.",
+  "gui.live.runtimeRoot": "Directorio del entorno multimedia",
+  "gui.live.runtimeRootHint": "Elige dónde guardar las dependencias multimedia y los motores de inferencia. Déjalo vacío para usar el directorio predeterminado.",
+  "gui.live.runtimeChangeTitle": "Confirmar cambios del entorno",
+  "gui.live.runtimeChangeConfirm": "Cambiar el entorno puede requerir reiniciar la aplicación. ¿Confirmas los cambios?",
+  "gui.live.installCompletedHint": "La instalación ha terminado. Vuelve a comprobar el entorno y configura el motor de inferencia según los resultados.",
+  "gui.live.probeResult.imports": "No se pudieron cargar dependencias instaladas",
+  "gui.live.probeResult.next.imports": "Revisa los errores, la ruta de Python y las bibliotecas nativas, y vuelve a comprobar el entorno.",
+  "gui.live.probeResult.inference": "Es necesario configurar el motor de inferencia llama.cpp",
+  "gui.live.probeResult.next.inference": "Selecciona Configurar inferencia para preparar el motor llama.cpp para los dispositivos elegidos.",
+  "gui.live.probeResult.versions": "Versiones de dependencias",
+  "gui.live.probeResult.installedVersion": "Instalado",
+  "gui.live.runtimePython": "Intérprete Python existente (opcional)",
+  "gui.live.runtimePythonHint": "Si se especifica, las comprobaciones y sesiones usan este Python preferentemente. Déjalo vacío para usar el entorno preparado automáticamente."
 }

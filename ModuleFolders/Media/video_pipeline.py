@@ -240,8 +240,10 @@ def _configured_tool(name):
     configured = os.environ.get("AINIEE_" + name.upper(), "")
     candidates = [configured] if configured else []
     executable = name + (".exe" if os.name == "nt" else "")
-    candidates += [str(PROJECT_ROOT / "Resource/MediaRuntime/ffmpeg/bin" / executable),
-                   str(PROJECT_ROOT / "Resource/MediaRuntime/ffmpeg" / executable),
+    from ModuleFolders.Media.runtime_paths import runtime_path
+    runtime = runtime_path("ffmpeg", project_root=PROJECT_ROOT)
+    candidates += [str(runtime / "bin" / executable),
+                   str(runtime / executable),
                    shutil.which(name) or ""]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():

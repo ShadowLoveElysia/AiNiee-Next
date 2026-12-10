@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "At least 6GB of VRAM is recommended. For NVIDIA, prefer the RTX 20 series or newer. No particular AMD series is specified, but the card and drivers must support the Vulkan backend.",
   "gui.live.hardware.details": "Older GPUs and VRAM guidance",
   "gui.live.hardware.vulkan": "On Windows, older NVIDIA cards with enough VRAM, such as the GTX 1080 Ti, can try Vulkan with a GGUF translation model. Vulkan can be explicitly selected for Qwen3 GGUF recognition; choose CPU for SenseVoice recognition. Vulkan does not require Tensor cores. Test a session to check real-time performance.",
-  "gui.live.hardware.memory": "6GB is an entry-level configuration for lightweight GGUF combinations. Translation, recognition and context share VRAM, and larger models require more. Check the environment first, then test a session to confirm compatibility and latency."
+  "gui.live.hardware.memory": "6GB is an entry-level configuration for lightweight GGUF combinations. Translation, recognition and context share VRAM, and larger models require more. Check the environment first, then test a session to confirm compatibility and latency.",
+  "gui.live.runtimeRoot": "Media environment directory",
+  "gui.live.runtimeRootHint": "Choose where media dependencies and inference backends are stored. Leave blank to use the default directory.",
+  "gui.live.runtimeChangeTitle": "Confirm environment changes",
+  "gui.live.runtimeChangeConfirm": "Changing the environment may require restarting the application. Confirm these changes?",
+  "gui.live.installCompletedHint": "The installation step has finished. Check the environment again, then configure the inference backend indicated by the results.",
+  "gui.live.probeResult.imports": "Installed dependencies could not load",
+  "gui.live.probeResult.next.imports": "Review the errors and check the Python path and native runtime libraries, then check again.",
+  "gui.live.probeResult.inference": "The llama.cpp inference backend needs configuration",
+  "gui.live.probeResult.next.inference": "Select Configure inference to prepare the llama.cpp backend for the selected devices.",
+  "gui.live.probeResult.versions": "Dependency versions",
+  "gui.live.probeResult.installedVersion": "Installed",
+  "gui.live.runtimePython": "Existing Python interpreter (optional)",
+  "gui.live.runtimePythonHint": "When specified, checks and sessions prefer this Python. Leave blank to use the automatically prepared environment."
 }

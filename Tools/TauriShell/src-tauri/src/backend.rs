@@ -37,6 +37,14 @@ impl Backend {
             .current_dir(workspace)
             .env("UV_PROJECT_ENVIRONMENT", &runtime)
             .env("AINIEE_DESKTOP", "1")
+            .env(
+                "AINIEE_DESKTOP_LOCATION_FILE",
+                workspace
+                    .parent()
+                    .ok_or("无法定位环境位置配置。")?
+                    .join("media-runtime-root.txt"),
+            )
+            .env_remove("AINIEE_MEDIA_RUNTIME_ROOT")
             .env("AINIEE_DESKTOP_PACKAGE_DIR", package)
             .env(
                 "AINIEE_DESKTOP_EXE",

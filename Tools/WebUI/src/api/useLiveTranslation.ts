@@ -36,7 +36,8 @@ export function useLiveTranslation(api: ApiClient, active: boolean) {
   const [latestProbe, setLatestProbe] = useState<LiveJob>();
   const [probeIdentity, setProbeIdentity] = useState<RuntimeIdentity>();
   const identityRef = useRef<{ api: ApiClient; value: RuntimeIdentity } | undefined>(undefined);
-  const runtimePythonRef = useRef<{ api: ApiClient; value: string } | undefined>(undefined);
+  const runtimeEnvironmentRef = useRef<{ api: ApiClient; python: string; root: string } | undefined>(undefined);
+  const settingsEnvironmentRef = useRef<{ api: ApiClient; value: string } | undefined>(undefined);
   const probeRequest = useRef<{ api: ApiClient; key: string | null; generation: number; python: string; jobId?: string } | undefined>(undefined);
   const jobRef = useRef<LiveJob | undefined>(undefined);
   const [devices, setDevices] = useState<string[]>([]);
@@ -61,27 +62,38 @@ export function useLiveTranslation(api: ApiClient, active: boolean) {
     return () => clearTimeout(timer);
   }, [active, overlayPath, overlay.data?.running, overlay.loading]);
   const readOnly = mode.data?.mode !== 'full' || !!mode.error;
+  const clearProbe = useCallback((key?: string | null) => {
+    invalidateLiveProbe(api, key); setLatestProbe(undefined); probeRequest.current = undefined;
+    probeCatalog.current = undefined; setProbeModelsPending(false);
+  }, [api]);
   const rememberIdentity = useCallback((value: RuntimeIdentity) => {
     if (!value.runtime_id || !value.workspace_id) throw new ApiError(t('gui.errors.invalidResponse'));
     const previous = identityRef.current;
     if (previous?.api === api && (previous.value.runtime_id !== value.runtime_id || previous.value.workspace_id !== value.workspace_id)) {
-      invalidateLiveProbe(api); setLatestProbe(undefined);
+      clearProbe();
     }
     identityRef.current = { api, value };
     setProbeIdentity((current) => current?.runtime_id === value.runtime_id && current.workspace_id === value.workspace_id ? current : value);
-  }, [api]);
-  const rememberRuntimePython = useCallback((python: string) => {
-    const previous = runtimePythonRef.current;
-    if (previous?.api === api && liveProbePython(previous.value) !== liveProbePython(python)) {
-      invalidateLiveProbe(api); setLatestProbe(undefined);
-    }
-    runtimePythonRef.current = { api, value: python };
-  }, [api]);
+  }, [api, clearProbe]);
+  const rememberRuntime = useCallback((python: string, root = '') => {
+    const previous = runtimeEnvironmentRef.current;
+    if (previous?.api === api && (liveProbePython(previous.python) !== liveProbePython(python) ||
+      liveProbePython(previous.root) !== liveProbePython(root))) clearProbe();
+    runtimeEnvironmentRef.current = { api, python, root };
+  }, [api, clearProbe]);
   useEffect(() => {
-    if (runtime.data?.python) rememberRuntimePython(runtime.data.python);
-  }, [runtime.data?.python, rememberRuntimePython]);
+    if (runtime.data?.python) rememberRuntime(runtime.data.python, runtime.data.runtime_root || '');
+  }, [runtime.data?.python, runtime.data?.runtime_root, rememberRuntime]);
+  useEffect(() => {
+    const values = settings.data?.values;
+    if (!values) return;
+    const value = JSON.stringify([liveProbePython(String(values.runtime_root || '')), liveProbePython(String(values.runtime_python || ''))]);
+    const previous = settingsEnvironmentRef.current;
+    if (previous?.api === api && previous.value !== value) clearProbe();
+    settingsEnvironmentRef.current = { api, value };
+  }, [api, settings.data?.values.runtime_root, settings.data?.values.runtime_python, clearProbe]);
   const probeKey = (options: LiveRuntimeOptions) => probeIdentity && identityRef.current?.api === api && !runtime.error
-    ? liveProbeKey({ ...probeIdentity, python: runtime.data?.python || '' }, options) : null;
+    ? liveProbeKey({ ...probeIdentity, python: runtime.data?.python || '', runtime_root: runtime.data?.runtime_root || '' }, options) : null;
   const probeFor = (options: LiveRuntimeOptions) => readLiveProbe(api, probeKey(options));
   const probeJobKey = (jobId: string) => probeRequest.current?.api === api && probeRequest.current.jobId === jobId ? probeRequest.current.key : null;
   useEffect(() => {
@@ -98,10 +110,10 @@ export function useLiveTranslation(api: ApiClient, active: boolean) {
         probeCatalog.current = { data: modelsDataRef.current, loading: false };
         setProbeModelsPending(true);
         const capture = probeRequest.current;
-        if (capture?.api === api && capture.jobId === value.job_id) {
+        if (capture?.api === api && capture.jobId === value.job_id && capture.generation === liveProbeGeneration(api)) {
           const python = value.result?.python || value.result?.runtime_python;
           if (python && liveProbePython(python) !== liveProbePython(capture.python)) {
-            invalidateLiveProbe(api, capture.key); setLatestProbe(undefined);
+            clearProbe(capture.key);
           } else {
             writeLiveProbe(api, capture.key, value, capture.generation); setLatestProbe(value);
           }
@@ -261,17 +273,18 @@ export function useLiveTranslation(api: ApiClient, active: boolean) {
       if (!next.running) completeJob(next);
     }, async (signal) => {
       if (['probe', 'install', 'configure', 'download'].includes(action)) {
-        invalidateLiveProbe(api, action === 'probe' ? probeKey(options) : undefined); setLatestProbe(undefined);
-        probeRequest.current = undefined;
+        clearProbe(action === 'probe' ? probeKey(options) : undefined);
       }
       if (action !== 'probe') return;
+      const generation = liveProbeGeneration(api);
       const [identity, metadata] = await Promise.all([
         api.request<RuntimeIdentity>('/system/runtime', { signal }),
         api.request<LiveRuntime>('/media/runtime', { signal }),
       ]);
       signal.throwIfAborted();
-      rememberIdentity(identity); rememberRuntimePython(metadata.python); runtime.setData(metadata);
-      const key = liveProbeKey({ ...identity, python: metadata.python }, options);
+      if (generation !== liveProbeGeneration(api)) throw new ApiError(t('gui.live.probeResult.stale'));
+      rememberIdentity(identity); rememberRuntime(metadata.python, metadata.runtime_root || ''); runtime.setData(metadata);
+      const key = liveProbeKey({ ...identity, python: metadata.python, runtime_root: metadata.runtime_root || '' }, options);
       invalidateLiveProbe(api, key);
       probeRequest.current = { api, key, python: metadata.python, generation: liveProbeGeneration(api) };
     });
@@ -283,16 +296,16 @@ export function useLiveTranslation(api: ApiClient, active: boolean) {
       jobRef.current = next; setJob(next);
     }) : Promise.resolve(undefined);
   };
-  const saveSettings = async (changes: Record<string, unknown>, expectedRevision = settings.data?.revision): Promise<LiveSettings | undefined> => {
+  const saveSettings = async (changes: Record<string, unknown>, expectedRevision = settings.data?.revision, confirmRuntimeChange = false): Promise<LiveSettings | undefined> => {
     if (!expectedRevision) { setActionError(t('gui.tools.noRevision')); return undefined; }
     let saved: LiveSettings | undefined;
-    await perform<{ success: boolean; revision: string }>('settings', '/media/settings', 'PUT', { changes, expected_revision: expectedRevision }, async (_result, signal) => {
+    await perform<{ success: boolean; revision: string }>('settings', '/media/settings', 'PUT', { changes, expected_revision: expectedRevision, confirm_runtime_change: confirmRuntimeChange }, async (_result, signal) => {
       saved = await api.request<LiveSettings>('/media/settings', { signal });
       signal.throwIfAborted();
       settings.setData(saved); runtime.retry(); models.retry();
-      if ('runtime_python' in changes) { setDevices([]); setApplications([]); }
+      if ('runtime_python' in changes || 'runtime_root' in changes) { setDevices([]); setApplications([]); }
     }, () => {
-      if ('runtime_python' in changes) { invalidateLiveProbe(api); setLatestProbe(undefined); probeRequest.current = undefined; }
+      if ('runtime_python' in changes || 'runtime_root' in changes) clearProbe();
     });
     return saved;
   };

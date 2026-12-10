@@ -116,14 +116,16 @@ def _execute(action, args, environment, events, cancel):
 
 def runtime_action(action, options, confirmed=False):
     from .jobs import get_job_manager
+    from .manager import TaskManager
     if action not in _ACTIONS:
         raise ValueError("Unknown media runtime action")
     if action in {"install", "configure", "download", "ffmpeg", "applications"} and not confirmed:
         raise PermissionError("Confirm this runtime preparation before starting it")
-    args, environment = _command(action, options)
-    events = SequencedBuffer(256)
-    job = get_job_manager().start("media_runtime", lambda cancel: _execute(action, args, environment, events, cancel),
-                                  metadata={"action": action})
+    with TaskManager()._lock:
+        args, environment = _command(action, options)
+        events = SequencedBuffer(256)
+        job = get_job_manager().start("media_runtime", lambda cancel: _execute(action, args, environment, events, cancel),
+                                      metadata={"action": action})
     with _lock:
         _events[job["job_id"]] = events
         while len(_events) > 100:

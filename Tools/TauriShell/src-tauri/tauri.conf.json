@@ -37,7 +37,8 @@
           "SimpChinese",
           "English"
         ],
-        "displayLanguageSelector": true
+        "displayLanguageSelector": true,
+        "installerHooks": "windows/media-environment.nsh"
       }
     }
   }

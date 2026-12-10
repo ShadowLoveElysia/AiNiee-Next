@@ -32,7 +32,7 @@ export interface LiveModels {
 }
 
 export interface LiveRuntime {
-  python: string; managed_python: string; managed_installed: boolean;
+  python: string; managed_python: string; managed_installed: boolean; runtime_root?: string;
   ffmpeg: string | null; ffprobe: string | null;
   application_audio_supported: boolean; video_extensions: string[]; probe_required: boolean;
   [key: string]: unknown;
@@ -52,7 +52,7 @@ export interface LiveRuntimeResult {
   ready?: boolean; python?: string; runtime_python?: string; version?: string; missing?: string[];
   compute_error?: string | null; gpu?: string; cuda?: boolean; platform?: string; architecture?: string;
   speakers?: string[]; applications?: LiveApplication[];
-  versions?: Record<string, string>;
+  versions?: Record<string, string>; import_errors?: Record<string, string>;
   compute?: Record<string, unknown>;
   [key: string]: unknown;
 }

@@ -70,7 +70,6 @@ export function LiveConfiguration({ store, draft, setDraft, prepare, onValidityC
       {preference('asr_endpoint', t('media_asr_endpoint'))}
       <div className="live-control-grid">{preference('context_segments', t('media_context_segments'))}{preference('cache_ram_mib', t('media_cache_ram'))}</div>
       <div className="field"><label>{t('media_models')}</label><PathField api={store.api} label={t('media_models')} value={String(draft.model_root || '')} disabled={locked} onChange={(value) => setDraft((current) => ({ ...current, model_root: value }))} /></div>
-      <div className="field"><label>{t('gui.live.isolated')}</label><PathField api={store.api} label={t('gui.live.isolated')} mode="file" value={String(draft.runtime_python || '')} disabled={locked} onChange={(value) => setDraft((current) => ({ ...current, runtime_python: value }))} /></div>
       <div className="field"><label>{t('media_record_directory')}</label><PathField api={store.api} label={t('media_record_directory')} value={String(draft.record_directory || '')} disabled={locked} onChange={(value) => setDraft((current) => ({ ...current, record_directory: value }))} /></div>
       <div className="field"><label htmlFor="live-glossary-select">{t('media_glossary_title')}</label><select id="live-glossary-select" value={String(draft.glossary_profile || '')} disabled={locked} onChange={(event) => setDraft((current) => ({ ...current, glossary_profile: event.target.value }))}>
         <option value="">{t('media_glossary_off')}</option>{Object.keys((draft.glossary_profiles || {}) as Record<string, unknown>).map((name) => <option key={name}>{name}</option>)}</select></div>
@@ -96,12 +95,17 @@ export function LiveRuntime({ store, draft, setDraft, prepare, onValidityChange 
   return <section className="panel live-runtime" aria-label={t('gui.live.environment')}>
     <h2>{t('gui.live.environment')}</h2><p className="live-hint muted">{t('gui.live.dependenciesHint')}</p>
     {store.runtime.error && <Feedback message={store.runtime.error} retry={store.runtime.retry} />}
-    <dl className="live-runtime-paths"><div><dt>{t('gui.live.isolated')}</dt><dd>{store.runtime.data?.python || '—'}</dd></div><div><dt>FFmpeg</dt><dd>{store.runtime.data?.ffmpeg || '—'}</dd></div></dl>
+    <dl className="live-runtime-paths"><div><dt>{t('gui.live.runtimePython')}</dt><dd>{store.runtime.data?.python || '—'}</dd></div><div><dt>{t('gui.live.runtimeRoot')}</dt><dd>{store.runtime.data?.runtime_root || '—'}</dd></div><div><dt>FFmpeg</dt><dd>{store.runtime.data?.ffmpeg || '—'}</dd></div></dl>
+    <div className="field"><label htmlFor="live-runtime-root">{t('gui.live.runtimeRoot')}</label><PathField id="live-runtime-root" api={store.api} label={t('gui.live.runtimeRoot')} value={String(draft.runtime_root || '')} disabled={locked}
+      onChange={(value) => setDraft((current) => ({ ...current, runtime_root: value }))} /><p className="field-hint">{t('gui.live.runtimeRootHint')}</p></div>
+    <div className="field"><label htmlFor="live-runtime-python">{t('gui.live.runtimePython')}</label><PathField id="live-runtime-python" api={store.api} label={t('gui.live.runtimePython')} mode="file" value={String(draft.runtime_python || '')} disabled={locked}
+      onChange={(value) => setDraft((current) => ({ ...current, runtime_python: value }))} /><p className="field-hint">{t('gui.live.runtimePythonHint')}</p></div>
     <LivePreference {...{ store, draft, setDraft, onValidityChange }} name="package_source" label={t('media_package_source')} disabled={locked} />
     <div className="live-actions">{(['probe', 'install', 'configure', 'download', 'ffmpeg'] as const).map((action) => <button type="button" className="secondary-button" key={action} disabled={locked}
       onClick={() => prepare(action)}>{t({ probe: 'media_check_environment', install: 'media_install_runtime', configure: 'media_configure_inference', download: 'media_download_models', ffmpeg: 'gui.live.ffmpeg' }[action])}</button>)}</div>
     {store.job && <div className="live-job" role="status"><div className="live-audio-heading"><strong>{t('gui.live.jobProgress')}</strong><span>{t(`gui.tasks.status.${store.job.status}`, undefined, store.job.status)}</span></div>
       {store.job.running && <button type="button" className="secondary-button live-stop-button" disabled={store.readOnly || !!store.pending} onClick={() => void store.stopJob()}>{t('gui.live.jobCancel')}</button>}
+      {store.job.metadata.action === 'install' && store.job.status === 'completed' && <p className="muted live-hint">{t('gui.live.installCompletedHint')}</p>}
       {store.job.error && <Feedback message={String(store.job.error.message || store.job.error.code || t('gui.errors.operationFailed'))} />}
       <ol className="live-event-list">{store.job.events.map((event, index) => <li key={event.seq || index}>{String(event.message || event.stage || event.type || '')}
         {typeof event.percent === 'number' && <progress max={100} value={Math.max(0, Math.min(100, event.percent))} aria-label={t('gui.live.jobProgress')} />}

@@ -11,6 +11,7 @@ import tarfile
 import time
 import zipfile
 from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress, emit_progress
+from ModuleFolders.Media.runtime_paths import runtime_path, runtime_cache_path
 
 ROOT = Path(__file__).resolve().parents[2]
 TAG = "b11552"
@@ -54,13 +55,14 @@ def runtime_assets(backend: str) -> tuple:
 
 
 def backend_directory(backend: str) -> Path:
+    directory = runtime_path("llama-cpp", TAG, project_root=ROOT, legacy=RUNTIME_DIR)
     if sys.platform == "darwin":
         runtime_assets(backend)
-        return RUNTIME_DIR / ("macos-" + platform.machine().lower()) / backend
+        return directory / ("macos-" + platform.machine().lower()) / backend
     if backend not in BACKEND_ASSETS:
         raise ValueError("Unsupported llama.cpp backend")
     # Preserve the already-started CUDA download's install directory.
-    return RUNTIME_DIR if backend == "cuda" else RUNTIME_DIR / backend
+    return directory if backend == "cuda" else directory / backend
 
 
 def find_server(backend="cuda") -> Path | None:
@@ -170,7 +172,7 @@ def prepare(emit=print, *, backend="cuda") -> Path:
     existing = find_server(backend)
     if existing:
         return existing
-    cache = ROOT / "tmp/llama-cpp-b11552"
+    cache = runtime_cache_path("llama-cpp-" + TAG, project_root=ROOT, legacy=ROOT / "tmp/llama-cpp-b11552")
     cache.mkdir(parents=True, exist_ok=True)
     def asset(job):
         name, size, checksum = job

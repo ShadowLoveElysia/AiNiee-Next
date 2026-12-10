@@ -13,6 +13,7 @@ import sys
 import threading
 
 from ModuleFolders.Media.macos_audio import NativeRecorder
+from ModuleFolders.Media.runtime_paths import runtime_path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).with_name("native") / "ProcessAudio.cs"
@@ -68,7 +69,7 @@ def prepare_helper():
     if not supported():
         raise RuntimeError("Application audio capture requires 64-bit Windows build 20348 or newer")
     digest = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
-    directory = HELPER_ROOT / digest[:16]
+    directory = runtime_path("native-audio", "windows", project_root=ROOT, legacy=HELPER_ROOT) / digest[:16]
     executable = directory / "ProcessAudio.exe"
     with _HELPER_LOCK:
         if executable.is_file():
