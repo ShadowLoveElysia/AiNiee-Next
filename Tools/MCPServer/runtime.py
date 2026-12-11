@@ -59,7 +59,6 @@ REQUIRED_API_COMPONENT_FILES = (
     "ModuleFolders/Service/TaskRuntime/system_services.py",
     "ModuleFolders/Service/TaskRuntime/maintenance.py",
     "ModuleFolders/Media/api_runtime.py",
-    "ModuleFolders/Infrastructure/MangaRuntimeInstaller.py",
     "ModuleFolders/Infrastructure/LLMRequester/ModelDiscovery.py",
     "ModuleFolders/Infrastructure/ProjectInfo.py",
     "ModuleFolders/Infrastructure/TaskConfig/OutputPolicy.py",

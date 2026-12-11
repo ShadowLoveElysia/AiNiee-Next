@@ -3,15 +3,12 @@ from __future__ import annotations
 
 import ast
 import copy
-import importlib.util
 from pathlib import Path
 import re
-import sys
 from typing import Any
 
 
 _API_ROOT = Path(__file__).resolve().parent
-_PROJECT_ROOT = _API_ROOT.parents[1]
 _METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 _INJECTED = {"Request", "Response", "BackgroundTasks", "WebSocket"}
 _PRIMITIVES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean", "StrictBool": "boolean"}
@@ -44,21 +41,6 @@ def _contract_models() -> dict[str, type]:
     namespaces = [vars(contracts), vars(responses)]
     for source in sorted(_API_ROOT.glob("*_contracts.py")):
         module = __import__(f"Tools.APIServer.{source.stem}", fromlist=[source.stem])
-        namespaces.append(vars(module))
-    source = _PROJECT_ROOT / "ModuleFolders/MangaCore/api/schemas.py"
-    if source.is_file():
-        # Loading the pure DTO file directly avoids the api package's router imports.
-        module_name = "_ainiee_manga_api_contracts"
-        module = sys.modules.get(module_name)
-        if module is None:
-            spec = importlib.util.spec_from_file_location(module_name, source)
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[module_name] = module
-            try:
-                spec.loader.exec_module(module)
-            except BaseException:
-                sys.modules.pop(module_name, None)
-                raise
         namespaces.append(vars(module))
     return {
         name: value for namespace in namespaces for name, value in namespace.items()
@@ -296,7 +278,7 @@ def _has_open_fields(schema: Any) -> bool:
     )
 
 
-def _routes_from_source(source: Path, models: dict[str, type], *, optional: bool = False) -> list[dict]:
+def _routes_from_source(source: Path, models: dict[str, type]) -> list[dict]:
     tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
     routers = _router_metadata(tree)
     result = []
@@ -357,7 +339,7 @@ def _routes_from_source(source: Path, models: dict[str, type], *, optional: bool
                     "response": "declared" if response_known else "undeclared",
                 },
                 "availability": "unverified",
-                "optional_module": "manga" if optional else None,
+                "optional_module": None,
                 "transport_metadata": transport,
                 "validation_note": "Schemas describe declared transport types; domain validation and runtime capability checks still apply.",
             })
@@ -368,9 +350,8 @@ def load_api_catalog() -> list[dict]:
     """Return source-declared routes without starting the API or importing optional engines."""
     models = _contract_models()
     sources = [_API_ROOT / "application.py", *sorted(_API_ROOT.glob("*_routes.py")), *sorted((_API_ROOT / "routers").glob("*.py"))]
-    manga = sorted((_PROJECT_ROOT / "ModuleFolders/MangaCore/api").glob("routes*.py"))
     routes = {}
-    for source in [*sources, *manga]:
-        for route in _routes_from_source(source, models, optional=source in manga):
+    for source in sources:
+        for route in _routes_from_source(source, models):
             routes[(route["method"], route["path"])] = route
     return sorted(routes.values(), key=lambda route: (route["path"], route["method"]))

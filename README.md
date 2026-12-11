@@ -2,11 +2,11 @@
 
 [简体中文](README.md) | [English](Docs/README_EN.md) | [繁體中文](Docs/README_zh_CNTW.md) | [日本語](Docs/README_JA.md) | [한국어](Docs/README_KO.md) | [Русский](Docs/README_RU.md) | [Español](Docs/README_ES.md)
 
-AiNiee-Next 是一个基于大语言模型的批量翻译工具，支持小说、电子书、文档、字幕、游戏文本、漫画以及实时音视频字幕的处理。
+AiNiee-Next 是一个基于大语言模型的批量翻译工具，支持小说、电子书、文档、字幕、游戏文本以及实时音视频字幕的处理。
 
 程序核心运行在命令行与终端交互菜单（CLI/TUI）中，同时提供网页控制台，以及供外部 AI 客户端调用的 MCP 和 Skills 接口，既可以拿来快速翻单本文件，也适合长篇系列和批量任务的长期处理。
 
-[下载最新正式版（Release）](https://github.com/ShadowLoveElysia/AiNiee-Next/releases/latest) · [V3.0.0 RLS 更新日志](Docs/update_log.md)
+[下载最新正式版（Release）](https://github.com/ShadowLoveElysia/AiNiee-Next/releases/latest) · [V3.0.1 RLS 更新日志](Docs/update_log.md)
 
 [点击下载最新源码 ZIP](https://github.com/ShadowLoveElysia/AiNiee-Next/archive/HEAD.zip) — 下载默认分支当前最新提交的完整源码副本。下载后先解压，Windows 用户进入解压后的项目目录，依次运行 `Windows prepare.bat` 和 `Windows launch.bat`。
 
@@ -16,7 +16,7 @@ AiNiee-Next 是一个基于大语言模型的批量翻译工具，支持小说�
 
 Windows 桌面版采用 Tauri 2 和新 WebUI，提供解压即用的便携 ZIP 与 NSIS 安装 EXE，均通过 `AiNiee-Next.exe` 启动。 macOS 提供 Apple Silicon（macOS 14+）的 DMG／应用包；Linux x64 提供 AppImage／DEB，基础 Python 环境随包携带。自绘圆角窗口、标题栏和窗口按钮沿用 WebUI 的浅色／深色主题。构建和下载说明见 [Windows GUI](Tools/TauriShell/README.md)。
 
-> **界面迁移状态**：当前 GUI／新 WebUI 暂未提供漫画编辑器，等待后续迁移；视频翻译编辑器正在开发中。漫画编辑请使用旧版 Web 控制台。
+> **漫画功能状态**：内置漫画功能已退役，独立扩展尚未接入。视频翻译编辑器正在开发中。
 
 GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、检查更新与自动更新开关。更新层级可选正式版、以 `B` 结尾的测试版，以及按 `main` 最新 commit 检查的开发版；发现更新后先展示更新内容，由用户确认开始。详见[关于与更新](Tools/WebUI/README.md#关于与更新)。CLI／TUI 更新入口保持原样。
 
@@ -30,7 +30,7 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 - **Linux**：在终端运行 `bash "Linux prepare.sh"`
 - **macOS**：双击运行 `Mac prepare.command`
 
-如果你只需要翻译文本、电子书、字幕或游戏脚本，完成这一步就可以直接开始使用了。漫画、实时同传和视频翻译需要额外的视觉或语音模型环境，用到时再按后面的第 5 步单独安装即可。
+如果你只需要翻译文本、电子书、字幕或游戏脚本，完成这一步就可以直接开始使用了。实时同传和视频翻译需要额外的语音模型环境，用到时再按后面的第 5 步单独安装即可。
 
 ### 2. 启动与首次配置
 
@@ -60,16 +60,13 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 
 ### 4. 启动网页控制台
 
-如果你更习惯用浏览器操作（尤其是查看统计图表、分页编辑缓存，或使用漫画编辑器），可以在终端主菜单里启动旧版 Web 控制台。
+如果你更习惯用浏览器操作（尤其是查看统计图表或分页编辑缓存），可以在终端主菜单里启动旧版 Web 控制台。
 
 ### 5. 使用漫画、实时同传与离线视频功能
 
-这三个模块的推理依赖和模型体积较大，首次使用前需先运行对应的扩展准备脚本：
+实时同传与视频模块的推理依赖和模型体积较大，首次使用前需先运行对应的扩展准备脚本：
 
-- **漫画翻译**：
-
-  - 准备环境：Windows 运行 `Windows comic prepare.bat`，Linux/macOS 运行 `Unix comic prepare.sh`。
-  - 使用方式：在旧版 Web 控制台进入漫画编辑器进行可视化编辑和导出，或通过命令行 `uv run ainiee_cli.py manga <输入路径>` 批量运行。
+- **漫画功能已退役**：内置漫画引擎与旧版漫画编辑器已退役，独立扩展 `ainiee-manga` 尚未接入，当前版本无法运行漫画任务。旧工程、成品、用户模型和 Profile 均保留。旧工程请使用退役前版本读取，详见[退役与恢复说明](Docs/MANGA_RETIREMENT.md)。
 
 - **实时同传与离线视频**：
 
@@ -107,11 +104,9 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 - **润色与校对审阅**：支持独立润色流程、基于规则的符号/占位符检查，以及 AI 校对建议。校对建议记录了原文指纹，可以在终端或网页端逐条接受、拒绝或撤销，不会误覆盖你手动改过的译文。
 - **电子书整理工具**：支持异常 EPUB 保守读取（含正文噪声与日文注音过滤）、嵌套文本提取与原书结构内回写、编码与声明同步、译后目录及章节标题同步、横竖排切换、解除强制字体与字号、正文段落预设、局部链接修复、图片压缩与 WebP 转换及引用同步、双语 EPUB、语言与书名元数据整理、系列卷号识别与统一命名、系列元数据写入及批量自动合订、TXT 自动分章转 EPUB，以及日译中引号规范化；支持利用翻译缓存调整导出设置后重新导出。另附有系列电子书批量整合脚本（`Tools/Ebook/批量电子书整合.py`）和游戏文本提取工具（`Tools/StevExtraction`）。
 
-### 漫画翻译与旧版 Web 编辑器
+### 漫画功能已退役
 
-- 支持图片、文件夹、ZIP/CBZ、RAR/CBR 和 PDF 导入，串联气泡与文本检测、OCR、批量翻译、底图修补和自动排版渲染。
-- 内置质量拦截检查，如果某页出现模型异常降级、缺字或文字溢出，会标记为待人工复查并阻止直接作为成品导出。
-- 旧版 Web 控制台提供完整的图层编辑器，支持调整文本框位置与样式、用画笔重绘修复蒙版、单独重跑某一页的某个阶段，以及撤销/重做。支持导出图片、PDF、CBZ、ZIP、EPUB，以及带图层的 PSD 文件（或 JSX 脚本）。
+内置漫画引擎与旧版漫画编辑器已退役，独立扩展 `ainiee-manga` 尚未接入，当前版本无法运行漫画任务。旧工程、成品、用户模型和 Profile 均保留。旧工程请使用退役前版本读取，详见[退役与恢复说明](Docs/MANGA_RETIREMENT.md)。
 
 ### 实时同传与离线视频
 
@@ -137,10 +132,6 @@ uv run ainiee_cli.py translate INPUT_PATH -o OUTPUT_PATH -s Japanese -t Chinese 
 uv run ainiee_cli.py polish INPUT_PATH --yes
 uv run ainiee_cli.py all_in_one INPUT_PATH --yes
 uv run ainiee_cli.py export INPUT_PATH --yes
-
-# 漫画批量处理（先检查本地模型和设备状态）
-uv run ainiee_cli.py manga INPUT_PATH --manga-runtime-check
-uv run ainiee_cli.py manga INPUT_PATH --yes
 
 # 直接进入实时同传或离线视频翻译
 uv run ainiee_cli.py live

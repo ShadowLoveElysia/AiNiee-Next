@@ -2,6 +2,7 @@
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from ModuleFolders.Infrastructure.TaskContract import TaskSpec
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
 from .control_contracts import ControlSnapshot
 
 # --- Pydantic Models for API Requests ---
@@ -93,7 +94,16 @@ class PluginEnableRequest(BaseModel):
 class DeleteFileRequest(BaseModel):
     files: List[str]
 
-class QueueTaskItem(BaseModel):
+class _TaskRequestModel(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def reject_retired_manga(cls, value):
+        if isinstance(value, dict) and manga_request_detected(value):
+            raise ValueError(MANGA_RETIRED_MESSAGE)
+        return value
+
+
+class QueueTaskItem(_TaskRequestModel):
     model_config = ConfigDict(extra="forbid")
 
     task_type: str | int
@@ -138,7 +148,7 @@ class QueueTaskItem(BaseModel):
         return TaskSpec.from_mapping(payload)
 
 
-class QueueTaskUpdate(BaseModel):
+class QueueTaskUpdate(_TaskRequestModel):
     """队列更新输入；显式 null 用于清空可选覆盖。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -188,7 +198,7 @@ class QueueReorderRequest(BaseModel):
 class QueueRawRequest(BaseModel):
     content: str
 
-class TaskPayload(BaseModel):
+class TaskPayload(_TaskRequestModel):
     """Web 任务传输模型；执行语义由 TaskSpec 统一归一化。"""
 
     model_config = ConfigDict(extra="forbid")

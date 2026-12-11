@@ -1,6 +1,6 @@
 [package]
 name = "ainiee-next-desktop"
-version = "3.0.0"
+version = "3.0.1"
 edition = "2021"
 rust-version = "1.90"
 description = "AiNiee-Next desktop shell"

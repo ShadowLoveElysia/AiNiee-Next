@@ -209,14 +209,6 @@ class TaskConfig(Base):
         self.enable_stream_api = True  # 流式API开关，默认启用
         self.sdk_request_mode = "openai" # 请求模式：httpx/openai/anthropic/google
         self.use_openai_sdk = True     # 兼容旧配置：True 视为 OpenAI SDK
-        self.manga_detect_engine = "comic-text-bubble-detector"
-        self.manga_segment_engine = "comic-text-detector"
-        self.manga_ocr_engine = "mit48px-ocr"
-        self.manga_inpaint_engine = "aot-inpainting"
-        self.manga_runtime_device = "auto"
-        self.manga_detect_device = "auto"
-        self.manga_ocr_device = "auto"
-        self.manga_inpaint_device = "auto"
         self.show_detailed_logs = True # Fix: Initialize show_detailed_logs
 
     def __repr__(self) -> str:

@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, Optional
 
 from ModuleFolders.Infrastructure.ApiSecurity import INTERNAL_AUTH_ENV
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
 from ModuleFolders.Infrastructure.TaskContract import (
     TASK_API_KEY_ENV, TaskContractError, TaskSpec, build_cli_args,
 )
@@ -395,6 +396,8 @@ class TaskManager:
 
             try:
                 spec = payload if isinstance(payload, TaskSpec) else TaskSpec.from_mapping(payload)
+                if manga_request_detected(spec.to_mapping()):
+                    raise TaskContractError(MANGA_RETIRED_MESSAGE)
             except TaskContractError as exc:
                 self.status = "error"
                 self.lifecycle_status = "failed"

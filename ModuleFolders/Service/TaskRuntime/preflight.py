@@ -5,7 +5,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from ModuleFolders.Infrastructure.TaskContract import TaskSpec, build_cli_args
+from ModuleFolders.Infrastructure.TaskContract import TaskContractError, TaskSpec, build_cli_args
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import load_effective_config
 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import (
     apply_runtime_overrides, merge_runtime_overrides, runtime_parameter_schema, task_runtime_overrides,
@@ -23,6 +24,8 @@ def _prompt_selected(selection, builtin_ids: set[int]) -> bool:
 
 
 def preview_task(spec: TaskSpec) -> dict:
+    if manga_request_detected(spec.to_mapping(include_api_key=False)):
+        raise TaskContractError(MANGA_RETIRED_MESSAGE)
     config = load_effective_config(
         active_profile_name=spec.profile, active_rules_profile_name=spec.rules_profile,
         create_missing=False,

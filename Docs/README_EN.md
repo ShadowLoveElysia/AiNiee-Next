@@ -2,7 +2,7 @@
 
 [简体中文](../README.md) | [English](README_EN.md) | [繁體中文](README_zh_CNTW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md)
 
-AiNiee-Next is a large language model–based batch translation tool for novels, ebooks, documents, subtitles, game text, manga, and real-time audio and video subtitles.
+AiNiee-Next is a large language model–based batch translation tool for novels, ebooks, documents, subtitles, game text, and real-time audio and video subtitles.
 
 Its core runs through the command line and interactive terminal menus (CLI/TUI). It also provides a web dashboard and MCP and Skills interfaces for external AI clients. It works for quickly translating a single file as well as ongoing work on long series and batch tasks.
 
@@ -20,7 +20,7 @@ The project requires Python 3.12 and the `uv` package manager. The repository ro
 - **Linux**: Run `bash "Linux prepare.sh"` in a terminal.
 - **macOS**: Double-click `Mac prepare.command`.
 
-If you only need to translate text, ebooks, subtitles, or game scripts, you can start using the program after this step. Manga, live translation, and video translation require additional vision or speech model environments; install those separately using step 5 when needed.
+If you only need to translate text, ebooks, subtitles, or game scripts, you can start using the program after this step. Live translation and video translation require additional speech model environments; install those separately using step 5 when needed.
 
 ### 2. Launch and Initial Configuration
 
@@ -50,16 +50,13 @@ On the first launch, the setup wizard guides you through two steps:
 
 ### 4. Open the Web Dashboard
 
-If you prefer working in a browser—especially for viewing statistics, editing paginated cache entries, or using the manga editor—you can start the web dashboard from the terminal main menu.
+If you prefer working in a browser—especially for viewing statistics, editing paginated cache entries—you can start the web dashboard from the terminal main menu.
 
 ### 5. Use Manga, Live Translation, and Offline Video Features
 
-These three modules have larger inference dependencies and models. Before first use, run the corresponding extension setup script:
+The live translation and video modules have larger inference dependencies and models. Before first use, run the corresponding extension setup script:
 
-- **Manga Translation**:
-
-  - Environment setup: On Windows, run `Windows comic prepare.bat`; on Linux/macOS, run `Unix comic prepare.sh`.
-  - Usage: Open the manga editor in the web dashboard for visual editing and export, or process batches with `uv run ainiee_cli.py manga <INPUT_PATH>`.
+- **Manga feature retired**：The built-in manga engine and editor have been retired. The independent `ainiee-manga` extension is not connected yet, so this version cannot run manga tasks. Existing projects, output, user models and profiles are preserved. Open legacy projects with the pre-retirement version. See [retirement and recovery](MANGA_RETIREMENT.md).
 
 - **Live Translation and Offline Video**:
 
@@ -97,11 +94,9 @@ These three modules have larger inference dependencies and models. Before first 
 - **Polishing and proofreading review**: Supports a standalone polishing workflow, rule-based punctuation/placeholder checks, and AI proofreading suggestions. Suggestions record fingerprints of the original text and can be accepted, rejected, or undone individually in the terminal or web dashboard, protecting translations you have edited manually from being overwritten.
 - **Ebook utilities**: Supports conservative reading of irregular EPUBs (including filtering text noise and Japanese ruby annotations), nested text extraction and writing translations back into the original book structure, synchronization of encodings and declarations, translated table-of-contents and chapter-title synchronization, horizontal/vertical layout switching, removal of forced fonts and font sizes, body paragraph presets, local link repair, image compression and WebP conversion with reference updates, bilingual EPUBs, language and book-title metadata management, series volume recognition and consistent naming, series metadata and automatic batch compilation, automatic TXT chapter detection and EPUB conversion, and Japanese-to-Chinese quotation mark normalization. Export settings can be adjusted and the book re-exported from the translation cache. Also included are a batch ebook series compilation script (`Tools/Ebook/批量电子书整合.py`) and game text extraction tools (`Tools/StevExtraction`).
 
-### Manga Translation and Web Editor
+### Manga feature retired
 
-- Imports images, folders, ZIP/CBZ, RAR/CBR, and PDF files, combining speech bubble and text detection, OCR, batch translation, background inpainting, and automatic typesetting and rendering.
-- Built-in quality gates mark pages for manual review if a model unexpectedly falls back to a degraded mode, characters are missing, or text overflows, and prevent those pages from being exported directly as finished output.
-- The web interface provides a full layer editor for adjusting text box positions and styles, repainting inpainting masks with a brush, rerunning an individual stage on a single page, and undo/redo. Export formats include images, PDF, CBZ, ZIP, EPUB, and layered PSD files (or JSX scripts).
+The built-in manga engine and editor have been retired. The independent `ainiee-manga` extension is not connected yet, so this version cannot run manga tasks. Existing projects, output, user models and profiles are preserved. Open legacy projects with the pre-retirement version. See [retirement and recovery](MANGA_RETIREMENT.md).
 
 ### Live Translation and Offline Video
 
@@ -127,10 +122,6 @@ uv run ainiee_cli.py translate INPUT_PATH -o OUTPUT_PATH -s Japanese -t Chinese 
 uv run ainiee_cli.py polish INPUT_PATH --yes
 uv run ainiee_cli.py all_in_one INPUT_PATH --yes
 uv run ainiee_cli.py export INPUT_PATH --yes
-
-# Batch manga processing (check local models and device status first)
-uv run ainiee_cli.py manga INPUT_PATH --manga-runtime-check
-uv run ainiee_cli.py manga INPUT_PATH --yes
 
 # Open live translation or offline video translation directly
 uv run ainiee_cli.py live

@@ -260,7 +260,6 @@ export interface TaskRunnerState {
   taskType: TaskType;
   customInputPath: string;
   isResuming?: boolean; // New flag for Dashboard navigation
-  isMangaMode?: boolean;
   comparison?: {
     source: string;
     translation: string;

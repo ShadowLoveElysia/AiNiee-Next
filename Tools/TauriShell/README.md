@@ -76,3 +76,15 @@ npm run build --prefix Tools/TauriShell -- --config $config -- --locked
 可执行文件输出到 `Tools/TauriShell/src-tauri/target/release/AiNiee-Next.exe`，NSIS 安装器位于其 `bundle/nsis` 目录。便携版需要将可执行文件和 `tmp/windows-gui/backend` 放在同一个目录后整体压缩；自动工作流已包含此步骤。版本号从 `Resource/Version/version.json` 提取。`prepare_desktop.py` 是各平台共享入口；`prepare_windows.py` 保留原命令兼容。macOS／Linux 使用对应系统的 runner，不能在 Windows 直接生成可验证的原生包。
 
 Tauri 窗口与资源格式参考 [Tauri 2 官方文档](https://v2.tauri.app/learn/window-customization/)，安装器行为参考 [Windows Installer](https://v2.tauri.app/distribute/windows-installer/)。
+
+## 发布版本同步
+
+创建正式版或测试版标签前，先在项目根目录运行现有同步工具，例如：
+
+```bash
+python Tools/TauriShell/update_assets.py stamp --release-tag V3.0.1
+```
+
+该命令同步 `Resource/Version/version.json` 与桌面外壳的 npm、Tauri、Cargo 元数据。将这六个文件一并提交，再创建相同版本的标签与 Release。
+
+Release 工作流会在构建副本中按标签写入版本，但不会回写仓库。仅依赖这一步会让标签源码 ZIP、CLI/TUI 源码更新和 Docker 继续显示旧版本。不要用远端最新版本替代实际安装版本；已经运行的服务需重启后重新读取版本文件。

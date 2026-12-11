@@ -15,6 +15,7 @@ import rapidjson as json
 from rich.console import Console
 
 from ModuleFolders.Base.Base import Base
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import (
     atomic_write_json,
     default_rules_payload,
@@ -168,6 +169,8 @@ def normalize_workflow_steps(
     for step in steps or []:
         if not isinstance(step, dict):
             raise TaskContractError("Workflow step must be an object")
+        if manga_request_detected(step):
+            raise TaskContractError(MANGA_RETIRED_MESSAGE)
         step_type = str(step.get("type") or "").strip().lower()
         if not step_type:
             raise TaskContractError("Workflow step type is required")

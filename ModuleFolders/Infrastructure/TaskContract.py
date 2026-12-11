@@ -7,6 +7,7 @@ import copy
 import json
 from typing import Any, Mapping
 
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
 from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import (
     RuntimeOverrideError, normalize_runtime_overrides, normalize_step_overrides,
     task_runtime_overrides,
@@ -58,7 +59,6 @@ QUEUE_TASK_OVERRIDE_FIELDS = (
 _TASK_TYPE_ALIASES = {
     TRANSLATE: TRANSLATE,
     "translation": TRANSLATE,
-    "manga": TRANSLATE,
     POLISH: POLISH,
     "polishing": POLISH,
     ALL_IN_ONE: ALL_IN_ONE,
@@ -161,6 +161,8 @@ def normalize_task_name(value: Any) -> str:
             raise TaskContractError(f"Unsupported task type: {value!r}") from exc
 
     text = str(value or "").strip().lower()
+    if text == "manga":
+        raise TaskContractError(MANGA_RETIRED_MESSAGE)
     if text.isdigit():
         try:
             return _TASK_TYPE_CODES[int(text)]
@@ -382,6 +384,8 @@ class TaskSpec:
     def from_mapping(cls, data: Mapping[str, Any], *, strict: bool = True) -> "TaskSpec":
         if not isinstance(data, Mapping):
             raise TaskContractError("Task payload must be a mapping")
+        if manga_request_detected(data):
+            raise TaskContractError(MANGA_RETIRED_MESSAGE)
         if strict:
             unknown = sorted(set(data) - TASK_CONTRACT_INPUT_FIELDS)
             if unknown:
@@ -607,8 +611,8 @@ class TaskSpec:
 
     def to_queue_fields(self, *, include_api_key: bool = True) -> dict[str, Any]:
         """生成当前 QueueTaskItem 构造器使用的兼容字段。"""
-        if self.manga:
-            raise TaskContractError("Manga tasks are not supported by the task queue")
+        if manga_request_detected(self.to_mapping()):
+            raise TaskContractError(MANGA_RETIRED_MESSAGE)
         if self.workflow_file:
             raise TaskContractError("Queue items require inline workflow_steps, not a mutable workflow file")
         if self.queue_file is not None:
@@ -632,6 +636,8 @@ def build_cli_args(
 ) -> list[str]:
     """生成不含可见凭据的 CLI argv 片段。"""
     spec = task if isinstance(task, TaskSpec) else TaskSpec.from_mapping(task)
+    if manga_request_detected(spec.to_mapping()):
+        raise TaskContractError(MANGA_RETIRED_MESSAGE)
     args = [spec.task_type]
     if spec.input_path is not None:
         args.append(spec.input_path)

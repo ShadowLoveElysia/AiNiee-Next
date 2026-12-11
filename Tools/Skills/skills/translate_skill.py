@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Dict
 
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_CODE, MANGA_RETIRED_MESSAGE, manga_request_detected
 from ModuleFolders.Infrastructure.TaskContract import TaskContractError
 from Tools.Skills.skill_base import (
     Skill,
@@ -63,7 +64,7 @@ class TranslateSkill(Skill):
                     default="translate",
                     enum=["translate", "polish", "all_in_one"],
                 ),
-                *task_skill_parameters(include_manga=True),
+                *task_skill_parameters(),
             ],
             examples=[
                 {
@@ -111,6 +112,8 @@ class TranslateSkill(Skill):
         return SkillResult.ok(record)
 
     def _submit_translate(self, args: Dict[str, Any]) -> SkillResult:
+        if manga_request_detected(args):
+            return SkillResult.fail(MANGA_RETIRED_MESSAGE, MANGA_RETIRED_CODE)
         invalid = reject_unknown_skill_fields(
             args,
             {

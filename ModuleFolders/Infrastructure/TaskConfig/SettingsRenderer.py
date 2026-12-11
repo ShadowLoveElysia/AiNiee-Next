@@ -15,14 +15,6 @@ from ModuleFolders.Infrastructure.TaskConfig.ConfigRegistry import (
 )
 
 
-MANGA_ENGINE_CONFIG_STAGES = {
-    "manga_detect_engine": "detect",
-    "manga_segment_engine": "segment",
-    "manga_ocr_engine": "ocr",
-    "manga_inpaint_engine": "inpaint",
-}
-
-
 def format_bool_value(value: bool) -> str:
     """格式化布尔值显示"""
     return "[green]ON[/]" if value else "[red]OFF[/]"
@@ -73,9 +65,6 @@ def format_config_value(key: str, value, config: dict, i18n=None) -> str:
         if key == "media_family":
             from ModuleFolders.Media.model_catalog import get_model
             return get_model(value or item.default).name
-        if key in MANGA_ENGINE_CONFIG_STAGES:
-            display = _format_manga_engine_value(key, value, item.default)
-            return str(display) if display else ""
         # 选项类型需要翻译
         if i18n and value:
             return choice_label(key, value, i18n)
@@ -127,23 +116,6 @@ def get_config_desc_key(key: str, config: dict, item) -> str:
     return item.i18n_desc_key
 
 
-def _format_manga_engine_value(key: str, value, default: str) -> str:
-    """Format MangaCore engine ids with catalog display names when available."""
-    raw_value = str(value or default or "").strip()
-    if not raw_value:
-        return ""
-    try:
-        from ModuleFolders.MangaCore.pipeline.modelCatalog import get_model_package, normalize_model_id
-
-        model_id = normalize_model_id(raw_value)
-        package = get_model_package(model_id)
-    except Exception:
-        return raw_value
-    if package.display_name and package.display_name != package.model_id:
-        return f"{package.display_name} ({package.model_id})"
-    return package.model_id
-
-
 class SettingsMenuBuilder:
     """设置菜单构建器"""
 
@@ -169,7 +141,6 @@ class SettingsMenuBuilder:
             ("api", "label_category_api"),
             ("response_check", "label_category_response_check"),
             ("automation", "label_category_automation"),
-            ("manga", "label_category_manga"),
             ("media", "label_category_media"),
             ("advanced", "label_category_advanced"),
             ("security", "label_category_security"),
@@ -321,8 +292,6 @@ class SettingsMenuBuilder:
             # 字典类型：显示子菜单让用户切换各项
             return self._handle_dict_input(key, current, console)
         elif item.config_type == ConfigType.CHOICE:
-            if key in MANGA_ENGINE_CONFIG_STAGES:
-                return self._handle_manga_engine_choice_input(key, item, current, console)
             # 选择类型：显示选项列表
             return self._handle_choice_input(key, item, current, console)
         else:
@@ -375,77 +344,6 @@ class SettingsMenuBuilder:
 
         return result
 
-    def _handle_manga_engine_choice_input(self, key: str, item, current, console):
-        """处理 MangaCore 引擎选择，未下载/未接入 Runtime 的模型灰显且不可选。"""
-        stage = MANGA_ENGINE_CONFIG_STAGES.get(key)
-        if not stage:
-            return None
-
-        try:
-            from ModuleFolders.MangaCore.pipeline.modelCatalog import normalize_model_id
-            from ModuleFolders.MangaCore.pipeline.modelStore import MangaModelStore
-
-            manifest = MangaModelStore().build_manager_manifest()
-        except Exception as exc:
-            console.print(f"[yellow]{self._t('error_config_load', 'Failed to load configuration')}: {exc}[/yellow]")
-            return None
-
-        options = list((manifest.get("engine_options") or {}).get(stage) or [])
-        if not options:
-            console.print(f"[yellow]{self._t('manga_model_no_stage_options', 'No model options are registered for this stage.')}[/yellow]")
-            return None
-
-        current_model_id = normalize_model_id(str(current or item.default or ""))
-        selectable_indices = {}
-
-        table = Table(show_header=True, show_lines=False, expand=True)
-        table.add_column("ID", style="cyan", width=4, no_wrap=True)
-        table.add_column(self._t("manga_package", "Package"), overflow="fold", ratio=2)
-        table.add_column(self._t("manga_model_hardware", "Hardware"), ratio=1)
-        table.add_column(self._t("manga_model_effect", "Effect"), ratio=1)
-        table.add_column(self._t("manga_model_status", "Status"), ratio=1)
-        table.add_column(self._t("label_value", "Value"), overflow="fold", ratio=2)
-
-        for index, option in enumerate(options, 1):
-            model_id = normalize_model_id(str(option.get("model_id") or ""))
-            selectable = bool(option.get("selectable"))
-            if selectable:
-                selectable_indices[index] = model_id
-
-            marker = "[green]●[/green]" if model_id == current_model_id else ""
-            id_cell = str(index) if selectable else f"[dim]{index}[/dim]"
-            status = self._manga_engine_option_status(option)
-            style = "" if selectable else "dim"
-            table.add_row(
-                id_cell,
-                str(option.get("display_name") or model_id),
-                str(option.get("hardware_tier") or ""),
-                str(option.get("quality_tier") or ""),
-                status,
-                marker or model_id,
-                style=style,
-            )
-        table.add_row("[red]0[/red]", self._t("menu_exit", "Exit"), "", "", "", "")
-
-        console.print(table)
-        console.print(f"[dim]{self._t('manga_model_available_only_hint', 'Only downloaded and runtime-supported model packages can be selected. Missing packages remain visible but disabled.')}[/dim]")
-
-        if not selectable_indices:
-            console.print(f"[yellow]{self._t('manga_model_no_selectable_options', 'No downloaded selectable model is available for this stage yet.')}[/yellow]")
-            return None
-
-        choice_input = Prompt.ask(
-            prompt_label(self.i18n.get("prompt_select")),
-            choices=["0", *(str(index) for index in selectable_indices)],
-            default="0",
-            show_choices=False,
-        )
-        if choice_input == "0":
-            return None
-        try:
-            return selectable_indices[int(choice_input)]
-        except (ValueError, KeyError):
-            return None
 
     def _handle_choice_input(self, key: str, item, current, console):
         """处理选择类型的输入，显示选项列表"""
@@ -472,15 +370,6 @@ class SettingsMenuBuilder:
 
         return None
 
-    def _manga_engine_option_status(self, option: dict[str, object]) -> str:
-        if option.get("selectable"):
-            return self._t("manga_model_selectable", "Selectable")
-        reason = str(option.get("disabled_reason") or "")
-        if reason == "missing":
-            return self._t("manga_model_not_downloaded", "Not downloaded")
-        if reason == "unsupported_runtime":
-            return self._t("manga_model_unsupported_runtime", "Runtime unsupported")
-        return self._t("manga_missing", "Missing")
 
     def _t(self, key: str, fallback: str) -> str:
         value = self.i18n.get(key) if self.i18n else key

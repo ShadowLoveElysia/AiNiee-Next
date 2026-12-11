@@ -306,7 +306,6 @@ _TASK_FIELD_ORDER = tuple(
 
 def task_skill_parameters(
     *,
-    include_manga: bool = False,
     require_input: bool = False,
 ) -> list[SkillParameter]:
     """由共享协议生成 Translate/Queue Skills 的公共字段目录。"""
@@ -341,15 +340,6 @@ def task_skill_parameters(
             ),
         ]
     )
-    if include_manga:
-        parameters.append(
-            SkillParameter(
-                name="manga",
-                description="Run the translate task through MangaCore.",
-                type="boolean",
-                required=False,
-            )
-        )
     return parameters
 
 

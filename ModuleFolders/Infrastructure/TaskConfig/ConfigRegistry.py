@@ -1403,40 +1403,6 @@ register_config(ConfigItem(
     category="project_general"
 ))
 
-# --- MangaCore Runtime 配置 (ADVANCED) ---
-_manga_engine_defaults = {
-    "manga_detect_engine": "comic-text-bubble-detector",
-    "manga_segment_engine": "comic-text-detector",
-    "manga_ocr_engine": "mit48px-ocr",
-    "manga_inpaint_engine": "aot-inpainting",
-}
-
-for _manga_engine_key, _manga_engine_default in _manga_engine_defaults.items():
-    register_config(ConfigItem(
-        key=_manga_engine_key,
-        default=_manga_engine_default,
-        level=ConfigLevel.ADVANCED,
-        config_type=ConfigType.CHOICE,
-        i18n_key=f"setting_{_manga_engine_key}",
-        category="manga"
-    ))
-
-for _manga_device_key in (
-    "manga_runtime_device",
-    "manga_detect_device",
-    "manga_ocr_device",
-    "manga_inpaint_device",
-):
-    register_config(ConfigItem(
-        key=_manga_device_key,
-        default="auto",
-        level=ConfigLevel.ADVANCED,
-        config_type=ConfigType.CHOICE,
-        i18n_key=f"setting_{_manga_device_key}",
-        choices=["auto", "cpu", "cuda", "mps"],
-        category="manga"
-    ))
-
 # --- 系统级配置 (SYSTEM) - 不对用户显示 ---
 register_config(ConfigItem(
     key="translation_project",

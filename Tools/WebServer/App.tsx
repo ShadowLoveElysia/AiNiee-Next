@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, PlayCircle, Settings as SettingsIcon, Archive, Terminal as TerminalIcon, BookOpen, Puzzle, Menu, X as CloseIcon, Sparkles, ListPlus, Database, Images } from 'lucide-react';
+import { LayoutDashboard, PlayCircle, Settings as SettingsIcon, Archive, Terminal as TerminalIcon, BookOpen, Puzzle, Menu, X as CloseIcon, Sparkles, ListPlus, Database } from 'lucide-react';
 import { Dashboard } from './pages/Dashboard';
 import { Settings } from './pages/Settings';
 import { Rules } from './pages/Rules';
@@ -9,7 +9,6 @@ import { TaskRunner } from './pages/TaskRunner';
 import { Prompts } from './pages/Prompts';
 import { Monitor } from './pages/Monitor';
 import { CacheEditor } from './pages/CacheEditor';
-import { MangaEditor } from './pages/mangaEditor';
 import { DataService } from './services/DataService';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { GlobalProvider, useGlobal } from './contexts/GlobalContext';
@@ -348,7 +347,7 @@ const MainLayout: React.FC = () => {
   
     const isMonitorMode = systemMode === 'monitor';
     const isMonitorPath = pathname === '/monitor';
-    const isWorkbenchPath = pathname === '/monitor' || pathname === '/manga-editor';
+    const isWorkbenchPath = pathname === '/monitor';
   
     let content;
     if (isMonitorMode && !isMonitorPath) {
@@ -386,7 +385,13 @@ const MainLayout: React.FC = () => {
     } else if (pathname === '/monitor') {
       content = <Monitor />;
     } else if (pathname === '/manga-editor') {
-      content = <MangaEditor />;
+      content = (
+        <div className="mx-auto max-w-2xl space-y-4 p-6" role="status">
+          <h1 className="text-xl font-bold text-white">{t('manga_retired_title')}</h1>
+          <p className="text-slate-300">{t('manga_retired_description')}</p>
+          <a href="#/task" className="inline-flex rounded-lg bg-primary px-4 py-3 font-bold text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{t('menu_start_translation')}</a>
+        </div>
+      );
     } else if (pathname === '/export') {
       content = <div className="text-slate-500 text-center mt-20">{t('menu_export_only')} (Placeholder)</div>;
     } else if (pathname === '/logs') {
@@ -492,7 +497,6 @@ const MainLayout: React.FC = () => {
             <nav className="space-y-2">
               <SidebarItem to="/" icon={LayoutDashboard} labelKey="menu_title" currentPath={pathname} activeTheme={activeTheme} />
               <SidebarItem to="/task" icon={PlayCircle} labelKey="menu_start_translation" currentPath={pathname} activeTheme={activeTheme} />
-              <SidebarItem to="/manga-editor" icon={Images} labelKey="menu_manga_editor" currentPath={pathname} activeTheme={activeTheme} />
               <SidebarItem to="/cache-editor" icon={Database} labelKey="menu_cache_editor" currentPath={pathname} activeTheme={activeTheme} />
               <SidebarItem to="/prompts" icon={Sparkles} labelKey="menu_prompt_features" currentPath={pathname} activeTheme={activeTheme} />
               <SidebarItem to="/rules" icon={BookOpen} labelKey="menu_glossary_rules" currentPath={pathname} activeTheme={activeTheme} />

@@ -9,30 +9,10 @@ import { AppConfig, LogEntry, TaskType, TaskPayload } from '../types';
 import { useGlobal } from '../contexts/GlobalContext';
 import { useI18n } from '../contexts/I18nContext';
 
-const trimPathEnd = (value: string) => value.replace(/[\\/]+$/, '');
-
-const resolveMangaProjectPath = (outputPath?: string, inputPath?: string) => {
-  const configuredOutput = trimPathEnd(String(outputPath || '').trim());
-  if (configuredOutput) return `${configuredOutput}/mangaProject`;
-
-  const input = trimPathEnd(String(inputPath || '').trim());
-  if (!input) return 'mangaProject';
-
-  const normalized = input.replace(/\\/g, '/');
-  const slashIndex = normalized.lastIndexOf('/');
-  const parent = slashIndex >= 0 ? normalized.slice(0, slashIndex) : '';
-  const leaf = slashIndex >= 0 ? normalized.slice(slashIndex + 1) : normalized;
-  const looksLikeFile = /\.(png|jpe?g|webp|bmp|gif|pdf|zip|cbz|rar|7z)$/i.test(leaf);
-  const baseName = looksLikeFile ? leaf.replace(/\.[^/.]+$/, '') : leaf;
-  const derivedOutput = `${parent ? `${parent}/` : ''}${baseName}_AiNiee_Output`;
-  return `${derivedOutput}/mangaProject`;
-};
-
 interface TaskRunOptions {
   taskType: TaskType;
   inputPath: string;
   resume: boolean;
-  manga: boolean;
   runtimeOverrides: RuntimeValues;
   stepOverrides: StepValues;
 }
@@ -66,9 +46,8 @@ export const buildTaskPayload = (config: AppConfig, options: TaskRunOptions): Ta
       ? config.polishing_mode_selection || undefined : undefined,
     lines: !config.tokens_limit_switch ? Math.max(1, Math.min(100, Number(config.lines_limit || 20))) : undefined,
     tokens: config.tokens_limit_switch ? Math.max(400, Math.min(16000, Number(config.tokens_limit || 1500))) : undefined,
-    manga: taskType === TaskType.TRANSLATE && options.manga,
   };
-  if (!payload.manga && taskType !== TaskType.EXPORT) {
+  if (taskType !== TaskType.EXPORT) {
     payload.runtime_overrides = options.runtimeOverrides;
     const steps = taskType === TaskType.ALL_IN_ONE ? ['translate', 'polish'] : [String(taskType)];
     payload.step_overrides = Object.fromEntries(Object.entries(options.stepOverrides).filter(([key]) => steps.includes(key)));
@@ -107,14 +86,11 @@ export const TaskRunner: React.FC = () => {
   const [recoveryNotice, setRecoveryNotice] = useState('');
   const [commandPreview, setCommandPreview] = useState<{ request: string; text: string; error: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const mangaMode = !!taskState.isMangaMode;
-  const mangaProjectPath = resolveMangaProjectPath(config?.label_output_path, taskState.customInputPath);
 
   const taskOptions: TaskRunOptions = {
     taskType: previewTaskOverride || taskState.taskType || TaskType.TRANSLATE,
     inputPath: taskState.customInputPath,
     resume: !!taskState.isResuming,
-    manga: mangaMode,
     runtimeOverrides,
     stepOverrides,
   };
@@ -523,7 +499,7 @@ export const TaskRunner: React.FC = () => {
   return (
     <div className="space-y-3 h-[calc(100vh-140px)] flex flex-col">
       {recoveryNotice && <p role="status" className="text-sm text-amber-300">{recoveryNotice}</p>}
-      {!mangaMode && taskState.taskType !== TaskType.EXPORT && <div className="max-h-[50vh] overflow-y-auto shrink-0 space-y-2">
+      {taskState.taskType !== TaskType.EXPORT && <div className="max-h-[50vh] overflow-y-auto shrink-0 space-y-2">
         <RuntimeParameters value={runtimeOverrides} onChange={setRuntimeOverrides} disabled={taskState.isRunning || isStarting} />
         <RuntimeSteps value={stepOverrides} onChange={setStepOverrides} disabled={taskState.isRunning || isStarting} steps={['translate', 'polish']} />
       </div>}
@@ -544,14 +520,14 @@ export const TaskRunner: React.FC = () => {
                             {t('ui_task_translate')}
                         </button>
                         <button 
-                            disabled={taskState.isRunning || mangaMode}
+                            disabled={taskState.isRunning}
                             onClick={() => setTaskType(TaskType.POLISH)} 
                             className={`text-xs px-3 py-1 rounded transition-colors ${taskState.taskType === TaskType.POLISH ? 'bg-purple-500 text-slate-900 font-bold' : 'bg-slate-800 text-slate-400 hover:text-slate-200'}`}
                         >
                             {t('ui_task_polish')}
                         </button>
                         <button 
-                            disabled={taskState.isRunning || mangaMode}
+                            disabled={taskState.isRunning}
                             onClick={() => setTaskType(TaskType.EXPORT)} 
                             className={`text-xs px-3 py-1 rounded transition-colors ${taskState.taskType === TaskType.EXPORT ? 'bg-emerald-500 text-slate-900 font-bold' : 'bg-slate-800 text-slate-400 hover:text-slate-200'}`}
                         >
@@ -614,23 +590,6 @@ export const TaskRunner: React.FC = () => {
                             />
                             <span className="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">{t('ui_resume')} / {t('option_resume')}</span>
                         </label>
-                        <label className="flex items-center gap-2 cursor-pointer group">
-                            <input
-                                type="checkbox"
-                                disabled={taskState.isRunning}
-                                checked={mangaMode}
-                                onChange={(e) => {
-                                    setPreviewTaskOverride(null);
-                                    setTaskState(prev => ({
-                                        ...prev,
-                                        isMangaMode: e.target.checked,
-                                        taskType: e.target.checked ? TaskType.TRANSLATE : prev.taskType
-                                    }));
-                                }}
-                                className="w-4 h-4 rounded border-slate-700 text-cyan-400 focus:ring-cyan-400 bg-slate-900"
-                            />
-                            <span className="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Manga Mode (`--manga`)</span>
-                        </label>
                     </div>
                 </div>
             </div>
@@ -655,7 +614,7 @@ export const TaskRunner: React.FC = () => {
                         
                         <button 
                             onClick={() => handleStart(true)}
-                            disabled={mangaMode || taskState.taskType !== TaskType.TRANSLATE}
+                            disabled={taskState.taskType !== TaskType.TRANSLATE}
                             className="flex items-center gap-2 px-4 py-2 rounded-lg font-bold transition-all bg-green-500/10 text-green-400 border border-green-500/50 hover:bg-green-500/20 hover:shadow-lg"
                             title={t('menu_start_all_in_one')}
                         >
@@ -669,15 +628,6 @@ export const TaskRunner: React.FC = () => {
                         >
                             <ListPlus size={18} /> {t('ui_process_queue') || 'Queue'}
                         </button>
-                        {mangaMode && (
-                            <button
-                                onClick={() => { window.location.hash = `/manga-editor?project_path=${encodeURIComponent(mangaProjectPath)}`; }}
-                                className="flex items-center gap-2 px-4 py-2 rounded-lg font-bold transition-all bg-cyan-500/10 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/20"
-                                title="Open Manga Editor"
-                            >
-                                <FileText size={18} /> Manga Editor
-                            </button>
-                        )}
                     </div>
                 ) : (
                     <button 

@@ -19,6 +19,7 @@ from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
 
 from ModuleFolders.Infrastructure.TaskConfig.ConfigRegistry import get_default_value
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
 from ModuleFolders.Infrastructure.TaskContract import (
     TaskContractError, normalize_task_name, select_task_contract_fields,
 )
@@ -143,6 +144,8 @@ def build_cli_batch_payload(args: Any) -> dict:
             manifest = copy.deepcopy(loaded)
         else:
             raise TaskContractError("Batch manifest must be an input array or batch object")
+    if manga_request_detected(manifest) or manga_request_detected(vars(args)):
+        raise TaskContractError(MANGA_RETIRED_MESSAGE)
     raw_inputs = manifest.pop("inputs", [])
     if not isinstance(raw_inputs, list):
         raise TaskContractError("Batch manifest inputs must be an array")

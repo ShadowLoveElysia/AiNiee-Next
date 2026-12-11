@@ -529,7 +529,7 @@ class TaskContractTests(unittest.TestCase):
         self.assertFalse(queue_params["input_path"].required)
         self.assertFalse(translate_params["input_path"].required)
         self.assertNotIn("manga", queue_params)
-        self.assertIn("manga", translate_params)
+        self.assertNotIn("manga", translate_params)
 
     def test_queue_item_normalizes_legacy_task_type_and_boolean_values(self):
         queue_module = self._import_with_rapidjson(

@@ -8,7 +8,7 @@ AiNiee-Next 是一个跨平台的批量翻译与文本处理工具，CLI/TUI 是
 
 - 翻译、润色和一体化任务：支持文本逐行处理、上下文、术语表、翻译记忆、RAG 参考、提示词和质量检查。
 - 文件处理：支持 Epub、Docx、Txt、Srt、Ass、Vtt、Lrc、Json、Po、Paratranz 等格式；可结合 Calibre 处理部分电子书格式。
-- 漫画流水线：导入图片或压缩包，执行文本检测、OCR、翻译、修补、嵌字渲染和导出；入口包括 `--manga`、Web Manga Mode 和 MangaCore。
+- 漫画功能：内置 MangaCore 与旧编辑器已退役，独立扩展 ainiee-manga 尚未接入，当前版本拒绝漫画任务。旧工程、成品、用户模型和 Profile 保留；恢复说明见 `Docs/MANGA_RETIREMENT.md`。
 - 长任务运行：异步高并发、重试、限流、API 故障转移、断点续传、缓存恢复、失败分段重跑和任务进度跟踪。
 - 配置与自动化：多 Profile、规则 Profile、Glossary、Prompt、插件、可排序任务队列、费用/时间估算、Web 监控和诊断报告。
 - 模型与平台：兼容多种在线 API、中转服务和本地模型；具体平台、模型、API 地址和密钥由用户在 Profile 或运行参数中配置。

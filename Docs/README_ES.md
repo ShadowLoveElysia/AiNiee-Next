@@ -2,7 +2,7 @@
 
 [简体中文](../README.md) | [English](README_EN.md) | [繁體中文](README_zh_CNTW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md)
 
-AiNiee-Next es una herramienta de traducción por lotes basada en grandes modelos de lenguaje. Permite procesar novelas, libros electrónicos, documentos, subtítulos, textos de juegos, manga y subtítulos de audio y vídeo en tiempo real.
+AiNiee-Next es una herramienta de traducción por lotes basada en grandes modelos de lenguaje. Permite procesar novelas, libros electrónicos, documentos, subtítulos, textos de juegos y subtítulos de audio y vídeo en tiempo real.
 
 Su núcleo funciona mediante la línea de comandos y menús interactivos de terminal (CLI/TUI). También ofrece un panel web e interfaces MCP y Skills para clientes de IA externos. Sirve tanto para traducir rápidamente un solo archivo como para procesar series extensas y tareas por lotes de forma continuada.
 
@@ -20,7 +20,7 @@ El proyecto requiere Python 3.12 y el gestor de paquetes `uv`. La raíz del repo
 - **Linux**: ejecuta `bash "Linux prepare.sh"` en una terminal.
 - **macOS**: haz doble clic en `Mac prepare.command`.
 
-Si solo necesitas traducir textos, libros electrónicos, subtítulos o guiones de juegos, puedes empezar a usar el programa tras este paso. El manga, la interpretación en tiempo real y la traducción de vídeo requieren entornos adicionales para modelos de visión o voz; instálalos por separado siguiendo el paso 5 cuando los necesites.
+Si solo necesitas traducir textos, libros electrónicos, subtítulos o guiones de juegos, puedes empezar a usar el programa tras este paso. La interpretación en tiempo real y la traducción de vídeo requieren entornos adicionales para modelos de voz; instálalos por separado siguiendo el paso 5 cuando los necesites.
 
 ### 2. Iniciar y configurar por primera vez
 
@@ -50,16 +50,13 @@ En el primer inicio se abrirá el asistente de configuración. Sigue sus indicac
 
 ### 4. Abrir el panel web
 
-Si prefieres trabajar en el navegador, especialmente para consultar gráficos estadísticos, editar la caché por páginas o utilizar el editor de manga, puedes iniciar el panel web desde el menú principal de la terminal.
+Si prefieres trabajar en el navegador, especialmente para consultar gráficos estadísticos, editar la caché por páginas, puedes iniciar el panel web desde el menú principal de la terminal.
 
 ### 5. Usar manga, interpretación en tiempo real y vídeo sin conexión
 
 Estos tres módulos tienen dependencias de inferencia y modelos de mayor tamaño. Antes de utilizarlos por primera vez, ejecuta el script de preparación de la extensión correspondiente:
 
-- **Traducción de manga**:
-
-  - Preparar el entorno: en Windows, ejecuta `Windows comic prepare.bat`; en Linux/macOS, `Unix comic prepare.sh`.
-  - Uso: abre el editor de manga en el panel web para editar y exportar visualmente, o ejecuta el procesamiento por lotes con `uv run ainiee_cli.py manga <INPUT_PATH>`.
+- **Retirada de la función de manga**：El motor y el editor de manga integrados se han retirado. La extensión independiente `ainiee-manga` todavía no está conectada, por lo que esta versión no ejecuta tareas de manga. Se conservan los proyectos, resultados, modelos del usuario y perfiles. Abre los proyectos antiguos con la versión anterior a la retirada. [Recuperación](MANGA_RETIREMENT.md).
 
 - **Interpretación en tiempo real y vídeo sin conexión**:
 
@@ -97,11 +94,9 @@ Estos tres módulos tienen dependencias de inferencia y modelos de mayor tamaño
 - **Pulido y revisión de correcciones**: admite un flujo independiente de pulido, comprobaciones de símbolos y marcadores de posición basadas en reglas y sugerencias de corrección con IA. Las sugerencias registran una huella del texto original y pueden aceptarse, rechazarse o deshacerse individualmente desde la terminal o la web, evitando sobrescribir por error traducciones editadas a mano.
 - **Herramientas para libros electrónicos**: lectura conservadora de EPUB irregulares (con filtrado de ruido del texto y anotaciones ruby japonesas), extracción de texto anidado y escritura de las traducciones en la estructura original del libro, sincronización de codificación y declaraciones, sincronización del índice y los títulos de capítulos traducidos, cambio entre disposición horizontal y vertical, eliminación de fuentes y tamaños forzados, preajustes de párrafos, reparación de enlaces locales, compresión de imágenes y conversión a WebP con actualización de referencias, EPUB bilingüe, gestión de metadatos de idioma y título, reconocimiento de números de volumen y nombres uniformes, metadatos de series y creación automática de recopilaciones por lotes, división automática de TXT en capítulos y conversión a EPUB, y normalización de comillas al traducir del japonés al chino. También permite cambiar los ajustes de exportación y volver a exportar desde la caché de traducción. Incluye un script para combinar series de libros electrónicos por lotes (`Tools/Ebook/批量电子书整合.py`) y herramientas de extracción de textos de juegos (`Tools/StevExtraction`).
 
-### Traducción de manga y editor web
+### Retirada de la función de manga
 
-- Admite la importación de imágenes, carpetas, ZIP/CBZ, RAR/CBR y PDF, y encadena la detección de bocadillos y texto, OCR, traducción por lotes, reconstrucción del fondo y composición y renderizado automáticos.
-- Los controles de calidad integrados marcan para revisión manual las páginas con una degradación anómala del modelo, caracteres ausentes o texto desbordado, e impiden exportarlas directamente como resultado terminado.
-- La web ofrece un editor completo de capas para ajustar la posición y el estilo de los cuadros de texto, redibujar máscaras de reconstrucción con un pincel, repetir una etapa concreta de una sola página y deshacer o rehacer cambios. Exporta imágenes, PDF, CBZ, ZIP, EPUB y archivos PSD con capas (o scripts JSX).
+El motor y el editor de manga integrados se han retirado. La extensión independiente `ainiee-manga` todavía no está conectada, por lo que esta versión no ejecuta tareas de manga. Se conservan los proyectos, resultados, modelos del usuario y perfiles. Abre los proyectos antiguos con la versión anterior a la retirada. [Recuperación](MANGA_RETIREMENT.md).
 
 ### Interpretación en tiempo real y vídeo sin conexión
 
@@ -127,10 +122,6 @@ uv run ainiee_cli.py translate INPUT_PATH -o OUTPUT_PATH -s Japanese -t Chinese 
 uv run ainiee_cli.py polish INPUT_PATH --yes
 uv run ainiee_cli.py all_in_one INPUT_PATH --yes
 uv run ainiee_cli.py export INPUT_PATH --yes
-
-# Procesar manga por lotes (comprobar primero los modelos locales y el dispositivo)
-uv run ainiee_cli.py manga INPUT_PATH --manga-runtime-check
-uv run ainiee_cli.py manga INPUT_PATH --yes
 
 # Abrir directamente la interpretación en tiempo real o la traducción de vídeo sin conexión
 uv run ainiee_cli.py live

@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 from typing import Callable
 
-from ModuleFolders.Infrastructure.MangaFeatureGuard import get_manga_feature_status
+from ModuleFolders.Infrastructure.MangaFeatureGuard import (
+    MANGA_RETIRED_CODE, MANGA_RETIRED_MESSAGE, manga_request_detected,
+)
 from ModuleFolders.Infrastructure.TaskContract import TaskSpec
 from .manager import TaskManager
 from .preflight import preview_task
@@ -32,6 +34,8 @@ class TaskOperations:
         self.queue_is_running = queue_is_running
 
     def preview(self, spec: TaskSpec) -> dict:
+        if manga_request_detected(spec.to_mapping(include_api_key=False)):
+            raise TaskOperationError(MANGA_RETIRED_CODE, MANGA_RETIRED_MESSAGE)
         try:
             return preview_task(spec)
         except (ValueError, OSError) as exc:
@@ -66,10 +70,6 @@ class TaskOperations:
                 "PROMPT_NOT_SELECTED",
                 "Prompt is not selected: " + ", ".join(preview["missing_prompts"]),
             )
-        if spec.manga:
-            status = get_manga_feature_status(require_models=False)
-            if not status.available:
-                raise TaskOperationError("FEATURE_UNAVAILABLE", status.user_message())
         with self.manager._lock:
             self._check_conflict()
             if self.flush_pending_cache is not None:

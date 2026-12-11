@@ -140,7 +140,6 @@ class CLIMenu:
         self._export_flow = None
         self._profile_menu_handler = None
         self._task_queue_menu_handler = None
-        self._manga_runtime_menu_handler = None
         self._prompt_selection_guard = None
         self._terminal_compatibility = None
         self._config_experience = None
@@ -416,14 +415,6 @@ class CLIMenu:
 
             self._task_queue_menu_handler = TaskQueueMenu(self)
         return self._task_queue_menu_handler
-
-    @property
-    def manga_runtime_menu_handler(self):
-        if self._manga_runtime_menu_handler is None:
-            from ModuleFolders.UserInterface.MangaRuntimeMenu import MangaRuntimeMenu
-
-            self._manga_runtime_menu_handler = MangaRuntimeMenu(self)
-        return self._manga_runtime_menu_handler
 
     @property
     def prompt_selection_guard(self):
@@ -908,16 +899,11 @@ class CLIMenu:
             return i18n.get("menu_automation")
         if menu_key == "start_all_in_one" and label == f"menu_{menu_key}":
             return i18n.get("menu_start_all_in_one")
-        if menu_key == "start_manga_translation" and label == f"menu_{menu_key}":
-            return "漫画翻译 (MangaCore)"
-        if menu_key == "manga_runtime_manager" and label == f"menu_{menu_key}":
-            return "MangaCore Runtime 管理"
         return label
 
     def _main_menu_actions(self):
         return {
             "start_translation": lambda: self._run_text_task_entry(TaskType.TRANSLATION),
-            "start_manga_translation": self.run_manga_translation,
             "start_polishing": lambda: self._run_text_task_entry(TaskType.POLISH),
             "start_all_in_one": lambda: self._run_text_task_entry(TaskType.TRANSLATE_AND_POLISH),
             "export_only": self.run_export_only,
@@ -936,7 +922,6 @@ class CLIMenu:
             "start_web_server": self.start_web_server,
             "start_mcp_server": self.start_mcp_server,
             "start_skills_server": self.start_skills_server,
-            "manga_runtime_manager": self.manga_runtime_menu_handler.show,
             "start_live_translation": self.start_live_translation,
             "start_video_translation": self.start_video_translation,
         }
@@ -963,8 +948,8 @@ class CLIMenu:
     def _show_flat_main_menu(self) -> bool:
         self.display_banner()
         table = Table(show_header=False, box=None)
-        menus = ["start_live_translation", "start_translation", "start_manga_translation", "start_polishing", "start_all_in_one", "export_only", "editor", "settings", "api_settings", "glossary", "plugin_settings", "task_queue", "automation", "profiles", "qa", "update", "update_web", "start_web_server", "start_mcp_server", "start_skills_server", "manga_runtime_manager", "acknowledgements"]
-        colors = ["bold cyan", "green", "cyan", "green", "bold green", "magenta", "bold cyan", "blue", "blue", "yellow", "cyan", "bold blue", "bold yellow", "cyan", "yellow", "dim", "bold magenta", "magenta", "bold magenta", "bold cyan", "cyan", "bold yellow"]
+        menus = ["start_live_translation", "start_translation", "start_polishing", "start_all_in_one", "export_only", "editor", "settings", "api_settings", "glossary", "plugin_settings", "task_queue", "automation", "profiles", "qa", "update", "update_web", "start_web_server", "start_mcp_server", "start_skills_server", "acknowledgements"]
+        colors = ["bold cyan", "green", "green", "bold green", "magenta", "bold cyan", "blue", "blue", "yellow", "cyan", "bold blue", "bold yellow", "cyan", "yellow", "dim", "bold magenta", "magenta", "bold magenta", "bold cyan", "bold yellow"]
         menus.insert(1, "start_video_translation")
         colors.insert(1, "bold cyan")
         actions = self._main_menu_actions()
@@ -990,7 +975,6 @@ class CLIMenu:
                 ("start_live_translation", "bold cyan"),
                 ("start_video_translation", "bold cyan"),
                 ("start_translation", "green"),
-                ("start_manga_translation", "cyan"),
                 ("start_polishing", "green"),
                 ("start_all_in_one", "bold green"),
             ]),
@@ -1006,7 +990,6 @@ class CLIMenu:
                 ("settings", "blue"),
                 ("api_settings", "blue"),
                 ("profiles", "cyan"),
-                ("manga_runtime_manager", "cyan"),
             ]),
             ("main_menu_group_glossary", "yellow", [
                 ("glossary", "yellow"),
@@ -2376,168 +2359,6 @@ class CLIMenu:
     def run_export_only(self, target_path=None, non_interactive=False, strict_export=None, glossary_impact=None, glossary_impact_suggestions=False, export_format=None):
         return self.export_flow.run_export_only(target_path, non_interactive, strict_export, glossary_impact, glossary_impact_suggestions, export_format)
 
-    def run_manga_translation(self):
-        start_path = self.config.get("label_input_path", ".")
-        if os.path.isfile(start_path):
-            start_path = os.path.dirname(start_path)
-        target_path = self.file_selector.select_path(
-            start_path=start_path,
-            select_file=True,
-            select_dir=True,
-        )
-        if not target_path:
-            return
-
-        args = argparse.Namespace(
-            task="translate",
-            input_path=target_path,
-            output_path=None,
-            profile=None,
-            rules_profile=None,
-            queue_file=None,
-            source_lang=None,
-            target_lang=None,
-            project_type=None,
-            resume=False,
-            non_interactive=False,
-            threads=None,
-            retry=None,
-            rounds=None,
-            timeout=None,
-            platform=None,
-            model=None,
-            api_url=None,
-            api_key=None,
-            think_depth=None,
-            thinking_budget=None,
-            failover=None,
-            web_mode=False,
-            manga=True,
-            manga_strict_models=False,
-            manga_allow_fallback=False,
-            manga_runtime_check=False,
-            manga_ocr_engine=None,
-            manga_detect_engine=None,
-            manga_segment_engine=None,
-            manga_inpaint_engine=None,
-            manga_runtime_device=None,
-            manga_detect_device=None,
-            manga_ocr_device=None,
-            manga_inpaint_device=None,
-            lines=None,
-            tokens=None,
-            pre_lines=None,
-            mcp=False,
-            mcp_stdio=False,
-            mcp_http=False,
-            mcp_transport="stdio",
-        )
-        self._run_manga_translation_with_tui(args)
-        Prompt.ask(f"\n{i18n.get('msg_press_enter')}")
-
-    def _run_manga_translation_with_tui(self, args):
-        from ModuleFolders.UserInterface.TaskUI import TaskUI
-
-        original_stdout, original_stderr = sys.stdout, sys.stderr
-        original_base_print = Base.print
-        self.ui_console = Console(file=original_stdout)
-        self.ui = TaskUI(parent_cli=self, i18n=i18n)
-        TUIHandler.set_ui(self.ui)
-        Base.print = self.ui.log
-        self._manga_tui = self.ui
-        self._manga_tui_started_at = time.time()
-        self._manga_tui_input_path = args.input_path
-        self.task_running = True
-
-        class MangaLogStream:
-            _local = threading.local()
-
-            def __init__(self, ui):
-                self.ui = ui
-
-            def write(self, msg):
-                if getattr(self._local, "is_writing", False):
-                    return
-                if not msg or msg == "\n":
-                    return
-                clean_msg = str(msg).strip()
-                if not clean_msg:
-                    return
-                self._local.is_writing = True
-                try:
-                    self.ui.log(clean_msg)
-                finally:
-                    self._local.is_writing = False
-
-            def flush(self):
-                pass
-
-        sys.stdout = sys.stderr = MangaLogStream(self.ui)
-        exit_code = 1
-        try:
-            self.ui.update_progress(
-                None,
-                {
-                    "line": 0,
-                    "total_line": 1,
-                    "token": 0,
-                    "time": 0,
-                    "file_name": os.path.basename(str(args.input_path)) or "MangaCore",
-                    "file_path_full": args.input_path,
-                    "is_start": True,
-                },
-            )
-            with suppress_console_mouse_input(), Live(
-                self.ui.layout,
-                console=self.ui_console,
-                refresh_per_second=10,
-                screen=True,
-                transient=False,
-            ):
-                self.ui.log("[bold cyan]MangaCore task started.[/bold cyan]")
-                try:
-                    exit_code = self.run_non_interactive(args) or 0
-                    if exit_code == 0:
-                        self.ui.update_status(None, {"status": "normal"})
-                        self.ui.log("[bold green]MangaCore task completed.[/bold green]")
-                    else:
-                        self.ui.update_status(None, {"status": "error"})
-                        self.ui.log(f"[bold red]MangaCore task exited with code {exit_code}.[/bold red]")
-                        time.sleep(3)
-                except KeyboardInterrupt:
-                    exit_code = 130
-                    self.ui.update_status(None, {"status": "error"})
-                    self.ui.log("[bold red]MangaCore task interrupted by user.[/bold red]")
-                    time.sleep(3)
-                except Exception as exc:
-                    exit_code = 1
-                    self.ui.update_status(None, {"status": "error"})
-                    self.ui.log(f"[bold red]MangaCore TUI task failed: {exc}[/bold red]")
-                    import traceback
-                    self.ui.log(traceback.format_exc())
-                    time.sleep(3)
-        except KeyboardInterrupt:
-            exit_code = 130
-            self.ui.update_status(None, {"status": "error"})
-            self.ui.log("[bold red]MangaCore task interrupted by user.[/bold red]")
-            time.sleep(3)
-        except Exception as exc:
-            exit_code = 1
-            self.ui.update_status(None, {"status": "error"})
-            self.ui.log(f"[bold red]MangaCore TUI task failed: {exc}[/bold red]")
-            import traceback
-            self.ui.log(traceback.format_exc())
-            time.sleep(3)
-        finally:
-            sys.stdout, sys.stderr = original_stdout, original_stderr
-            Base.print = original_base_print
-            TUIHandler.clear()
-            self.task_running = False
-            for attr in ("_manga_tui", "_manga_tui_started_at", "_manga_tui_input_path"):
-                if hasattr(self, attr):
-                    delattr(self, attr)
-        return exit_code
-
     def start_web_server(self):
         self.web_runtime_bridge.start_web_server()
 
@@ -2634,30 +2455,14 @@ def main():
     parser.add_argument('--failover', choices=['on', 'off'], help="Enable or disable API failover")
 
     parser.add_argument('--web-mode', action='store_true', help="Enable Web Server compatible output mode")
-    parser.add_argument('--manga', action='store_true', help="Enable the MangaCore batch bootstrap pipeline for manga/image sources")
-    parser.add_argument(
-        '--manga-strict-models',
-        action='store_true',
-        help="Fail MangaCore startup if default visual model packages are missing. This is now the default for automatic manga pipelines.",
-    )
-    parser.add_argument(
-        '--manga-allow-fallback',
-        action='store_true',
-        help="Allow MangaCore to run fallback visual runtimes for diagnostic first-pass output.",
-    )
-    parser.add_argument(
-        '--manga-runtime-check',
-        action='store_true',
-        help="Print MangaCore runtime/model readiness diagnostics and exit before running a manga pipeline.",
-    )
-    parser.add_argument('--manga-ocr-engine', help="MangaCore OCR engine id (default: mit48px-ocr; aliases: 48px, mocr, paddleocr_vl)")
-    parser.add_argument('--manga-detect-engine', help="MangaCore bubble/text detector id (default: comic-text-bubble-detector)")
-    parser.add_argument('--manga-segment-engine', help="MangaCore text segmenter id (default: comic-text-detector)")
-    parser.add_argument('--manga-inpaint-engine', help="MangaCore inpaint engine id (default: aot-inpainting)")
-    parser.add_argument('--manga-runtime-device', choices=['auto', 'cpu', 'cuda', 'mps'], help="MangaCore default visual runtime device (auto/cpu/cuda/mps)")
-    parser.add_argument('--manga-detect-device', choices=['auto', 'cpu', 'cuda', 'mps'], help="MangaCore detect-stage device override")
-    parser.add_argument('--manga-ocr-device', choices=['auto', 'cpu', 'cuda', 'mps'], help="MangaCore OCR-stage device override")
-    parser.add_argument('--manga-inpaint-device', choices=['auto', 'cpu', 'cuda', 'mps'], help="MangaCore inpaint-stage device override")
+    parser.add_argument('--manga', action='store_true', help="Retired built-in manga entry; requires the independent manga extension.")
+    for flag in ('manga-strict-models', 'manga-allow-fallback', 'manga-runtime-check'):
+        parser.add_argument('--' + flag, action='store_true', help=argparse.SUPPRESS)
+    for option in (
+        'manga-ocr-engine', 'manga-detect-engine', 'manga-segment-engine', 'manga-inpaint-engine',
+        'manga-runtime-device', 'manga-detect-device', 'manga-ocr-device', 'manga-inpaint-device',
+    ):
+        parser.add_argument('--' + option, help=argparse.SUPPRESS)
     parser.add_argument(
         '--mcp',
         action='store_true',
@@ -2726,6 +2531,10 @@ def main():
         print(runtime_json.dumps(runtime_parameter_schema(), ensure_ascii=False))
         return 0
 
+    from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE, manga_request_detected
+    if manga_request_detected(vars(args)):
+        parser.error(MANGA_RETIRED_MESSAGE)
+
     raw_task = args.task
     raw_task_name = str(raw_task or '').strip().lower()
     # A worker credential is only meaningful for a translation subprocess.  A
@@ -2746,8 +2555,6 @@ def main():
                 args.task = normalize_task_name(raw_task)
             except TaskContractError as exc:
                 parser.error(str(exc))
-            if raw_task_name == 'manga':
-                args.manga = True
 
     # CLI shortcut layer: allow `ainiee --mcp` to map onto the existing `mcp`
     # task entry without duplicating any MCP runtime logic in the parser.
@@ -2802,12 +2609,6 @@ def main():
             'Skills server options require the skills task: '
             + ', '.join(skills_override_flags)
         )
-
-    if args.manga_runtime_check:
-        if args.task and args.task not in {'translate', 'manga'}:
-            parser.error("--manga-runtime-check can only be used with translate/manga tasks.")
-        args.task = args.task or 'translate'
-        args.manga = True
 
     if args.mcp_stdio:
         args.mcp_transport = 'stdio'

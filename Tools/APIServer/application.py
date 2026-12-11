@@ -36,7 +36,7 @@ TEMP_EDIT_PATH = os.path.join(PROJECT_ROOT, "output", "temp_edit") # Define draf
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from ModuleFolders.Infrastructure.MangaFeatureGuard import get_manga_feature_status
+from ModuleFolders.Infrastructure.MangaFeatureGuard import MANGA_RETIRED_MESSAGE
 from ModuleFolders.Infrastructure.TaskContract import (
     TASK_API_KEY_ENV,
     TaskContractError,
@@ -90,29 +90,13 @@ from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import (
     split_effective_config,
 )
 
-_MANGA_OPTIONAL_HINT = "主程序其它功能不受影响；只有在使用漫画翻译时才需要补齐漫画模块。"
+manga_router = APIRouter(prefix="/api/manga")
 
-try:
-    from ModuleFolders.MangaCore.api import router as manga_router
-    _MANGA_ROUTER_IMPORT_ERROR = None
-except Exception as exc:
-    _MANGA_ROUTER_IMPORT_ERROR = exc
-    manga_router = APIRouter(prefix="/api/manga", tags=["manga"])
 
-    @manga_router.api_route("", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
-    async def manga_api_unavailable_root():
-        raise HTTPException(
-            status_code=503,
-            detail=f"漫画模块当前不可用。{_MANGA_OPTIONAL_HINT} 导入错误: {_MANGA_ROUTER_IMPORT_ERROR}",
-        )
-
-    @manga_router.api_route("/{asset_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
-    async def manga_api_unavailable(asset_path: str):
-        _ = asset_path
-        raise HTTPException(
-            status_code=503,
-            detail=f"漫画模块当前不可用。{_MANGA_OPTIONAL_HINT} 导入错误: {_MANGA_ROUTER_IMPORT_ERROR}",
-        )
+@manga_router.api_route("", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+@manga_router.api_route("/{asset_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+async def manga_api_retired(asset_path: str = ""):
+    raise HTTPException(status_code=410, detail=MANGA_RETIRED_MESSAGE)
 
 # --- Global State & Task Management ---
 
@@ -267,6 +251,8 @@ async def handle_unexpected_api_error(request: Request, error: Exception):
 
 @app.exception_handler(RequestValidationError)
 async def handle_api_validation_error(request: Request, error: RequestValidationError):
+    if any(str(issue.get("ctx", {}).get("error", "")) == MANGA_RETIRED_MESSAGE for issue in error.errors()):
+        return JSONResponse(status_code=410, content={"detail": MANGA_RETIRED_MESSAGE})
     # Validation receipts must not echo rejected credentials or source documents.
     issues = [{"loc": list(issue["loc"]), "type": issue["type"], "msg": "Invalid value"}
               for issue in error.errors()]
@@ -4109,6 +4095,13 @@ async def run_queue():
                 raise HTTPException(status_code=400, detail="Task queue is empty.")
             if any(not qm.can_modify_task(index) for index in range(len(qm.tasks))):
                 raise HTTPException(status_code=409, detail="Queue contains a protected task.")
+            for task in qm.tasks:
+                try:
+                    task.to_task_spec()
+                except TaskContractError as exc:
+                    if str(exc) == MANGA_RETIRED_MESSAGE:
+                        raise HTTPException(status_code=410, detail=MANGA_RETIRED_MESSAGE) from exc
+                    raise
 
         spec = TaskSpec.from_mapping({"task_type": "queue", "queue_file": qm.queue_file})
         task_id = task_manager.start_task(spec)
