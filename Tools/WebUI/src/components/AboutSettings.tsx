@@ -19,6 +19,14 @@ export function AboutSettings({ active, disabled }: { active: boolean; disabled:
         {projectLink && <a href={projectLink} target="_blank" rel="noreferrer" className="about-project-link">{projectLink}<ExternalLink size={14} aria-hidden="true" /></a>}
       </div>
     </header>
+    <section className="about-origin" aria-labelledby="about-origin-heading">
+      <h3 id="about-origin-heading">{t('gui.updates.originTitle')}</h3>
+      <p>{t('gui.updates.originDescription')}</p>
+      <p>{t('gui.updates.originThanks')}</p>
+      <a href="https://github.com/NEKOparapa/AiNiee" target="_blank" rel="noreferrer" className="about-project-link">
+        {t('gui.updates.originLink')}<ExternalLink size={14} aria-hidden="true" />
+      </a>
+    </section>
     <div className="setting-row about-version-row"><span>{t('gui.updates.currentVersion')}</span>
       <div><strong>{about?.current_version || t(updates.aboutLoading ? 'gui.common.loading' : 'gui.updates.aboutUnavailable')}</strong>{about?.current_commit && <code>{about.current_commit.slice(0, 12)}</code>}</div></div>
     {updates.aboutError && <p className="field-error about-error" role="alert">{updates.aboutError}<button className="text-button" type="button" disabled={updates.aboutLoading} onClick={() => void refresh()}>{t('gui.common.retry')}</button></p>}

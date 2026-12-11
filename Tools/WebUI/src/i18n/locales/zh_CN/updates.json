@@ -1,5 +1,9 @@
 {
   "gui.updates.about": "关于",
+  "gui.updates.originTitle": "项目来源与致谢",
+  "gui.updates.originDescription": "AiNiee-Next 最初源于 AiNiee，并在其核心翻译逻辑的基础上持续开发。",
+  "gui.updates.originThanks": "感谢原作者 NEKOparapa 及所有贡献者的开源贡献。",
+  "gui.updates.originLink": "原始项目：AiNiee",
   "gui.updates.currentVersion": "当前版本",
   "gui.updates.updateLevel": "更新层级",
   "gui.updates.automatic": "自动更新",

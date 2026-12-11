@@ -1,5 +1,9 @@
 {
   "gui.updates.about": "Acerca de",
+  "gui.updates.originTitle": "Origen del proyecto y agradecimientos",
+  "gui.updates.originDescription": "AiNiee-Next tiene su origen en AiNiee y sigue desarrollándose sobre la base de su lógica de traducción principal.",
+  "gui.updates.originThanks": "Gracias al autor original NEKOparapa y a todos los colaboradores por sus aportaciones al código abierto.",
+  "gui.updates.originLink": "Proyecto original: AiNiee",
   "gui.updates.currentVersion": "Versión actual",
   "gui.updates.updateLevel": "Canal de actualización",
   "gui.updates.automatic": "Actualizaciones automáticas",

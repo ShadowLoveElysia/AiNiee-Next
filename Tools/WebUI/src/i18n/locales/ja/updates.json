@@ -1,5 +1,9 @@
 {
   "gui.updates.about": "このアプリについて",
+  "gui.updates.originTitle": "プロジェクトの起源と謝辞",
+  "gui.updates.originDescription": "AiNiee-Next は AiNiee を起源とし、その中核となる翻訳ロジックを基盤に開発を続けています。",
+  "gui.updates.originThanks": "原作者の NEKOparapa 氏とすべての貢献者の皆様のオープンソースへの貢献に感謝します。",
+  "gui.updates.originLink": "元のプロジェクト：AiNiee",
   "gui.updates.currentVersion": "現在のバージョン",
   "gui.updates.updateLevel": "更新チャンネル",
   "gui.updates.automatic": "自動更新",
