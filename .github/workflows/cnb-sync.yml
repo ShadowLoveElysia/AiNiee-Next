@@ -1,0 +1,226 @@
+name: Sync releases to CNB
+
+on:
+  workflow_run:
+    workflows: [Windows GUI, macOS and Linux GUI, Web Build and Release, Docker]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channels to mirror (also backfills the latest stable release)
+        type: choice
+        options: [all, stable, dev]
+        default: all
+
+permissions:
+  contents: read
+  actions: read
+
+# All release publishers share this lock; a later run rechecks the current source.
+concurrency:
+  group: cnb-release-sync
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPOSITORY: ShadowLoveElysia/AiNiee-Next
+  CNB_MANIFESTS: '["gui-update-manifest.json","webui-update-manifest.json","gui-update-manifest-macos-arm64.json","gui-update-manifest-linux-x64.json"]'
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'ShadowLoveElysia/AiNiee-Next' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.event != 'pull_request_target' &&
+        github.event.workflow_run.head_repository.full_name == 'ShadowLoveElysia/AiNiee-Next' &&
+        toJSON(github.event.workflow_run.pull_requests) == '[]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.releases.outputs.matrix }}
+      ready: ${{ steps.releases.outputs.ready }}
+    steps:
+      - name: Select complete and consistent GitHub releases
+        id: releases
+        uses: actions/github-script@v7
+        env:
+          REQUESTED_CHANNEL: ${{ inputs.channel || 'all' }}
+          CNB_TOKEN_CONFIGURED: ${{ secrets.CNB_TOKEN != '' }}
+        with:
+          script: |
+            if (process.env.CNB_TOKEN_CONFIGURED !== 'true') {
+              core.setFailed('Repository secret CNB_TOKEN is required for release mirroring.');
+              return;
+            }
+            const [owner, repo] = process.env.SOURCE_REPOSITORY.split('/');
+            const manifests = JSON.parse(process.env.CNB_MANIFESTS);
+            const required = [
+              'AiNiee-Next-Windows-x64-portable.zip', 'AiNiee-Next-Windows-x64-setup.exe',
+              'SHA256SUMS.txt', manifests[0], 'webui-update.zip', manifests[1],
+              'AiNiee-Next-macos-arm64.dmg', 'AiNiee-Next-macos-arm64.app.tar.gz',
+              'SHA256SUMS-macos-arm64.txt', manifests[2],
+              'AiNiee-Next-linux-x64.AppImage', 'AiNiee-Next-linux-x64.deb',
+              'SHA256SUMS-linux-x64.txt', manifests[3],
+            ];
+            const snapshot = assets => assets.map(a => [a.id, a.name, a.size, a.updated_at])
+              .sort((a, b) => a[1].localeCompare(b[1]));
+            const include = [];
+            for (const channel of ['stable', 'dev']) {
+              if (!['all', channel].includes(process.env.REQUESTED_CHANNEL)) continue;
+              let release;
+              try {
+                const result = channel === 'stable'
+                  ? await github.rest.repos.getLatestRelease({owner, repo})
+                  : await github.rest.repos.getReleaseByTag({owner, repo, tag: 'web-dist-gui-dev-build'});
+                release = result.data;
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                core.notice(`No ${channel} release is available yet.`);
+                continue;
+              }
+              if (release.draft || (channel === 'stable' && release.prerelease)) continue;
+              if (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/.test(release.tag_name)) {
+                throw new Error('Release tag is not safe for mirroring.');
+              }
+              const assets = await github.paginate(github.rest.repos.listReleaseAssets,
+                {owner, repo, release_id: release.id, per_page: 100});
+              if (assets.some(a => !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,179}$/.test(a.name) || a.size <= 0) ||
+                  new Set(assets.map(a => a.name)).size !== assets.length) {
+                throw new Error('Release contains unsafe, duplicate or empty asset names.');
+              }
+              const expected = channel === 'stable' ? [...required, 'web-dist.zip', 'docker-deploy.zip'] : required;
+              if (!expected.every(name => assets.some(a => a.name === name))) {
+                core.notice(`${release.tag_name}: waiting for all ${expected.length} required assets.`);
+                continue;
+              }
+              const commits = [];
+              let valid = true;
+              for (const name of manifests) {
+                const asset = assets.find(a => a.name === name);
+                if (asset.size > 1024 * 1024) { valid = false; break; }
+                const response = await github.rest.repos.getReleaseAsset({owner, repo,
+                  asset_id: asset.id, headers: {accept: 'application/octet-stream'}});
+                const manifest = JSON.parse(Buffer.from(response.data).toString('utf8').replace(/^\uFEFF/, ''));
+                if (manifest.channel !== channel || !/^[0-9a-f]{40}$/.test(manifest.commit || '')) {
+                  valid = false; break;
+                }
+                commits.push(manifest.commit);
+              }
+              if (!valid || new Set(commits).size !== 1) {
+                core.notice(`${release.tag_name}: manifests are not from one ${channel} commit yet.`);
+                continue;
+              }
+              if (channel === 'dev') {
+                const main = await github.rest.repos.getCommit({owner, repo, ref: 'main'});
+                if (main.data.sha !== commits[0]) {
+                  core.notice(`${release.tag_name}: a newer main commit exists; skipping stale assets.`);
+                  continue;
+                }
+              }
+              include.push({channel, tag: release.tag_name, release_id: release.id,
+                commit: commits[0], asset_snapshot: snapshot(assets)});
+            }
+            core.setOutput('matrix', JSON.stringify({include}));
+            core.setOutput('ready', include.length > 0 ? 'true' : 'false');
+
+  sync:
+    needs: prepare
+    if: needs.prepare.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Download assets and recheck the source immediately before mirroring
+        id: source
+        uses: actions/github-script@v7
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ toJSON(matrix) }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const crypto = require('node:crypto');
+            const {execFileSync} = require('node:child_process');
+            const candidate = JSON.parse(process.env.CANDIDATE);
+            const [owner, repo] = process.env.SOURCE_REPOSITORY.split('/');
+            const snapshot = assets => assets.map(a => [a.id, a.name, a.size, a.updated_at])
+              .sort((a, b) => a[1].localeCompare(b[1]));
+            async function currentSource() {
+              const {data: release} = await github.rest.repos.getReleaseByTag({owner, repo, tag: candidate.tag});
+              if (release.id !== candidate.release_id || release.draft) return null;
+              const assets = await github.paginate(github.rest.repos.listReleaseAssets,
+                {owner, repo, release_id: release.id, per_page: 100});
+              if (JSON.stringify(snapshot(assets)) !== JSON.stringify(candidate.asset_snapshot)) return null;
+              if (candidate.channel === 'dev') {
+                const main = await github.rest.repos.getCommit({owner, repo, ref: 'main'});
+                if (main.data.sha !== candidate.commit) return null;
+              } else {
+                const latest = await github.rest.repos.getLatestRelease({owner, repo});
+                if (latest.data.id !== candidate.release_id || release.prerelease) return null;
+              }
+              return {release, assets};
+            }
+            const source = await currentSource();
+            if (!source) { core.notice('Source changed since preparation; a newer run will mirror it.'); return; }
+            const directory = path.resolve('tmp/cnb-assets');
+            fs.mkdirSync(directory, {recursive: true});
+            // Exact validated patterns prevent a newly added unsafe filename from being downloaded.
+            const patterns = source.assets.flatMap(asset => {
+              if (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,179}$/.test(asset.name)) throw new Error('Unsafe asset name.');
+              return ['--pattern', asset.name];
+            });
+            execFileSync('gh', ['release', 'download', candidate.tag, '--repo', process.env.SOURCE_REPOSITORY,
+              '--dir', directory, ...patterns], {stdio: 'inherit'});
+            for (const asset of source.assets) {
+              const info = fs.lstatSync(path.join(directory, asset.name));
+              if (!info.isFile() || info.isSymbolicLink() || info.size !== asset.size) {
+                throw new Error('Downloaded asset does not match the source snapshot.');
+              }
+            }
+            for (const name of JSON.parse(process.env.CNB_MANIFESTS)) {
+              const manifest = JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8').replace(/^\uFEFF/, ''));
+              if (manifest.commit !== candidate.commit || manifest.channel !== candidate.channel) {
+                throw new Error('Downloaded manifests no longer match the prepared release.');
+              }
+              if (!Array.isArray(manifest.assets) || manifest.assets.length === 0) throw new Error('Empty update manifest.');
+              for (const entry of manifest.assets) {
+                const asset = source.assets.find(item => item.name === entry.name);
+                if (!asset || asset.size !== entry.size || !/^[0-9a-f]{64}$/.test(entry.sha256 || '')) {
+                  throw new Error('Manifest asset metadata does not match the release.');
+                }
+                const hash = crypto.createHash('sha256');
+                for await (const chunk of fs.createReadStream(path.join(directory, entry.name))) hash.update(chunk);
+                if (hash.digest('hex') !== entry.sha256) throw new Error('Release asset checksum failed.');
+              }
+            }
+            const final = await currentSource();
+            if (!final) { core.notice('Source changed during download; skipping this snapshot.'); return; }
+            fs.writeFileSync('tmp/cnb-release.json', JSON.stringify({...final.release, assets: final.assets}));
+            const metadata = JSON.parse(fs.readFileSync('tmp/cnb-release.json', 'utf8'));
+            core.setOutput('name', metadata.name || candidate.tag);
+            core.setOutput('body', metadata.body || '');
+            core.setOutput('ready', 'true');
+      - uses: actions/setup-python@v5
+        if: steps.source.outputs.ready == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install release uploader dependency
+        if: steps.source.outputs.ready == 'true'
+        run: python -m pip install requests
+      - name: Mirror this release to CNB
+        if: steps.source.outputs.ready == 'true'
+        # The uploader upserts releases and streams assets; only this step receives the credential.
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_REPOSITORY: ainiee-next/ainiee-next
+          CNB_TARGET_COMMITISH: ${{ vars.CNB_TARGET_COMMITISH || 'main' }}
+        run: python .github/scripts/cnb_release.py --metadata tmp/cnb-release.json --assets-dir tmp/cnb-assets
