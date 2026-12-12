@@ -56,6 +56,7 @@ PROFILE_METADATA_KEYS = {PROFILE_ORIGIN_KEY}
 
 ROOT_ONLY_KEYS = {
     "gui_update_channel",
+    "gui_update_source",
     "gui_auto_check_updates",
     "active_profile",
     "active_rules_profile",

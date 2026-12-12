@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "更新任務完成",
   "gui.updates.statusUncertain": "無法確認更新工作的狀態，請重試取消。",
   "gui.updates.cannotCancelHandoff": "更新正在交接，請等待工作結果。",
-  "gui.updates.aboutUnavailable": "無法讀取版本資訊"
+  "gui.updates.aboutUnavailable": "無法讀取版本資訊",
+  "gui.updates.updateSource": "更新套件下載來源",
+  "gui.updates.source.cnb": "國內鏡像（CNB）",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.sourceDescription.cnb": "從 GitHub 檢查更新，從 CNB 國內鏡像下載更新套件。",
+  "gui.updates.sourceDescription.github": "從專案 GitHub 儲存庫檢查並下載更新。"
 }

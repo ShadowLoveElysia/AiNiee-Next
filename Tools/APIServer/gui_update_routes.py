@@ -55,17 +55,17 @@ def preferences():
 
 @router.put("/updates/preferences", response_model=GuiUpdatePreferences, responses=ERROR_RESPONSES)
 def save_preferences(body: GuiUpdatePreferencesRequest):
-    return _call(get_gui_update_service().save_preferences, body.channel, body.auto_check, body.expected_revision)
+    return _call(get_gui_update_service().save_preferences, body.channel, body.auto_check, body.expected_revision, body.source)
 
 
 @router.post("/updates/check", response_model=GuiUpdateCheckResponse, responses=ERROR_RESPONSES)
 def check(body: GuiUpdateCheckRequest):
-    return _call(get_gui_update_service().check, body.channel)
+    return _call(get_gui_update_service().check, body.channel, body.source)
 
 
 @router.post("/updates/start", response_model=JobResponse, responses=ERROR_RESPONSES)
 def start(body: GuiUpdateStartRequest, request: Request):
-    return _call(_browser_request(request).start, body.channel, body.target_id.hex, body.request_id.hex, body.confirmed)
+    return _call(_browser_request(request).start, body.channel, body.target_id.hex, body.request_id.hex, body.confirmed, body.source)
 
 
 @router.get("/updates/requests/{request_id}", response_model=JobResponse, responses=ERROR_RESPONSES)

@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "Tarea de actualización completada",
   "gui.updates.statusUncertain": "No se puede confirmar el estado de la actualización. Intenta cancelarla de nuevo.",
   "gui.updates.cannotCancelHandoff": "La actualización se está transfiriendo para su aplicación. Espera el resultado.",
-  "gui.updates.aboutUnavailable": "Información de versión no disponible"
+  "gui.updates.aboutUnavailable": "Información de versión no disponible",
+  "gui.updates.updateSource": "Origen de descarga",
+  "gui.updates.source.cnb": "Espejo en China (CNB)",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.sourceDescription.cnb": "Busca actualizaciones en GitHub y descarga los paquetes desde el espejo de CNB en China.",
+  "gui.updates.sourceDescription.github": "Busca y descarga actualizaciones del repositorio del proyecto en GitHub."
 }

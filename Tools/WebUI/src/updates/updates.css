@@ -12,7 +12,7 @@
 .about-version-row code, .update-version-detail code { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
 .about-update-channel > div, .about-automatic-row > div { min-width: 0; flex: 1; }
 .about-update-channel .field-hint, .about-automatic-row .field-hint { margin-top: 7px; max-width: 560px; line-height: 1.7; }
-.about-update-channel select { flex: 0 0 180px; max-width: 100%; }
+.about-update-channel select, .about-update-channel > .grouped-select { flex: 0 0 180px; max-width: 100%; }
 .about-automatic-row > .schema-field-control { flex: 0 0 auto; }
 .about-update-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-top: 24px; }
 .about-error { margin-top: 18px; line-height: 1.7; overflow-wrap: anywhere; }
@@ -37,4 +37,4 @@
 .update-progress-area p { font-size: 12px; }
 .update-complete-message { margin-top: 24px; line-height: 1.8; }
 .update-dialog-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; padding: 18px 24px; border-top: 1px solid var(--border); }
-@media (max-width: 700px) { .about-settings { padding: 22px 20px; } .about-project { align-items: flex-start; gap: 13px; } .about-project-logo { width: 52px; height: 52px; border-radius: 14px; } .about-project-link { max-width: 100%; font-size: 11px; } .about-update-channel select { flex-basis: 140px; } }
+@media (max-width: 700px) { .about-settings { padding: 22px 20px; } .about-project { align-items: flex-start; gap: 13px; } .about-project-logo { width: 52px; height: 52px; border-radius: 14px; } .about-project-link { max-width: 100%; font-size: 11px; } .about-update-channel select, .about-update-channel > .grouped-select { flex-basis: 140px; } }

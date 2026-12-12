@@ -9,7 +9,7 @@ import { parseProjectAbout, parseUpdatePreferences, type ProjectAbout, type Upda
 
 const METADATA_REQUEST_TIMEOUT = 5000;
 const AUTOMATIC_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
-const targetIdentity = (channel: UpdatePreferences['channel'], target: UpdateTarget) => `${channel}:${target.commit || target.tag || target.version}`;
+const targetIdentity = (source: UpdatePreferences['source'], channel: UpdatePreferences['channel'], target: UpdateTarget) => `${source}:${channel}:${target.commit || target.tag || target.version}`;
 interface UpdateCancellation { cancel_requested: boolean; job: Job<UpdateResult> | null }
 interface UpdateContextValue {
   about?: ProjectAbout;
@@ -24,7 +24,7 @@ interface UpdateContextValue {
   preferenceError: string;
   latest?: UpdateCheck;
   refresh(): Promise<void>;
-  savePreferences(value: Partial<Pick<UpdatePreferences, 'channel' | 'auto_check'>>): Promise<void>;
+  savePreferences(value: Partial<Pick<UpdatePreferences, 'channel' | 'source' | 'auto_check'>>): Promise<void>;
   check(): Promise<void>;
 }
 const UpdateContext = createContext<UpdateContextValue | undefined>(undefined);
@@ -82,7 +82,7 @@ export function UpdateProvider({ api, platform, children }: { api: ApiClient; pl
       try {
         const saved = parseUpdatePreferences(await api.request<unknown>('/gui/updates/preferences', options));
         if (controller.signal.aborted || savingRef.current) return;
-        if (preferencesRef.current && preferencesRef.current.channel !== saved.channel) {
+        if (preferencesRef.current && (preferencesRef.current.channel !== saved.channel || preferencesRef.current.source !== saved.source)) {
           generation.current++; checkRequest.current?.abort(); checkRequest.current = undefined;
           setChecking(false); setLatest(undefined); setCheckError('');
           if (dialogRef.current?.phase !== 'progress') setDialog(undefined);
@@ -101,20 +101,20 @@ export function UpdateProvider({ api, platform, children }: { api: ApiClient; pl
     return () => { mounted.current = false; loadRequest.current?.controller.abort(); checkRequest.current?.abort(); };
   }, [refresh]);
 
-  const savePreferences = async (changes: Partial<Pick<UpdatePreferences, 'channel' | 'auto_check'>>) => {
+  const savePreferences = async (changes: Partial<Pick<UpdatePreferences, 'channel' | 'source' | 'auto_check'>>) => {
     const original = preferencesRef.current;
     if (!original || savingRef.current) return;
-    if (changes.channel && (jobRef.current.busy || dialogRef.current?.phase === 'progress')) return;
+    if ((changes.channel || changes.source) && (jobRef.current.busy || dialogRef.current?.phase === 'progress')) return;
     savingRef.current = true; setSaving(true); setPreferenceError('');
     const next = { ...original, ...changes };
-    if (next.channel !== original.channel) {
+    if (next.channel !== original.channel || next.source !== original.source) {
       generation.current++; checkRequest.current?.abort(); checkRequest.current = undefined;
       setChecking(false); setLatest(undefined); setCheckError(''); setDialog(undefined);
     }
     commitPreferences(next);
     try {
       const saved = parseUpdatePreferences(await api.request<unknown>('/gui/updates/preferences', {
-        method: 'PUT', body: { channel: next.channel, auto_check: next.auto_check, expected_revision: original.revision },
+        method: 'PUT', body: { channel: next.channel, source: next.source, auto_check: next.auto_check, expected_revision: original.revision },
       }));
       if (mounted.current) commitPreferences(saved);
     } catch (failure) {
@@ -128,17 +128,17 @@ export function UpdateProvider({ api, platform, children }: { api: ApiClient; pl
     if (automatic && (document.hidden || !saved.auto_check || dialogRef.current)) return;
     const controller = new AbortController(); checkRequest.current = controller;
     const requestGeneration = generation.current;
-    setChecking(true); setCheckError(''); lastCheck.current.set(saved.channel, Date.now());
+    setChecking(true); setCheckError(''); lastCheck.current.set(`${saved.source}:${saved.channel}`, Date.now());
     try {
       const result = await api.request<UpdateCheck>('/gui/updates/check', {
-        method: 'POST', body: { channel: saved.channel }, signal: controller.signal, timeout: 30000, observeErrors: !automatic,
+        method: 'POST', body: { channel: saved.channel, source: saved.source }, signal: controller.signal, timeout: 30000, observeErrors: !automatic,
       });
       controller.signal.throwIfAborted();
-      if (requestGeneration !== generation.current || preferencesRef.current?.channel !== result.channel) return;
+      if (requestGeneration !== generation.current || preferencesRef.current?.channel !== result.channel || preferencesRef.current?.source !== (result.source || saved.source)) return;
       setLatest(result);
       const target = result.target;
-      if (result.update_available && target && (!automatic || (preferencesRef.current?.auto_check && !dismissed.current.has(targetIdentity(result.channel, target))))) {
-        presentation.current++; setDialog({ channel: result.channel, target, phase: 'confirm' });
+      if (result.update_available && target && (!automatic || (preferencesRef.current?.auto_check && !dismissed.current.has(targetIdentity(result.source || saved.source, result.channel, target))))) {
+        presentation.current++; setDialog({ source: result.source || saved.source, channel: result.channel, target, phase: 'confirm' });
       }
     } catch (failure) { if (!controller.signal.aborted && requestGeneration === generation.current) setCheckError(errorMessage(failure)); }
     finally { if (checkRequest.current === controller) { checkRequest.current = undefined; if (mounted.current) setChecking(false); } }
@@ -146,18 +146,18 @@ export function UpdateProvider({ api, platform, children }: { api: ApiClient; pl
   useEffect(() => {
     if (!preferences?.auto_check || saving) return;
     const automatic = () => {
-      const channel = preferencesRef.current?.channel;
-      if (channel && Date.now() - (lastCheck.current.get(channel) || 0) >= AUTOMATIC_CHECK_INTERVAL) void check(true);
+      const saved = preferencesRef.current;
+      if (saved && Date.now() - (lastCheck.current.get(`${saved.source}:${saved.channel}`) || 0) >= AUTOMATIC_CHECK_INTERVAL) void check(true);
     };
     automatic();
     const timer = setInterval(automatic, AUTOMATIC_CHECK_INTERVAL);
     document.addEventListener('visibilitychange', automatic);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', automatic); };
-  }, [preferences?.channel, preferences?.auto_check, saving, check]);
+  }, [preferences?.channel, preferences?.source, preferences?.auto_check, saving, check]);
 
   const closeDialog = () => {
     const current = dialogRef.current;
-    if (current) dismissed.current.add(targetIdentity(current.channel, current.target));
+    if (current) dismissed.current.add(targetIdentity(current.source, current.channel, current.target));
     presentation.current++; setDialog(undefined); setCancelError('');
   };
   const dismiss = async () => {
@@ -180,7 +180,7 @@ export function UpdateProvider({ api, platform, children }: { api: ApiClient; pl
   };
   const start = async () => {
     const selected = dialogRef.current;
-    if (!selected?.target.installable || selected.channel !== preferencesRef.current?.channel || jobRef.current.busy) return;
+    if (!selected?.target.installable || selected.channel !== preferencesRef.current?.channel || selected.source !== preferencesRef.current?.source || jobRef.current.busy) return;
     const currentPresentation = ++presentation.current;
     const requestId = createRequestId(); updateRequest.current = requestId;
     setCancelError(''); setDialog({ ...selected, phase: 'progress', result: undefined });
@@ -196,7 +196,7 @@ export function UpdateProvider({ api, platform, children }: { api: ApiClient; pl
       }
     };
     const result = await jobRef.current.start('/gui/updates/start', {
-      channel: selected.channel, target_id: selected.target.id, confirmed: true, request_id: requestId,
+      channel: selected.channel, source: selected.source, target_id: selected.target.id, confirmed: true, request_id: requestId,
     }, 30 * 60 * 1000, recoverReceipt);
     if (!mounted.current || presentation.current !== currentPresentation) return;
     setDialog({ ...selected, phase: receiptUncertain ? 'progress' : result?.success ? 'completed' : 'failed', result, uncertain: receiptUncertain });

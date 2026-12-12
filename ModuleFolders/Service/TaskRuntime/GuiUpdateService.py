@@ -14,7 +14,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urljoin, urlparse
 import uuid
 
 import requests
@@ -27,11 +27,15 @@ from ModuleFolders.Infrastructure.Update.GuiUpdateManifest import (
     SCHEMA, DEV_RELEASE_TAG, DESKTOP_MANIFEST, WEB_MANIFEST, WEB_ASSET,
     DESKTOP_PORTABLE, DESKTOP_INSTALLER,
 )
+from ModuleFolders.Infrastructure.Update.GuiUpdateSources import (
+    UPDATE_SOURCES, DOWNLOAD_HOSTS, cnb_download_url,
+)
 from ModuleFolders.Infrastructure.Update.UpdateManager import UpdateManager
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, CommittedResult, JobFailure, get_job_manager
 from ModuleFolders.Service.TaskRuntime.processes import OwnedProcessTree, launch_options, mark_worker_environment
 
 _CHANNELS = {"stable", "beta", "dev"}
+_MIRROR_FILES = {".github/workflows/cnb-sync.yml", ".github/scripts/cnb_release.py"}
 _SHA = re.compile(r"[0-9a-f]{40}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 _VERSION = re.compile(r"(?i)(?:^|\s|v)(\d+)\.(\d+)\.(\d+)(B)?$")
@@ -42,6 +46,13 @@ class GuiUpdateError(ValueError):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
         self.status = status
+
+
+def _mirror_only(files):
+    return isinstance(files, list) and 0 < len(files) <= len(_MIRROR_FILES) and all(
+        isinstance(item, dict) and item.get("filename") in _MIRROR_FILES
+        and item.get("previous_filename", item["filename"]) in _MIRROR_FILES for item in files
+    )
 
 
 def _version(value):
@@ -137,7 +148,9 @@ class GuiUpdateService:
     @staticmethod
     def _preferences(root):
         channel = root.get("gui_update_channel", "stable")
+        source = root.get("gui_update_source", "github")
         return {"channel": channel if channel in _CHANNELS else "stable",
+                "source": source if isinstance(source, str) and source in UPDATE_SOURCES else "github",
                 "auto_check": root.get("gui_auto_check_updates") is True,
                 "revision": config.config_revision(root)}
 
@@ -145,12 +158,14 @@ class GuiUpdateService:
         with config.config_transaction():
             return self._preferences(config.load_root_config(strict=True))
 
-    def save_preferences(self, channel, auto_check, expected_revision):
+    def save_preferences(self, channel, auto_check, expected_revision, source="github"):
         self._channel(channel)
+        self._source(source)
         with config.config_transaction():
             root = config.load_root_config(strict=True)
             if config.config_revision(root) != expected_revision:
                 raise config.ConfigConflictError()
+            root["gui_update_source"] = source
             root["gui_update_channel"] = channel
             root["gui_auto_check_updates"] = auto_check
             config.save_root_config(root)
@@ -160,6 +175,11 @@ class GuiUpdateService:
     def _channel(channel):
         if channel not in _CHANNELS:
             raise GuiUpdateError("Unknown GUI update channel", 422)
+
+    @staticmethod
+    def _source(source):
+        if not isinstance(source, str) or source not in UPDATE_SOURCES:
+            raise GuiUpdateError("Unknown GUI update source", 422)
 
     def _release(self, releases, channel):
         if channel == "dev":
@@ -192,20 +212,22 @@ class GuiUpdateService:
             raise GuiUpdateError("The update metadata contains an unexpected download address", 502)
         return value
 
-    def _open(self, url):
-        # GitHub release assets redirect to these public storage hosts; arbitrary redirects are rejected before requests.
+    def _open(self, url, *, source="github"):
+        self._source(source)
+        hosts = DOWNLOAD_HOSTS[source]
         current = url
         for _ in range(6):
             parsed = urlparse(current)
-            allowed = parsed.hostname in {"github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+            allowed = parsed.hostname in hosts
             if parsed.scheme != "https" or not allowed or parsed.username or parsed.password or parsed.port not in (None, 443):
                 raise GuiUpdateError("The update download redirected to an untrusted host", 502)
-            response = requests.get(current, headers=self.updater._github_headers(), stream=True,
+            headers = {"User-Agent": "AiNiee-Next-Updater"} if source == "cnb" else self.updater._github_headers()
+            response = requests.get(current, headers=headers, stream=True,
                                     timeout=(10, 20), allow_redirects=False)
             if response.status_code in (301, 302, 303, 307, 308):
                 destination = response.headers.get("Location", "")
                 response.close()
-                current = destination
+                current = urljoin(current, destination)
                 continue
             try:
                 response.raise_for_status()
@@ -227,7 +249,7 @@ class GuiUpdateService:
             except ValueError as exc:
                 raise GuiUpdateError("Invalid update metadata", 502) from exc
 
-    def _artifact(self, release, channel, commit):
+    def _artifact(self, release, channel, commit, *, source="github", mirror_head=False):
         if self.desktop and sys.platform != "win32":
             return None, "当前平台请通过发布页面下载对应的桌面包，再手动替换或安装。"
         kind = self.installation_kind
@@ -244,7 +266,12 @@ class GuiUpdateService:
         if not _SHA.fullmatch(built_commit):
             raise GuiUpdateError("The update manifest is missing its source commit", 502)
         if channel == "dev" and built_commit != commit:
-            return None, "最新提交的更新包仍在构建中，请稍后再检查。"
+            comparison = self._json(
+                f"https://api.github.com/repos/{UpdateManager.GITHUB_REPO}/compare/{built_commit}...{commit}?per_page=1"
+            ) if mirror_head else None
+            if not (isinstance(comparison, dict) and comparison.get("status") == "ahead"
+                    and _mirror_only(comparison.get("files"))):
+                return None, "最新提交的更新包仍在构建中，请稍后再检查。"
         if channel != "dev" and _version(manifest.get("version")) != _version(release.get("tag_name")):
             raise GuiUpdateError("The update manifest version does not match the selected release", 502)
         descriptors = manifest.get("assets", [])
@@ -257,24 +284,29 @@ class GuiUpdateService:
             raise GuiUpdateError("The update package has invalid integrity metadata", 502)
         if assets[package_name].get("size") != size:
             raise GuiUpdateError("The published update package size does not match its manifest", 502)
-        return {"url": self._official_url(assets[package_name].get("browser_download_url"), asset=True),
-                "name": package_name, "sha256": digest, "size": size, "commit": built_commit}, None
+        url = self._official_url(assets[package_name].get("browser_download_url"), asset=True)
+        if source == "cnb":
+            url = cnb_download_url(release["tag_name"], package_name)
+        return {"url": url, "name": package_name, "sha256": digest, "size": size, "commit": built_commit}, None
 
-    def check(self, channel):
+    def check(self, channel, source="github"):
         self._channel(channel)
+        self._source(source)
         about = self.about()
-        result = {"channel": channel, "current_version": about["current_version"],
+        result = {"channel": channel, "source": source, "current_version": about["current_version"],
                   "current_commit": about["current_commit"], "update_available": False, "target": None}
         releases, error = self.updater._fetch_releases_safe(timeout=10)
         if error:
-            raise GuiUpdateError("无法获取项目更新，请检查网络后重试。", 502)
+            raise GuiUpdateError("无法获取 GitHub 更新，请检查网络后重试。", 502)
         release = self._release(releases, channel)
         commit = None
+        mirror_head = False
         if channel == "dev":
             data = self._json(f"https://api.github.com/repos/{UpdateManager.GITHUB_REPO}/commits/main")
             commit = str(data.get("sha", "")).lower() if isinstance(data, dict) else ""
             if not _SHA.fullmatch(commit):
                 raise GuiUpdateError("GitHub did not provide a valid main commit", 502)
+            mirror_head = _mirror_only(data.get("files"))
             if commit == about["current_commit"]:
                 return result
             title = f"开发版 {commit[:7]}"
@@ -290,20 +322,29 @@ class GuiUpdateService:
             info = self.updater._build_release_info(release)
             title, notes, tag = info["name"] or version, info["body"], version
             url = f"https://github.com/{UpdateManager.GITHUB_REPO}/releases/tag/{quote(version, safe='')}"
-        artifact, reason = self._artifact(release, channel, commit) if release else (None, "最新提交的更新包仍在构建中，请稍后再检查。")
+        artifact, reason = None, "最新提交的更新包仍在构建中，请稍后再检查。"
+        if release:
+            artifact, reason = self._artifact(release, channel, commit, source=source, mirror_head=mirror_head)
+        if channel == "dev" and artifact and artifact["commit"] != commit:
+            if artifact["commit"] == about["current_commit"]:
+                return result
+            version = title = f"开发版 {artifact['commit'][:7]}"
+            url = f"https://github.com/{UpdateManager.GITHUB_REPO}/commit/{artifact['commit']}"
+            notes = str(release.get("body") or "")
         commit = artifact["commit"] if artifact else commit
-        target = {"id": uuid.uuid4().hex, "version": version, "tag": tag, "commit": commit, "title": title,
+        target = {"id": uuid.uuid4().hex, "source": source, "version": version, "tag": tag, "commit": commit, "title": title,
                   "notes": notes, "url": url, "installable": artifact is not None, "unavailable_reason": reason,
                   "installation_kind": self.installation_kind}
         with self._lock:
-            self._targets[target["id"]] = {"created": time.monotonic(), "channel": channel,
+            self._targets[target["id"]] = {"created": time.monotonic(), "channel": channel, "source": source,
                                             "target": target, "artifact": artifact}
             while len(self._targets) > 32:
                 self._targets.popitem(last=False)
         return {**result, "update_available": True, "target": deepcopy(target)}
 
-    def start(self, channel, target_id, request_id, confirmed):
+    def start(self, channel, target_id, request_id, confirmed, source="github"):
         self._channel(channel)
+        self._source(source)
         if confirmed is not True:
             raise GuiUpdateError("Explicit update confirmation is required", 409)
         with self._lock:
@@ -311,22 +352,23 @@ class GuiUpdateService:
             if previous:
                 if previous.get("cancelled"):
                     raise GuiUpdateError("This update request was cancelled", 409)
-                if (previous["channel"], previous["target_id"]) != (channel, target_id):
+                if (previous["channel"], previous["target_id"], previous.get("source", "github")) != (channel, target_id, source):
                     raise GuiUpdateError("The update request id is already bound to another target", 409)
                 return self.jobs.status(previous["job_id"])
             record = self._targets.get(target_id)
-            if not record or time.monotonic() - record["created"] > 1800 or record["channel"] != channel:
+            if not record or time.monotonic() - record["created"] > 1800 or record["channel"] != channel or record.get("source", "github") != source:
                 raise GuiUpdateError("Update check expired. Check for updates again.", 409)
-            if self.preferences()["channel"] != channel:
-                raise GuiUpdateError("The selected update channel changed. Check for updates again.", 409)
+            preferences = self.preferences()
+            if preferences["channel"] != channel or preferences["source"] != source:
+                raise GuiUpdateError("The selected update source or channel changed. Check for updates again.", 409)
             if not record["artifact"]:
                 raise GuiUpdateError("This target does not have an installable update package", 409)
             self._request_room()
             snapshot = deepcopy(record)
             job = self.jobs.start("gui-update", lambda cancel, report: self._apply(snapshot, cancel, report),
-                                  metadata={"channel": channel, "version": record["target"]["version"]},
+                                  metadata={"channel": channel, "source": source, "version": record["target"]["version"]},
                                   exclusive=True, with_progress=True)
-            self._requests[request_id] = {"channel": channel, "target_id": target_id, "job_id": job["job_id"], "created": time.monotonic()}
+            self._requests[request_id] = {"channel": channel, "source": source, "target_id": target_id, "job_id": job["job_id"], "created": time.monotonic()}
             self._trim_requests()
             return job
 
@@ -371,6 +413,7 @@ class GuiUpdateService:
 
     def _apply(self, record, cancel, report):
         artifact, target = record["artifact"], record["target"]
+        source = record.get("source", "github")
         if self.desktop and sys.platform != "win32":
             raise JobFailure("unsupported_desktop_update", "当前平台请从项目发布页面下载对应桌面包。")
         parent = self.root / "tmp/gui-updates"
@@ -383,7 +426,7 @@ class GuiUpdateService:
             _cancelled(cancel)
             destination = work / artifact["name"]
             _progress(report, "downloading", message="正在下载更新包")
-            with self._open(artifact["url"]) as response:
+            with self._open(artifact["url"], source=source) as response:
                 stream_response(response, str(destination), name="GUI update", cancel=cancel,
                                 max_bytes=artifact["size"], emit=lambda event: _progress(
                                     report, "downloading", event.get("downloaded_bytes", 0), event.get("total_bytes"), "正在下载更新包"))
@@ -399,10 +442,10 @@ class GuiUpdateService:
                     _progress(report, "verifying", completed, artifact["size"], "正在校验更新包")
             if digest.hexdigest() != artifact["sha256"]:
                 raise JobFailure("integrity_error", "更新包校验失败，未应用更新。请重新检查更新。")
-            receipt = {"sha256": artifact["sha256"], "version": target["version"], "commit": artifact["commit"]}
+            receipt = {"source": source, "sha256": artifact["sha256"], "version": target["version"], "commit": artifact["commit"]}
             _cancelled(cancel)
             if target["installation_kind"] == "source":
-                state = {"channel": record["channel"], "version": target["version"],
+                state = {"channel": record["channel"], "source": source, "version": target["version"],
                          "commit": artifact["commit"], "git_head": self._git_commit()}
                 result = install_source_archive(destination, self.root, cancel,
                     lambda stage, completed, total: _progress(report, stage, completed, total), update_state=state)
@@ -421,6 +464,8 @@ class GuiUpdateService:
         except (CancelledJob, JobFailure):
             raise
         except (requests.RequestException, GuiUpdateError) as exc:
+            if source == "cnb":
+                raise JobFailure("download_failed", "CNB 下载失败，镜像可能尚未同步。请稍后重试或切换至 GitHub 下载。") from exc
             raise JobFailure("download_failed", "无法下载更新包，请检查网络后重试。") from exc
         except (OSError, ValueError, RuntimeError) as exc:
             raise JobFailure("update_failed", "更新未能完成。已尝试恢复原文件，请检查本地诊断信息后重试。") from exc

@@ -3,6 +3,7 @@ from typing import Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from ModuleFolders.Infrastructure.Update.GuiUpdateSources import UpdateSource
 from Tools.APIServer.job_contracts import JobResponse
 
 Channel = Literal["stable", "beta", "dev"]
@@ -19,6 +20,7 @@ class GuiAboutResponse(BaseModel):
 
 
 class GuiUpdatePreferences(BaseModel):
+    source: UpdateSource = "github"
     channel: Channel
     auto_check: bool
     revision: str
@@ -26,6 +28,7 @@ class GuiUpdatePreferences(BaseModel):
 
 class GuiUpdatePreferencesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    source: UpdateSource = "github"
     channel: Channel
     auto_check: StrictBool
     expected_revision: str = Field(min_length=1, max_length=128)
@@ -33,10 +36,12 @@ class GuiUpdatePreferencesRequest(BaseModel):
 
 class GuiUpdateCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    source: UpdateSource = "github"
     channel: Channel
 
 
 class GuiUpdateTarget(BaseModel):
+    source: UpdateSource = "github"
     id: str
     version: str
     tag: str | None
@@ -50,6 +55,7 @@ class GuiUpdateTarget(BaseModel):
 
 
 class GuiUpdateCheckResponse(BaseModel):
+    source: UpdateSource = "github"
     channel: Channel
     current_version: str
     current_commit: str | None

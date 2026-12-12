@@ -41,7 +41,7 @@ export function Settings({ api, active = true, preferences, update, storageError
   const appearanceKeywords = ['appearance', 'theme', 'systemTheme', 'lightTheme', 'darkTheme', 'sidebarMode', 'fixedSidebar', 'uiAnimations', 'interfaceLanguage']
     .map((key) => t(`gui.settings.${key}`)).concat([t('gui.common.automatic'), t('gui.common.enabled'), t('gui.common.disabled'), ...LOCALES.map((item) => item.label)]).join(' ').toLowerCase();
   const showAppearance = search ? appearanceKeywords.includes(search) : category === 'appearance';
-  const aboutKeywords = ['about', 'currentVersion', 'updateLevel', 'check', 'automatic'].map((key) => t(`gui.updates.${key}`)).join(' ').toLowerCase();
+  const aboutKeywords = ['about', 'currentVersion', 'updateLevel', 'updateSource', 'source.cnb', 'source.github', 'check', 'automatic'].map((key) => t(`gui.updates.${key}`)).join(' ').toLowerCase();
   const showAbout = search ? aboutKeywords.includes(search) : category === 'about';
   const matchingTool = tools.some(({ title }) => title.toLowerCase().includes(search));
   const filtered = fields.filter((field) => search

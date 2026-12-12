@@ -2,6 +2,7 @@ import { ApiError } from '../api/client';
 import { t } from '../i18n';
 
 export type UpdateChannel = 'stable' | 'beta' | 'dev';
+export type UpdateSource = 'cnb' | 'github';
 
 export interface ProjectAbout {
   project_name: string;
@@ -12,6 +13,7 @@ export interface ProjectAbout {
   desktop: boolean;
 }
 export interface UpdatePreferences {
+  source: UpdateSource;
   channel: UpdateChannel;
   auto_check: boolean;
   revision: string;
@@ -29,6 +31,7 @@ export interface UpdateTarget {
   installation_kind: 'source' | 'installer' | 'portable';
 }
 export interface UpdateCheck {
+  source: UpdateSource;
   channel: UpdateChannel;
   current_version: string;
   current_commit: string | null;
@@ -42,12 +45,14 @@ export interface UpdateResult {
   message?: string;
 }
 export interface UpdateDialogState {
+  source: UpdateSource;
   channel: UpdateChannel;
   target: UpdateTarget;
   phase: 'confirm' | 'progress' | 'completed' | 'failed';
   result?: UpdateResult;
   uncertain?: boolean;
 }
+export const updateSources: UpdateSource[] = ['cnb', 'github'];
 export const updateChannels: UpdateChannel[] = ['stable', 'beta', 'dev'];
 export function externalUpdateLink(value: string | undefined): string | undefined {
   if (!value) return undefined;
@@ -71,9 +76,9 @@ export function parseProjectAbout(value: unknown): ProjectAbout {
 
 export function parseUpdatePreferences(value: unknown): UpdatePreferences {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  if (!updateChannels.includes(item.channel as UpdateChannel) || typeof item.auto_check !== 'boolean'
+  if (!updateChannels.includes(item.channel as UpdateChannel) || (item.source !== undefined && !updateSources.includes(item.source as UpdateSource)) || typeof item.auto_check !== 'boolean'
     || typeof item.revision !== 'string' || !item.revision.trim()) {
     throw new ApiError(t('gui.errors.invalidResponse'), 0, [], 'INVALID_RESPONSE', 'application');
   }
-  return item as unknown as UpdatePreferences;
+  return { ...item, source: item.source ?? 'github' } as unknown as UpdatePreferences;
 }

@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "Задача обновления завершена",
   "gui.updates.statusUncertain": "Не удалось определить состояние обновления. Повторите отмену.",
   "gui.updates.cannotCancelHandoff": "Обновление передается для применения. Дождитесь результата.",
-  "gui.updates.aboutUnavailable": "Сведения о версии недоступны"
+  "gui.updates.aboutUnavailable": "Сведения о версии недоступны",
+  "gui.updates.updateSource": "Источник загрузки обновлений",
+  "gui.updates.source.cnb": "Зеркало в Китае (CNB)",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.sourceDescription.cnb": "Проверять обновления на GitHub и скачивать пакеты с зеркала CNB в Китае.",
+  "gui.updates.sourceDescription.github": "Проверка и загрузка обновлений из репозитория проекта на GitHub."
 }

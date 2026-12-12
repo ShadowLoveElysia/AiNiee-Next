@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "Update task complete",
   "gui.updates.statusUncertain": "Cannot confirm the update status. Please retry cancellation.",
   "gui.updates.cannotCancelHandoff": "The update is being handed off. Please wait for the result.",
-  "gui.updates.aboutUnavailable": "Version information unavailable"
+  "gui.updates.aboutUnavailable": "Version information unavailable",
+  "gui.updates.updateSource": "Update download source",
+  "gui.updates.source.cnb": "China mirror (CNB)",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.sourceDescription.cnb": "Check GitHub for updates and download packages from the CNB mirror in China.",
+  "gui.updates.sourceDescription.github": "Check and download updates from the project’s GitHub repository."
 }

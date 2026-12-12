@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "更新タスク完了",
   "gui.updates.statusUncertain": "更新の状態を確認できません。キャンセルを再試行してください。",
   "gui.updates.cannotCancelHandoff": "更新を引き継いでいます。結果をお待ちください。",
-  "gui.updates.aboutUnavailable": "バージョン情報を取得できません"
+  "gui.updates.aboutUnavailable": "バージョン情報を取得できません",
+  "gui.updates.updateSource": "更新のダウンロード元",
+  "gui.updates.source.cnb": "中国ミラー（CNB）",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.sourceDescription.cnb": "GitHub で更新を確認し、中国の CNB ミラーから更新パッケージをダウンロードします。",
+  "gui.updates.sourceDescription.github": "プロジェクトの GitHub リポジトリから更新を確認し、ダウンロードします。"
 }

@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
 import { t } from '../i18n';
 import { useUpdates } from '../updates/UpdateProvider';
-import { externalUpdateLink, updateChannels, type UpdateChannel } from '../updates/contracts';
+import { GroupedSelect } from './GroupedSelect';
+import { externalUpdateLink, updateChannels, updateSources, type UpdateChannel, type UpdateSource } from '../updates/contracts';
 import '../updates/updates.css';
 
 export function AboutSettings({ active, disabled }: { active: boolean; disabled: boolean }) {
@@ -31,6 +32,14 @@ export function AboutSettings({ active, disabled }: { active: boolean; disabled:
       <div><strong>{about?.current_version || t(updates.aboutLoading ? 'gui.common.loading' : 'gui.updates.aboutUnavailable')}</strong>{about?.current_commit && <code>{about.current_commit.slice(0, 12)}</code>}</div></div>
     {updates.aboutError && <p className="field-error about-error" role="alert">{updates.aboutError}<button className="text-button" type="button" disabled={updates.aboutLoading} onClick={() => void refresh()}>{t('gui.common.retry')}</button></p>}
     {updates.preferenceError && <p className="field-error about-error" role="alert">{updates.preferenceError}<button className="text-button" type="button" disabled={updates.loading || updates.saving} onClick={() => void refresh()}>{t('gui.common.retry')}</button></p>}
+    <div className="setting-row about-update-channel">
+      <div><label htmlFor="gui-update-source">{t('gui.updates.updateSource')}</label>
+        <p className="field-hint">{t(`gui.updates.sourceDescription.${preferences?.source || 'github'}`)}</p></div>
+      <GroupedSelect id="gui-update-source" label={t('gui.updates.updateSource')} value={preferences?.source || 'github'}
+        active={active} disabled={locked || !preferences}
+        groups={[{ label: t('gui.updates.updateSource'), options: updateSources.map(value => ({ value, label: t(`gui.updates.source.${value}`) })) }]}
+        onSelect={(value) => void updates.savePreferences({ source: value as UpdateSource })} />
+    </div>
     <div className="setting-row about-update-channel">
       <div><label htmlFor="gui-update-channel">{t('gui.updates.updateLevel')}</label>
         <p id="gui-update-channel-description" className="field-hint">{t(`gui.updates.channelDescription.${preferences?.channel || 'stable'}`)}</p></div>

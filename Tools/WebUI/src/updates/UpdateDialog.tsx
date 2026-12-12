@@ -30,7 +30,7 @@ export function UpdateDialog({ state, progress, error, cancelling, platform, onC
     <div className="update-dialog-content">
       <div className="update-version-heading"><strong>{state.target.title || state.target.version}</strong>
         <span className="update-channel-badge">{t(`gui.updates.channel.${state.channel}`)}</span></div>
-      <p className="muted update-version-detail">{state.target.version}{state.target.commit && <code>{state.target.commit.slice(0, 12)}</code>}</p>
+      <p className="muted update-version-detail"><span>{t(`gui.updates.source.${state.source}`)}</span>{state.target.version}{state.target.commit && <code>{state.target.commit.slice(0, 12)}</code>}</p>
       {state.phase === 'confirm' && <>
         <h3>{t('gui.updates.releaseNotes')}</h3>
         <div className="update-release-notes">{state.target.notes || t('gui.updates.noReleaseNotes')}</div>

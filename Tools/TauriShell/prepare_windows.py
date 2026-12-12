@@ -178,7 +178,8 @@ def _check_gui_metadata(opener, origin: str, output: Path) -> None:
             or about.get("current_commit") != commit or about.get("desktop") is not True
             or about.get("installation_kind") not in {"portable", "installer"}):
         raise RuntimeError("Staged About metadata does not match the packaged application")
-    if (not isinstance(preferences, dict) or set(preferences) != {"channel", "auto_check", "revision"}
+    if (not isinstance(preferences, dict) or set(preferences) != {"source", "channel", "auto_check", "revision"}
+            or preferences["source"] not in {"github", "cnb"}
             or preferences["channel"] not in {"stable", "beta", "dev"}
             or type(preferences["auto_check"]) is not bool or not isinstance(preferences["revision"], str)
             or not 0 < len(preferences["revision"]) <= 128):

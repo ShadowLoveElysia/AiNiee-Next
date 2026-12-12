@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "업데이트 작업 완료",
   "gui.updates.statusUncertain": "업데이트 상태를 확인할 수 없습니다. 취소를 다시 시도하세요.",
   "gui.updates.cannotCancelHandoff": "업데이트를 전달하는 중입니다. 결과를 기다려 주세요.",
-  "gui.updates.aboutUnavailable": "버전 정보를 불러올 수 없습니다"
+  "gui.updates.aboutUnavailable": "버전 정보를 불러올 수 없습니다",
+  "gui.updates.updateSource": "업데이트 다운로드 위치",
+  "gui.updates.source.cnb": "중국 미러(CNB)",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.sourceDescription.cnb": "GitHub에서 업데이트를 확인하고 중국 CNB 미러에서 업데이트 패키지를 다운로드합니다.",
+  "gui.updates.sourceDescription.github": "프로젝트 GitHub 저장소에서 업데이트를 확인하고 다운로드합니다."
 }
