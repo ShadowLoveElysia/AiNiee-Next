@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react';
+import { Download, Layers, Play, RefreshCw } from 'lucide-react';
+import type { ApiClient } from '../../api/client';
+import { useJob } from '../../api/useJob';
+import { useResource } from '../../api/useResource';
+import { Feedback, QuietLoading } from '../../components/Feedback';
+import { base, m, problem } from './api';
+
+interface Runtime {
+  channel: 'stable' | 'beta' | 'dev'; source: 'github' | 'cnb';
+  installed: boolean; running: boolean; stopping: boolean; installing: boolean; external: boolean;
+  version: string; directory: string;
+}
+
+const path = base + '/runtime';
+
+export function useMangaRuntime(api: ApiClient, active: boolean) {
+  const { data, error, retry, setData, loading } = useResource<Runtime>(api, path, active);
+  const install = useJob<{version: string}>(api, path, active, { stopOnDispose: false });
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
+  const connected = !!(data?.external || data?.running);
+  const busy = pending || install.busy || !!data?.installing || !!data?.stopping;
+
+  useEffect(() => {
+    if (!active || loading || !(data?.stopping || data?.installing)) return;
+    const timer = window.setTimeout(retry, 1500);
+    return () => window.clearTimeout(timer);
+  }, [active, loading, retry, data]);
+
+  async function perform(action: 'install' | 'start' | 'stop') {
+    if (!data || data.external || busy) return;
+    const body = { confirmed: true, channel: data.channel, source: data.source };
+    setFailure('');
+    setPending(true);
+    try {
+      if (action === 'install') {
+        await install.start(path + '/install', body);
+        retry();
+      } else {
+        setData(await api.request<Runtime>(path + '/' + action, { method: 'POST', body, timeout: 30000 }));
+      }
+    } catch (e) {
+      setFailure(problem(e));
+      retry();
+    } finally {
+      setPending(false);
+    }
+  }
+  return { data, busy, connected, perform, retry, error: failure || error || (!connected && install.error) || '', install, loading };
+}
+
+export function MangaSetup({ runtime, readOnly }: { runtime: ReturnType<typeof useMangaRuntime>; readOnly: boolean }) {
+  const { data, perform, busy, retry, install, loading } = runtime;
+  if (!data) return runtime.error ? <Feedback message={runtime.error} retry={retry} /> : <QuietLoading label={m('runtime.check')} />;
+  const disabled = readOnly || busy || loading;
+  const progress = install.job?.progress;
+  return <section className="mg-empty panel">
+    <div className="mg-setup">
+      <div className="mg-row">
+        <span className="mg-album"><Layers size={26} strokeWidth={1.6} /></span>
+        <div><h2>{m('runtime.title')}</h2>
+          <span className="mg-note">{m(data.stopping ? 'runtime.stopping' : data.installed ? 'runtime.idle' : 'runtime.missing')}
+            {data.version && ' · v' + data.version}</span></div>
+        <span className="mg-spacer" />
+        <button className="icon-button" aria-label={m('runtime.check')} title={m('runtime.check')} disabled={busy || loading} onClick={retry}>
+          <RefreshCw size={16} />
+        </button>
+      </div>
+      <p>{m('runtime.hint')}</p>
+      <dl>
+        <dt>{m('runtime.source')}</dt><dd>{data.source === 'cnb' ? 'CNB' : 'GitHub'} · {m('runtime.' + data.channel)}</dd>
+        <dt>{m('runtime.folder')}</dt><dd>{data.directory}</dd>
+      </dl>
+      <span className="mg-note">{m('runtime.settings')}</span>
+      {runtime.error && <Feedback message={runtime.error} />}
+      {(install.busy || data.installing) && <div className="mg-row" role="status">
+        {m('runtime.installing')}
+        {progress?.total && <progress max={progress.total} value={progress.completed} />}
+        {install.busy && <button className="mg-tool" onClick={install.stop}>{m('cancel')}</button>}
+      </div>}
+      <div className="mg-row">
+        <button className={data.installed ? 'secondary-button' : 'primary-button'} disabled={disabled} onClick={() => void perform('install')}>
+          <Download size={16} />{m(data.installed ? 'runtime.update' : 'runtime.get')}
+        </button>
+        <button className={data.installed ? 'primary-button' : 'secondary-button'} disabled={disabled || !data.installed} onClick={() => void perform('start')}>
+          <Play size={15} />{m('runtime.start')}
+        </button>
+      </div>
+    </div>
+  </section>;
+}

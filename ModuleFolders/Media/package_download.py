@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
+from ModuleFolders.Media.package_sources import SOURCES
 from ModuleFolders.Media.runtime_paths import runtime_cache_path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -255,6 +256,41 @@ def preserve_torch_pair(packages, installed):
             if name in installed and name not in explicit]
 
 
+def _verified_candidates(uv, python, directory, pending, indexes):
+    """Some Torch mirrors omit digests for ordinary PyPI dependencies. Pin the same wheels on the paired index."""
+    missing = [(pkg, artifact) for pkg, artifact in pending if not artifact.get('hashes', {}).get('sha256')]
+    if not missing:
+        return pending
+    pypi = next((simple for simple, torch in SOURCES.values()
+                 if any(url.startswith(torch + '/') for url in indexes)), None)
+    if not pypi:
+        raise ValueError('Package SHA-256 is required: ' + missing[0][0]['name'])
+    pins = Path(directory) / 'missing-hashes.in'
+    lock = Path(directory) / 'pylock.missing.toml'
+    for pkg, _ in missing:
+        if not re.fullmatch(r'[a-zA-Z0-9._-]+', pkg['name']) or not re.fullmatch(r'[a-zA-Z0-9.!+_-]+', pkg['version']):
+            raise ValueError('Invalid locked package identifier')
+    pins.write_text(''.join(f"{pkg['name']}=={pkg['version']}\n" for pkg, _ in missing), encoding='utf-8')
+    print('Checking missing package hashes on the selected PyPI mirror: ' +
+          ', '.join(pkg['name'] for pkg, _ in missing), flush=True)
+    subprocess.run([uv, 'pip', 'compile', '--python', str(python), '--format', 'pylock.toml',
+                    '--quiet', '--no-deps', '--index-url', pypi, '--output-file', str(lock), str(pins)],
+                   check=True)
+    resolved = tomllib.loads(lock.read_text(encoding='utf-8'))['packages']
+    lookup = {(p['name'], p['version']): p for p in resolved}
+    replacements = {}
+    for pkg, artifact in missing:
+        match = lookup.get((pkg['name'], pkg['version']))
+        filename = unquote(Path(urlparse(artifact['url']).path).name)
+        wheel = next((w for w in (match or {}).get('wheels', [])
+                      if unquote(Path(urlparse(w['url']).path).name) == filename
+                      and re.fullmatch('[a-fA-F0-9]{64}', w.get('hashes', {}).get('sha256', ''))), None)
+        if not wheel:
+            raise ValueError('No matching SHA-256 verified wheel on the selected mirror: ' + filename)
+        replacements[artifact['url']] = wheel
+    return [(pkg, replacements.get(artifact['url'], artifact)) for pkg, artifact in pending]
+
+
 def install_packages(uv, python, packages, *, index, extra_index='', cache=None):
     cache = Path(cache) if cache is not None else runtime_cache_path("packages", project_root=ROOT, legacy=CACHE)
     info = target_info(python)
@@ -275,13 +311,15 @@ def install_packages(uv, python, packages, *, index, extra_index='', cache=None)
         print('Resolving package artifacts; byte progress starts when downloads begin.', flush=True)
         subprocess.run(command, check=True)
         resolution = tomllib.loads(lock.read_text(encoding='utf-8'))
-        artifacts = []
+        pending = []
         for package in applicable_packages(python, resolution.get('packages', [])):
             name = package['name'].lower().replace('_', '-')
             if info['installed'].get(name) == package.get('version'):
                 print(json.dumps({'model': name, 'stage': 'already-installed'}), flush=True)
                 continue
-            artifacts.append(fetch_artifact(select_artifact(package, info['tags']), name, cache=cache))
+            pending.append((package, select_artifact(package, info['tags'])))
+        verified = _verified_candidates(uv, python, directory, pending, (index, extra_index))
+        artifacts = [fetch_artifact(artifact, package['name'], cache=cache) for package, artifact in verified]
         if artifacts:
             # Install exactly the verified resolved artifacts; do not re-download wheels.
             with tempfile.TemporaryFile() as errors:

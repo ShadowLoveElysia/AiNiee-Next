@@ -14,7 +14,7 @@ on:
       channel:
         description: Release channels to mirror (also backfills the latest stable release)
         type: choice
-        options: [all, stable, dev]
+        options: [all, stable, beta, dev]
         default: all
 
 permissions:
@@ -76,14 +76,21 @@ jobs:
             const snapshot = assets => assets.map(a => [a.id, a.name, a.size, a.updated_at])
               .sort((a, b) => a[1].localeCompare(b[1]));
             const include = [];
-            for (const channel of ['stable', 'dev']) {
+            for (const channel of ['stable', 'beta', 'dev']) {
               if (!['all', channel].includes(process.env.REQUESTED_CHANNEL)) continue;
               let release;
               try {
-                const result = channel === 'stable'
-                  ? await github.rest.repos.getLatestRelease({owner, repo})
-                  : await github.rest.repos.getReleaseByTag({owner, repo, tag: 'web-dist-gui-dev-build'});
-                release = result.data;
+                if (channel === 'beta') {
+                  const {data} = await github.rest.repos.listReleases({owner, repo, per_page: 100});
+                  release = data.filter(r => r.prerelease && !r.draft && /^v?\d+\.\d+\.\d+B$/i.test(r.tag_name))
+                    .sort((a, b) => b.tag_name.replace(/^v/i, '').localeCompare(a.tag_name.replace(/^v/i, ''), 'en', {numeric:true}))[0];
+                  if (!release) continue;
+                } else {
+                  const result = channel === 'stable'
+                    ? await github.rest.repos.getLatestRelease({owner, repo})
+                    : await github.rest.repos.getReleaseByTag({owner, repo, tag: 'web-dist-gui-dev-build'});
+                  release = result.data;
+                }
               } catch (error) {
                 if (error.status !== 404) throw error;
                 core.notice(`No ${channel} release is available yet.`);
@@ -114,6 +121,14 @@ jobs:
                 const response = await github.rest.repos.getReleaseAsset({owner, repo,
                   asset_id: asset.id, headers: {accept: 'application/octet-stream'}});
                 const manifest = JSON.parse(Buffer.from(response.data).toString('utf8').replace(/^\uFEFF/, ''));
+                if (name === 'webui-update-manifest.json') {
+                  const manga = manifest.assets?.find(item => item.name === 'ainiee-manga.zip');
+                  const bundle = assets.find(item => item.name === 'ainiee-manga.zip');
+                  if (Boolean(manga) !== Boolean(bundle) || (manga && manga.size !== bundle.size)) {
+                    valid = false;
+                    break;
+                  }
+                }
                 if (manifest.channel !== channel || !/^[0-9a-f]{40}$/.test(manifest.commit || '')) {
                   valid = false; break;
                 }
@@ -176,6 +191,8 @@ jobs:
               if (candidate.channel === 'dev') {
                 const current = require('./.github/scripts/gui_build_current.cjs');
                 if (!await current(github, owner, repo, candidate.commit)) return null;
+              } else if (candidate.channel === 'beta') {
+                if (!release.prerelease || !/^v?\d+\.\d+\.\d+B$/i.test(candidate.tag)) return null;
               } else {
                 const latest = await github.rest.repos.getLatestRelease({owner, repo});
                 if (latest.data.id !== candidate.release_id || release.prerelease) return null;

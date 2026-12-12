@@ -35,7 +35,14 @@
 .mg-empty .mg-pick:hover:not(:disabled) { background: var(--green-hover); }
 .mg-empty h2 { font-size: 20px; }
 .mg-empty p { max-width: 540px; line-height: 1.75; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
-.mg-empty code { padding: 12px; border-radius: 9px; background: var(--subtle); max-width: 100%; overflow-wrap: anywhere; }
+.mg-setup { display: grid; gap: 16px; width: min(100%, 540px); min-width: 0; }
+.mg-setup .mg-album { width: 48px; height: 48px; border-radius: 14px; }
+.mg-setup p { text-align: left; font-size: 14px; }
+.mg-setup dl { margin: 0; padding: 16px; border-radius: 12px; display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; background: var(--subtle); }
+.mg-setup dt { color: var(--muted); }
+.mg-setup dd { margin: 0; overflow-wrap: anywhere; }
+.mg-setup .mg-row:last-child { margin-top: 4px; }
+.mg-setup progress { accent-color: var(--focus); }
 .mg-form, .mg-script, .mg-script fieldset, .mg-verdict { display: grid; gap: 16px; min-width: 0; }
 .mg-form { font-size: 14px; line-height: 1.6; }
 .mg-run { gap: 12px; overflow-wrap: anywhere; }

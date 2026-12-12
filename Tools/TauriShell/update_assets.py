@@ -16,7 +16,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from ModuleFolders.Infrastructure.Update.GuiUpdateManifest import (
-    SCHEMA, DEV_RELEASE_TAG, DESKTOP_INSTALLER, DESKTOP_MANIFEST, DESKTOP_PORTABLE, WEB_ASSET, WEB_MANIFEST,
+    SCHEMA, DEV_RELEASE_TAG, DESKTOP_INSTALLER, DESKTOP_MANIFEST, DESKTOP_PORTABLE, WEB_ASSET, WEB_MANIFEST, MANGA_ASSET,
 )
 from prepare_windows import distributable, project_version, tauri_version, tracked_files
 
@@ -75,7 +75,18 @@ def manifest(output: Path, names: tuple[str, ...], filename: str, channel: str, 
                                   "version": project_version(), "commit": commit, "assets": assets})
 
 
-def web_bundle(output: Path, channel: str, commit: str) -> None:
+def manga_bundle(wheel: Path, output: Path) -> None:
+    if not re.fullmatch(r"ainiee_manga-[0-9]+\.[0-9]+\.[0-9]+-py3-none-any\.whl", wheel.name):
+        raise ValueError("Expected one universal ainiee-manga wheel")
+    with zipfile.ZipFile(wheel) as archive:
+        if archive.testzip() or not {"ainiee_manga/cli.py", "ainiee_manga/api.py",
+                                     "ainiee_manga/__init__.py"}.issubset(archive.namelist()):
+            raise ValueError("Incomplete manga worker wheel")
+    # The universal wheel is a ZIP, independent of the application update.
+    shutil.copyfile(wheel, output / MANGA_ASSET)
+
+
+def web_bundle(output: Path, channel: str, commit: str, manga_wheel: Path | None = None) -> None:
     if not (ROOT / "Tools/WebUI/dist/index.html").is_file():
         raise FileNotFoundError("Build the new WebUI before creating its update bundle")
     output.mkdir(parents=True, exist_ok=True)
@@ -95,7 +106,9 @@ def web_bundle(output: Path, channel: str, commit: str) -> None:
         archive.writestr("AiNiee-Next/build-info.json", json.dumps({
             "version": project_version(), "commit": commit, "revision": commit, "channel": channel,
         }) + "\n")
-    manifest(output, (WEB_ASSET,), WEB_MANIFEST, channel, commit)
+    if manga_wheel:
+        manga_bundle(manga_wheel, output)
+    manifest(output, (WEB_ASSET, MANGA_ASSET) if manga_wheel else (WEB_ASSET,), WEB_MANIFEST, channel, commit)
 
 
 def clean_native_output() -> None:
@@ -204,6 +217,8 @@ def main() -> None:
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--channel", choices=("stable", "beta", "dev"), required=True)
         command.add_argument("--commit", default=None)
+        if name == "web":
+            command.add_argument("--manga-wheel", type=Path)
         if name == "native":
             command.add_argument("--bundle-root", type=Path, required=True)
             command.add_argument("--platform", choices=("macos", "linux"), required=True)
@@ -220,7 +235,7 @@ def main() -> None:
         if args.command == "native":
             native_bundle(args.bundle_root, args.output, args.platform, args.arch, args.channel, commit)
         elif args.command == "web":
-            web_bundle(args.output, args.channel, commit)
+            web_bundle(args.output, args.channel, commit, args.manga_wheel)
         else:
             manifest(args.output, (DESKTOP_PORTABLE, DESKTOP_INSTALLER), DESKTOP_MANIFEST, args.channel, commit)
 

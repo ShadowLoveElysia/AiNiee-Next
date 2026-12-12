@@ -173,6 +173,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name || github.sha }}
+          persist-credentials: false
+      - name: Check optional module access
+        if: github.event_name != 'pull_request'
+        id: manga
+        env:
+          PRIVATE_ACCESS: ${{ secrets.MANGA_REPO_TOKEN != '' }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if [[ "$PRIVATE_ACCESS" == true ]] || git ls-remote --exit-code https://github.com/ShadowLoveElysia/AiNiee-Next-Manga.git HEAD >/dev/null 2>&1; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::warning::Manga module unavailable. For private access configure the read-only MANGA_REPO_TOKEN secret. Publishing the host only.'
+          fi
+      - uses: actions/checkout@v4
+        if: steps.manga.outputs.available == 'true'
+        with:
+          repository: ShadowLoveElysia/AiNiee-Next-Manga
+          token: ${{ secrets.MANGA_REPO_TOKEN || github.token }}
+          ref: ${{ vars.MANGA_REF || 'main' }}
+          path: tmp/manga-src
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -190,10 +211,21 @@ jobs:
         run: |
           npm ci --prefix Tools/WebUI
           npm run build --prefix Tools/WebUI
+      - name: Build the optional manga module
+        if: steps.manga.outputs.available == 'true'
+        run: |
+          git -C tmp/manga-src rev-parse HEAD
+          python -m pip wheel --no-deps --wheel-dir tmp/manga-dist ./tmp/manga-src
       - name: Bundle source and compiled new WebUI
         env:
           UPDATE_CHANNEL: ${{ steps.metadata.outputs.channel }}
-        run: python Tools/TauriShell/update_assets.py web --output tmp/webui-update --channel "$UPDATE_CHANNEL"
+          MANGA_AVAILABLE: ${{ steps.manga.outputs.available }}
+        run: |
+          args=()
+          if [[ "$MANGA_AVAILABLE" == true ]]; then
+            args+=(--manga-wheel tmp/manga-dist/ainiee_manga-*.whl)
+          fi
+          python Tools/TauriShell/update_assets.py web --output tmp/webui-update --channel "$UPDATE_CHANNEL" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: AiNiee-Next-WebUI-update
@@ -202,6 +234,7 @@ jobs:
           path: |
             tmp/webui-update/webui-update.zip
             tmp/webui-update/webui-update-manifest.json
+            tmp/webui-update/ainiee-manga.zip
 
   release:
     if: github.event_name != 'pull_request' && needs.build.outputs.publish_tag != ''

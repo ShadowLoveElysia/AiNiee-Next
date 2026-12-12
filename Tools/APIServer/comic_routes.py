@@ -1,11 +1,19 @@
 """Same-origin WebUI bridge to the separately installed local manga worker."""
 
-import os
 import re
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, StrictBool
+
+from ModuleFolders.Service.TaskRuntime.jobs import (
+    JobConflict,
+    JobFailure,
+    get_job_manager,
+)
+from Tools.APIServer.comic_runtime import runtime
 
 router = APIRouter(prefix="/api/comic/v1", include_in_schema=False)
 _ID = r"[a-zA-Z0-9_-]{1,128}"
@@ -33,7 +41,16 @@ class _ForwardStream(StreamingResponse):
     def __init__(self, client, response, headers):
         self.client = client
         self.response = response
-        super().__init__(response.aiter_bytes(), headers=headers)
+        super().__init__(self._chunks(), headers=headers)
+
+    async def _chunks(self):
+        try:
+            async for chunk in self.response.aiter_bytes():
+                yield chunk
+        except (httpx.RemoteProtocolError, httpx.ReadError):
+            # Stopping a worker closes its event streams. Never silently truncate an image or export.
+            if not self.headers.get("content-type", "").startswith("text/event-stream"):
+                raise
 
     async def __call__(self, scope, receive, send):
         try:
@@ -55,12 +72,9 @@ async def _body(request, binary):
     return bytes(data)
 
 
-@router.api_route("/{path:path}", methods=list(_ROUTES))
-async def forward(request: Request, path: str):
+def _local_session(request: Request):
     from Tools.APIServer import application as host
 
-    if not _ROUTES[request.method].fullmatch(path):
-        raise HTTPException(404, "Unknown workbench operation")
     if (not host._has_valid_web_session(request)
             or not request.client or not host._is_loopback_bind_host(request.client.host)
             or not host._is_loopback_bind_host(host._request_bind_host(request))):
@@ -70,8 +84,52 @@ async def forward(request: Request, path: str):
         if not origin or origin != host._request_public_origin(request):
             raise HTTPException(403, "Expected a same-origin operation")
 
-    token = os.environ.get("AINIEE_MANGA_TOKEN", "")
-    port = os.environ.get("AINIEE_MANGA_PORT", "8767")
+
+class RuntimeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: StrictBool
+    channel: Literal["stable", "beta", "dev"]
+    source: Literal["github", "cnb"]
+
+
+@router.get("/runtime")
+def runtime_status(request: Request):
+    _local_session(request)
+    return runtime.status()
+
+
+@router.post("/runtime/{action}")
+def runtime_action(request: Request, action: Literal["install", "start", "stop"], body: RuntimeRequest):
+    _local_session(request)
+    if not body.confirmed:
+        raise HTTPException(403, "Confirmation required")
+    try:
+        if action == "install":
+            return get_job_manager().start(
+                "manga_install", lambda cancel, report: runtime.install(body.channel, body.source, cancel, report),
+                with_progress=True,
+            )
+        if runtime.external():
+            raise _unavailable("MANGA_EXTERNAL", 409)
+        if action == "start":
+            runtime.start()
+        else:
+            runtime.stop()
+        return runtime.status()
+    except JobFailure as exc:
+        raise HTTPException(409, {"code": exc.code, "message": exc.public_message}) from None
+    except JobConflict:
+        raise _unavailable("MANGA_BUSY", 409) from None
+    except OSError:
+        raise _unavailable("MANGA_START") from None
+
+
+@router.api_route("/{path:path}", methods=list(_ROUTES))
+async def forward(request: Request, path: str):
+    if not _ROUTES[request.method].fullmatch(path):
+        raise HTTPException(404, "Unknown workbench operation")
+    _local_session(request)
+    token, port = runtime.endpoint()
     if (len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token
             or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535):
         raise _unavailable("MANGA_NOT_CONFIGURED")

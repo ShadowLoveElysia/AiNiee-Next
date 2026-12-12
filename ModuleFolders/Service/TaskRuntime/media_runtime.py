@@ -60,7 +60,7 @@ def _command(action, options):
 
 
 def _execute(action, args, environment, events, cancel):
-    from .jobs import CancelledJob
+    from .jobs import CancelledJob, JobFailure
 
     marker = mark_worker_environment(environment, nested=True)
     started = time.time()
@@ -69,9 +69,10 @@ def _execute(action, args, environment, events, cancel):
                                text=True, encoding="utf-8", errors="replace", **launch_options())
     tree = OwnedProcessTree(process, owner_id=marker, launched_at=started)
     result = {}
+    failure_detail = ""
     output_error = []
     def read_output():
-        nonlocal result
+        nonlocal result, failure_detail
         try:
             with process.stdout:
                 for line in process.stdout:
@@ -84,6 +85,10 @@ def _execute(action, args, environment, events, cancel):
                         continue
                     if isinstance(row, dict):
                         row = sanitize_sensitive_data(row)
+                        if isinstance(row.get("error_detail"), str):
+                            # The outer runtime can emit a second row containing only its exit type.
+                            failure_detail = safe_installer_line(row["error_detail"])
+                            row["message"] = failure_detail
                         events.append(row)
                         result = row
         except Exception:
@@ -108,6 +113,8 @@ def _execute(action, args, environment, events, cancel):
     if timed_out:
         raise TimeoutError("Media operation timed out")
     if process.returncode or output_error:
+        if failure_detail:
+            raise JobFailure("MEDIA_RUNTIME_FAILED", failure_detail)
         raise RuntimeError("Media runtime operation failed")
     if action == "probe":
         result["ready"] = not result.get("missing") and not result.get("compute_error")

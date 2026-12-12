@@ -6,17 +6,17 @@ import { Feedback, QuietLoading } from '../../components/Feedback';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { imagePath, key, m, pageState, projectPath, type Item, type Page, type Volume } from './api';
 import { useManga, type Desk } from './useManga';
+import { MangaSetup, useMangaRuntime } from './MangaSetup';
 import { Compare } from './Compare';
 import { ScriptEditor } from './ScriptEditor';
 import { CreateDialog, DirectModeInfo, RunDialog, type Submission } from './DeskDialogs';
 import './desk.css';
 
-function Connection({ desk }: { desk: Desk }) {
+function Connection({ desk, refresh }: { desk: Desk; refresh(): void }) {
   return <div className="mg-empty panel">
     <Images size={38} strokeWidth={1.4} /><h2>{m('connect')}</h2>
-    <p>{desk.offline}</p><p>{m('setup')}</p>
-    <code>ainiee-manga webui --host-root "D:\AiNiee-Next-main\AiNiee-Next" --data-dir "D:\Manga\work" --port 8010</code>
-    <button className="primary-button" onClick={desk.reload}><RefreshCw size={16} />{m('retry')}</button>
+    <p>{desk.offline}</p>
+    <button className="primary-button" onClick={() => { refresh(); desk.reload(); }}><RefreshCw size={16} />{m('retry')}</button>
   </div>;
 }
 
@@ -42,7 +42,11 @@ type Draft = { page: Page; items: Item[] };
 type Filter = 'all' | 'issues' | 'pending' | 'done';
 
 export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) {
-  const desk = useManga(api, active);
+  const runtime = useMangaRuntime(api, active);
+  const desk = useManga(api, active && runtime.connected);
+  useEffect(() => {
+    if (active && desk.offline && runtime.data?.running && !runtime.loading) runtime.retry();
+  }, [active, desk.offline, runtime.data?.running]);
   const { volume, detail, worker, busy, caps } = desk;
   const { mode } = useTasks(api, active);
   const [creating, setCreating] = useState(false);
@@ -137,7 +141,9 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
           <CircleHelp size={15} />{m('direct.guide')}
         </button>
       </div>
-      {caps && <>
+      {runtime.data?.running && <button className="mg-tool" disabled={mode !== 'full' || busy || running || dirty || runtime.busy}
+        onClick={() => void runtime.perform('stop')}><Square size={13} />{m('runtime.stop')}</button>}
+      {runtime.connected && caps && <>
         {!!desk.projects.length && <select aria-label={m('project')} value={desk.id} disabled={busy || dirty}
           onChange={e => { choose(); setFilter('all'); desk.select(e.target.value); }}>
           {desk.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -161,9 +167,11 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
     {request && <RunDialog request={request} active={active} desk={desk} close={close} />}
     {desk.error && !creating && !request && <Feedback message={desk.error} />}
     {desk.loadError && <Feedback message={desk.loadError} retry={desk.reload} />}
-    {desk.offline && caps && <Feedback message={desk.offline} retry={desk.reload} />}
+    {runtime.connected && desk.offline && caps && <Feedback message={desk.offline} retry={desk.reload} />}
     {importing && <p role="status" className="mg-note">{importing}</p>}
-    {!caps ? desk.offline ? <Connection desk={desk} /> : <QuietLoading label={m('connect')} />
+    {runtime.connected && runtime.error && <Feedback message={runtime.error} retry={runtime.retry} />}
+    {!runtime.connected ? <MangaSetup runtime={runtime} readOnly={mode !== 'full'} />
+      : !caps ? desk.offline ? <Connection desk={desk} refresh={runtime.retry} /> : <QuietLoading label={m('connect')} />
       : !desk.id ? <div className="mg-empty panel"><BookPlus size={36} /><h2>{m('first')}</h2><p>{m('firstHint')}</p>{newProject}</div>
       : !volume || !project ? !desk.loadError && <QuietLoading label={m('project')} />
       : !page ? <div className="mg-empty panel"><span className="mg-album"><Images size={32} strokeWidth={1.55} /></span>

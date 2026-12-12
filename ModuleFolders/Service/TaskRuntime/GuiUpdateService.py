@@ -25,7 +25,7 @@ from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as conf
 from ModuleFolders.Infrastructure.Update.GuiSourceInstaller import install_source_archive
 from ModuleFolders.Infrastructure.Update.GuiUpdateManifest import (
     SCHEMA, DEV_RELEASE_TAG, DESKTOP_MANIFEST, WEB_MANIFEST, WEB_ASSET,
-    DESKTOP_PORTABLE, DESKTOP_INSTALLER,
+    DESKTOP_PORTABLE, DESKTOP_INSTALLER, MANGA_ASSET,
 )
 from ModuleFolders.Infrastructure.Update.GuiUpdateSources import (
     UPDATE_SOURCES, DOWNLOAD_HOSTS, cnb_download_url,
@@ -255,6 +255,23 @@ class GuiUpdateService:
         kind = self.installation_kind
         manifest_name = DESKTOP_MANIFEST if self.desktop else WEB_MANIFEST
         package_name = {"source": WEB_ASSET, "portable": DESKTOP_PORTABLE, "installer": DESKTOP_INSTALLER}[kind]
+        return self._release_package(release, channel, commit, manifest_name, package_name, source, mirror_head)
+
+    def manga_package(self, channel, source):
+        self._channel(channel)
+        self._source(source)
+        releases, error = self.updater._fetch_releases_safe(timeout=10)
+        if error:
+            raise GuiUpdateError("无法获取漫画扩展的发布信息，请检查网络。", 502)
+        release = self._release(releases, channel)
+        if not release:
+            raise GuiUpdateError("当前更新通道还没有可用版本。", 404)
+        package, reason = self._release_package(release, channel, None, WEB_MANIFEST, MANGA_ASSET, source)
+        if not package:
+            raise GuiUpdateError(reason, 404)
+        return package
+
+    def _release_package(self, release, channel, commit, manifest_name, package_name, source, mirror_head=False):
         assets = {row.get("name"): row for row in release.get("assets", []) if isinstance(row, dict)}
         if manifest_name not in assets or package_name not in assets:
             return None, "对应的更新包尚未发布，请稍后检查或前往项目发布页。"
@@ -265,7 +282,7 @@ class GuiUpdateService:
         built_commit = str(manifest.get("commit", "")).lower()
         if not _SHA.fullmatch(built_commit):
             raise GuiUpdateError("The update manifest is missing its source commit", 502)
-        if channel == "dev" and built_commit != commit:
+        if channel == "dev" and commit is not None and built_commit != commit:
             comparison = self._json(
                 f"https://api.github.com/repos/{UpdateManager.GITHUB_REPO}/compare/{built_commit}...{commit}?per_page=1"
             ) if mirror_head else None
@@ -411,6 +428,28 @@ class GuiUpdateService:
             state = self.jobs.status(state["job_id"])
         return {"cancel_requested": state["status"] in {"stopping", "stopped"}, "job": state}
 
+    def download_verified(self, artifact, source, work, cancel, report):
+        _cancelled(cancel)
+        destination = work / artifact["name"]
+        _progress(report, "downloading", message="正在下载更新包")
+        with self._open(artifact["url"], source=source) as response:
+            stream_response(response, str(destination), name="GUI update", cancel=cancel,
+                            max_bytes=artifact["size"], emit=lambda event: _progress(
+                                report, "downloading", event.get("downloaded_bytes", 0), event.get("total_bytes"), "正在下载更新包"))
+        _cancelled(cancel)
+        if destination.stat().st_size != artifact["size"]:
+            raise ValueError("Package size mismatch")
+        digest, completed = hashlib.sha256(), 0
+        with destination.open("rb") as reader:
+            for chunk in iter(lambda: reader.read(1024 * 1024), b""):
+                _cancelled(cancel)
+                digest.update(chunk)
+                completed += len(chunk)
+                _progress(report, "verifying", completed, artifact["size"], "正在校验更新包")
+        if digest.hexdigest() != artifact["sha256"]:
+            raise JobFailure("integrity_error", "更新包校验失败，未应用更新。请重新检查更新。")
+        return destination
+
     def _apply(self, record, cancel, report):
         artifact, target = record["artifact"], record["target"]
         source = record.get("source", "github")
@@ -423,25 +462,7 @@ class GuiUpdateService:
         work = Path(tempfile.mkdtemp(prefix="download-", dir=parent))
         retain = False
         try:
-            _cancelled(cancel)
-            destination = work / artifact["name"]
-            _progress(report, "downloading", message="正在下载更新包")
-            with self._open(artifact["url"], source=source) as response:
-                stream_response(response, str(destination), name="GUI update", cancel=cancel,
-                                max_bytes=artifact["size"], emit=lambda event: _progress(
-                                    report, "downloading", event.get("downloaded_bytes", 0), event.get("total_bytes"), "正在下载更新包"))
-            _cancelled(cancel)
-            if destination.stat().st_size != artifact["size"]:
-                raise ValueError("Package size mismatch")
-            digest, completed = hashlib.sha256(), 0
-            with destination.open("rb") as reader:
-                for chunk in iter(lambda: reader.read(1024 * 1024), b""):
-                    _cancelled(cancel)
-                    digest.update(chunk)
-                    completed += len(chunk)
-                    _progress(report, "verifying", completed, artifact["size"], "正在校验更新包")
-            if digest.hexdigest() != artifact["sha256"]:
-                raise JobFailure("integrity_error", "更新包校验失败，未应用更新。请重新检查更新。")
+            destination = self.download_verified(artifact, source, work, cancel, report)
             receipt = {"source": source, "sha256": artifact["sha256"], "version": target["version"], "commit": artifact["commit"]}
             _cancelled(cancel)
             if target["installation_kind"] == "source":
