@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, Download, FilePlus2, History, LoaderCircle, RefreshCw, RotateCcw, Sparkles, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Download, FilePlus2, History, LoaderCircle, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
 import { ApiClient } from '../api/client';
 import { useGlossary } from '../api/useGlossary';
 import type { RuleEntry, Rules } from '../api/glossaryContracts';
@@ -110,6 +110,7 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
     <header className="page-heading glossary-heading"><h1>{t('gui.glossary.title')}</h1>
       <div className="glossary-heading-actions"><button type="button" className="secondary-button" disabled={store.readonly || store.busy || store.dirty || removing} onClick={() => { setName(''); setNameAction('new'); }}><FilePlus2 size={16} />{t('gui.glossary.newProfile')}</button>
         <button type="button" className="secondary-button" disabled={store.readonly || store.busy || store.dirty || store.paused || removing} onClick={() => setExtractionOpen(true)}><Sparkles size={16} />{t('gui.extraction.shortTitle')}</button>
+        <button type="button" className="secondary-button" disabled={!store.snapshot || store.loading || removing} onClick={() => setShowRuleCheck(true)}><ShieldCheck size={16} />{t('gui.review.rulesCheck')}</button>
         <button type="button" className="secondary-button" disabled={toolsBlocked} onClick={() => setImporting(true)}><Upload size={16} />{t('gui.glossary.import')}</button>
         <details className="glossary-export"><summary className="secondary-button"><Download size={16} />{t('gui.glossary.export')}<ChevronDown size={14} /></summary>
           <div className="glossary-export-menu"><button type="button" disabled={readBlocked} onClick={() => void exportData('glossary')}>{t('gui.glossary.exportTerms')}</button>
@@ -136,8 +137,6 @@ export function Glossary({ api, active, animations = true }: { api: ApiClient; a
     </section>
     {store.error && <Feedback message={store.error} retry={store.dirty && !store.conflict ? () => void store.save() : undefined} />}
     {store.readonly && <p className="glossary-mode-hint">{t('gui.glossary.readonly')}</p>}
-    <div className="glossary-heading-actions"><button type="button" className="secondary-button"
-      disabled={!store.snapshot || store.loading || removing} onClick={() => setShowRuleCheck(true)}>{t('gui.review.rulesCheck')}</button></div>
     {active && showRuleCheck && <RuleCheckDialog api={api} active={active} name={store.selected} validate={store.validate}
       onClose={() => setShowRuleCheck(false)} />}
     <HorizontalTransition motion={extractionMotion} keepMounted views={[<div key="rules">

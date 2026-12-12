@@ -16,6 +16,7 @@ from zipfile import BadZipFile, ZipFile
 
 import requests
 
+from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Infrastructure.Update.GuiUpdateArchive import iter_member_paths
 from ModuleFolders.Service.TaskRuntime.activities import register_activity
 from ModuleFolders.Service.TaskRuntime.GuiUpdateService import (
@@ -28,6 +29,7 @@ from ModuleFolders.Service.TaskRuntime.jobs import (
     JobFailure,
 )
 from ModuleFolders.Service.TaskRuntime.processes import launch_options
+from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, environment_settings
 
 _MAX_PACKAGE = 16 * 1024**2
 _ROOT = Path(__file__).resolve().parents[2]
@@ -63,6 +65,9 @@ class MangaRuntime:
         self._lock = threading.RLock()
         self._process = None
         self._connection = None
+        self._routing = {}
+        self._cloud = False
+        self._profile = ""
         self._installing = False
 
     @staticmethod
@@ -86,6 +91,9 @@ class MangaRuntime:
             self._process.stdin.close()
             self._process.stdout.close()
             self._process = self._connection = None
+            self._routing = {}
+            self._cloud = False
+            self._profile = ""
         return self._process is not None
 
     def endpoint(self):
@@ -104,6 +112,7 @@ class MangaRuntime:
             return {
                 "installed": bool(installed), "version": installed[1].get("version", "") if installed else "",
                 "external": self.external(), "running": running and bool(self._connection),
+                "routing": self._routing,
                 "stopping": running and not self._connection, "installing": self._installing,
                 "channel": prefs["channel"], "source": prefs["source"], "directory": str(self.data),
             }
@@ -148,7 +157,28 @@ class MangaRuntime:
             with self._lock:
                 self._installing = False
 
-    def start(self):
+    def matches_profile(self):
+        with self._lock:
+            return not self._profile or self._profile == profiles.get_active_profile_name()
+
+    def enable_translation(self, body: TranslationSetup, caller):
+        with self._lock:
+            # Only a local review worker can be upgraded. Never interrupt a translation job.
+            if self.external() or not self._running() or not self._connection or self._cloud:
+                raise JobFailure("MANGA_BUSY", "请刷新漫画扩展状态。")
+            settings = ImageSettings(self.status())
+            translation = settings.resolve(body)
+            if body.save:
+                try:
+                    settings.save(body, translation, caller)
+                except OSError:
+                    raise JobFailure("MANGA_SAVE", "无法写入当前配置文件。") from None
+            if not self.stop():
+                raise JobFailure("MANGA_BUSY", "请等待漫画扩展停止后重试。")
+            self.start(translation=translation)
+            self._profile = settings.profile
+
+    def start(self, *, translation=None):
         with self._lock:
             self._ensure_idle()
             installed = self._installed()
@@ -162,9 +192,12 @@ class MangaRuntime:
             env = {k: v for k, v in os.environ.items() if k.upper() in {
                 "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA",
                 "APPDATA", "LANG", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
-                "AINIEE_MANGA_EDIT_KEY", "AINIEE_MANGA_VISION_KEY", "AINIEE_MANGA_VISION_MODEL",
             }}
             env["AINIEE_MANGA_TOKEN"] = token
+            if translation is None:
+                translation = environment_settings(os.environ)
+            if translation:
+                env.update(translation)
             flags = launch_options()
             if os.name == "nt":
                 flags["creationflags"] |= subprocess.CREATE_NO_WINDOW
@@ -174,13 +207,16 @@ class MangaRuntime:
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **flags,
             )
             ready = queue.Queue(maxsize=1)
-            reader = threading.Thread(target=lambda: ready.put(process.stdout.readline(64)), daemon=True)
+            reader = threading.Thread(target=lambda: ready.put(process.stdout.readline(2048)), daemon=True)
             reader.start()
             try:
-                port = int(ready.get(timeout=20))
+                startup = json.loads(ready.get(timeout=20))
+                port = int(startup["port"])
                 if not 0 < port < 65536 or process.poll() is not None:
                     raise ValueError("Invalid startup response")
-            except (ValueError, queue.Empty):
+                if startup["ready"] is not bool(translation):
+                    raise ValueError("Unexpected worker configuration")
+            except (TypeError, KeyError, ValueError, queue.Empty):
                 process.kill()
                 process.wait()
                 process.stdin.close()
@@ -188,6 +224,10 @@ class MangaRuntime:
                 raise JobFailure("MANGA_START", "扩展未能启动，请检查主程序依赖和工程目录权限。") from None
             self._process = process
             self._connection = token, str(port)
+            self._routing = {role.lower(): {"url": env[f"AINIEE_MANGA_{role}_URL"],
+                                            "model": env[f"AINIEE_MANGA_{role}_MODEL"]}
+                             for role in ("VISION", "EDIT")} if translation else {}
+            self._cloud = startup.get("ready") is True
 
     def active(self):
         with self._lock:

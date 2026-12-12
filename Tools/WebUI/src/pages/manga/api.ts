@@ -34,7 +34,7 @@ export interface Job {
   finished: number; calls: number; max_calls: number; error: string | null;
 }
 interface JobDetail extends Job {
-  results: Record<string, { state: string; issues?: string[]; qa_passed?: boolean }>;
+  results: Record<string, { state: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
   reports: { page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
   cancel_requested: boolean;
 }
@@ -80,7 +80,12 @@ export function mangaClient(api: ApiClient) {
     return api.request<T>(path, { method, body, timeout: body instanceof Blob ? 180000 : 30000, observeErrors: false });
   }
   const edit = (revision: number) => ({ expected_revision: revision, client_edit_id: key() });
-  const upload = (project: Project, file: File) => send<{ id: string }>(projectPath(project.id) + '/assets', file);
+  const upload = (project: Project, file: File | string) => {
+    const path = projectPath(project.id) + '/assets';
+    return typeof file === 'string'
+      ? api.request<{ id: string }>(path + '/from-path', { method: 'POST', body: { path: file }, timeout: 180000, observeErrors: false })
+      : send<{ id: string }>(path, file);
+  };
   const pagePath = (project: Project, page: Page) => projectPath(project.id) + '/pages/' + encodeURIComponent(page.id);
   return {
     async connect(signal: AbortSignal) {
@@ -98,7 +103,7 @@ export function mangaClient(api: ApiClient) {
     },
     create: (name: string, source_language: string, target_language: string) =>
       send<Project>(base + '/projects', { name, source_language, target_language }),
-    async append(project: Project, files: File[], progress: (n: number) => void) {
+    async append(project: Project, files: (File | string)[], progress: (n: number) => void) {
       const ids: string[] = [];
       for (const file of files) {
         ids.push((await upload(project, file)).id);
@@ -112,12 +117,6 @@ export function mangaClient(api: ApiClient) {
       return send(pagePath(project, page) + '/script', {
         ...edit(page.revision), script: buildScript(page, items), unlock_item_ids: unlock.map(item => item.item_id),
       }, 'PUT');
-    },
-    async addCandidate(project: Project, page: Page, file: File) {
-      const asset = await upload(project, file);
-      return send(pagePath(project, page) + '/candidates', {
-        ...edit(page.revision), asset_id: asset.id, script_revision: page.script_revision, script_hash: page.script_hash,
-      });
     },
     accept: (project: Project, page: Page, id: string) => send(pagePath(project, page) + '/candidates:accept',
       { ...edit(page.revision), candidate_id: id }),

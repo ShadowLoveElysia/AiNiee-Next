@@ -6,19 +6,25 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from starlette.concurrency import run_in_threadpool
 
+from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
+from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Service.TaskRuntime.jobs import (
     JobConflict,
     JobFailure,
     get_job_manager,
 )
+from ModuleFolders.Service.TaskRuntime.local_images import ImageTooLarge, read_local_image
 from Tools.APIServer.comic_runtime import runtime
+from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup
 
 router = APIRouter(prefix="/api/comic/v1", include_in_schema=False)
 _ID = r"[a-zA-Z0-9_-]{1,128}"
 _PROJECT = f"projects/{_ID}"
 _PAGE = f"{_PROJECT}/pages/{_ID}"
+_IMAGE_LIMIT = 64 * 1024**2
 _ROUTES = {
     "GET": re.compile(
         rf"health|capabilities|bootstrap|events|assets/{_ID}/(?:working|thumbnail)|"
@@ -63,7 +69,7 @@ class _ForwardStream(StreamingResponse):
 async def _body(request, binary):
     if request.method == "GET":
         return None
-    limit = (64 if binary else 8) * 1024 * 1024
+    limit = _IMAGE_LIMIT if binary else 8 * 1024**2
     data = bytearray()
     async for part in request.stream():
         if len(data) + len(part) > limit:
@@ -75,7 +81,7 @@ async def _body(request, binary):
 def _local_session(request: Request):
     from Tools.APIServer import application as host
 
-    if (not host._has_valid_web_session(request)
+    if (is_mcp_request(request) or not host._has_valid_web_session(request)
             or not request.client or not host._is_loopback_bind_host(request.client.host)
             or not host._is_loopback_bind_host(host._request_bind_host(request))):
         raise _unavailable("MANGA_LOCAL_ONLY", 403)
@@ -96,6 +102,36 @@ class RuntimeRequest(BaseModel):
 def runtime_status(request: Request):
     _local_session(request)
     return runtime.status()
+
+
+@router.get("/runtime/translation")
+def translation_options(request: Request):
+    _local_session(request)
+    try:
+        settings = ImageSettings(runtime.status())
+        return JSONResponse(settings.options, headers={"Cache-Control": "no-store"})
+    except JobFailure as exc:
+        raise _unavailable(exc.code, 409) from None
+    except (OSError, ValueError):
+        raise _unavailable("MANGA_PROVIDER", 409) from None
+
+
+@router.post("/runtime/translation")
+def configure_translation(request: Request, body: TranslationSetup):
+    from Tools.APIServer import application as host
+
+    _local_session(request)
+    if not body.confirmed:
+        raise HTTPException(403, "Confirmation required")
+    try:
+        runtime.enable_translation(body, host._caller_context(request))
+        return runtime.status()
+    except JobFailure as exc:
+        raise HTTPException(409, {"code": exc.code, "message": exc.public_message}) from None
+    except (profiles.ConfigConflictError, ValueError):
+        raise _unavailable("MANGA_PROVIDER", 409) from None
+    except OSError:
+        raise _unavailable("MANGA_START") from None
 
 
 @router.post("/runtime/{action}")
@@ -124,11 +160,39 @@ def runtime_action(request: Request, action: Literal["install", "start", "stop"]
         raise _unavailable("MANGA_START") from None
 
 
+class ImageSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=32767)
+
+
+@router.post("/projects/{project_id}/assets/from-path")
+async def import_image(request: Request, project_id: str, body: ImageSelection):
+    _local_session(request)
+    if not re.fullmatch(_ID, project_id):
+        raise HTTPException(404, "Unknown project")
+    try:
+        image = await run_in_threadpool(read_local_image, body.path, {".png", ".jpg", ".jpeg", ".webp"}, _IMAGE_LIMIT)
+        if not image:
+            raise ValueError("Empty file")
+    except ImageTooLarge:
+        raise HTTPException(413, {"code": "MANGA_IMAGE_LIMIT", "message": "Image exceeds size limit"}) from None
+    except (OSError, ValueError, RuntimeError):
+        raise HTTPException(422, {"code": "MANGA_IMAGE_PATH", "message": "Select a local image"}) from None
+    return await _forward(request, f"projects/{project_id}/assets", image)
+
+
 @router.api_route("/{path:path}", methods=list(_ROUTES))
 async def forward(request: Request, path: str):
     if not _ROUTES[request.method].fullmatch(path):
         raise HTTPException(404, "Unknown workbench operation")
     _local_session(request)
+    return await _forward(request, path)
+
+
+async def _forward(request: Request, path: str, image: bytes | None = None):
+    if request.method == "POST" and path.endswith("/jobs"):
+        if not await run_in_threadpool(runtime.matches_profile):
+            raise _unavailable("MANGA_PROFILE_CHANGED", 409)
     token, port = runtime.endpoint()
     if (len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token
             or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535):
@@ -136,7 +200,7 @@ async def forward(request: Request, path: str):
 
     events = path.split("/")[-1] == "events"
     binary = path.endswith("/assets")
-    content = await _body(request, binary)
+    content = image if image is not None else await _body(request, binary)
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}
     if content:
         headers["Content-Type"] = "application/octet-stream" if binary else "application/json"

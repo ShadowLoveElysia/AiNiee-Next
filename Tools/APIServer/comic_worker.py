@@ -1,5 +1,6 @@
 """Local child process. Only the worker imports the downloaded extension."""
 
+import json
 import os
 import socket
 import sys
@@ -7,9 +8,25 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep
+from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 import uvicorn
+
+
+def _configure_provider(providers, version):
+    vision = os.environ["AINIEE_MANGA_VISION_URL"]
+    edit = os.environ["AINIEE_MANGA_EDIT_URL"]
+    model = os.environ["AINIEE_MANGA_EDIT_MODEL"]
+    # The original 0.4.0 wheel read module constants. Bind them before pipeline imports its cache keys.
+    if version == "0.4.0" and hasattr(providers, "_ORIGIN"):
+        url = urlsplit(edit)
+        providers._ORIGIN = f"{url.scheme}://{url.netloc}"
+        providers._VISION_URL, providers._EDIT_URL, providers._EDIT_MODEL = vision, edit, model
+        providers.VISION_VERSION = f"chat/completions:transcribe-v1:{vision}"
+        providers.EDIT_VERSION = f"images/edits:script-v1:{edit}:{model}"
+    if (providers._VISION_URL, providers._EDIT_URL, providers._EDIT_MODEL) != (vision, edit, model):
+        raise RuntimeError("The manga extension did not accept the requested endpoints")
 
 
 def main():
@@ -20,12 +37,16 @@ def main():
                 if name.startswith("ainiee_manga/") and name.endswith(".py"):
                     package.extract(name, directory)
         sys.path.insert(0, directory)
+        from ainiee_manga import __version__, providers
+
+        model = os.environ.get("AINIEE_MANGA_VISION_MODEL")
+        if model:
+            _configure_provider(providers, __version__)
         from ainiee_manga.api import create_app
         from ainiee_manga.desk import WebExecution
 
         execution = None
-        model = os.environ.get("AINIEE_MANGA_VISION_MODEL")
-        if model and os.environ.get("AINIEE_MANGA_VISION_KEY") and os.environ.get("AINIEE_MANGA_EDIT_KEY"):
+        if model:
             os.environ["AINIEE_MANGA_MANAGED_ROOT"] = str(Path.cwd().resolve())
             execution = WebExecution(host_root=Path.cwd(), vision_model=model)
         app = create_app(data, os.environ.pop("AINIEE_MANGA_TOKEN"), execution=execution)
@@ -38,7 +59,7 @@ def main():
                 if not service.is_alive():
                     return 1
                 sleep(0.04)
-            print(channel.getsockname()[1], flush=True)
+            print(json.dumps({"port": channel.getsockname()[1], "ready": execution is not None}), flush=True)
             # Closing the control pipe also shuts down a worker whose parent has crashed.
             sys.stdin.buffer.read(1)
             server.should_exit = True

@@ -1,10 +1,10 @@
 import { useRef, useState, type PointerEvent } from 'react';
-import { ImagePlus, Minus, Plus, Scan, SquareDashedMousePointer } from 'lucide-react';
+import { Minus, Plus, SquareDashedMousePointer } from 'lucide-react';
 import { imagePath, m, type Box, type Candidate, type Item, type Page } from './api';
 
 interface Props {
-  page: Page; candidate?: Candidate; items: Item[]; selected: string; editable: boolean;
-  onSelect(id: string): void; add(box: Box): void; upload(): void; canUpload: boolean;
+  page: Page; candidate?: Candidate; items: Item[]; selected: string; editable: boolean; proofing: boolean;
+  onSelect(id: string): void; add(box: Box): void;
 }
 
 function overlay([x, y, right, bottom]: Box, page: Page) {
@@ -26,8 +26,9 @@ function Artwork({ id, label }: { id: string; label: string }) {
     : <img draggable={false} alt={label} src={imagePath(id)} onError={() => setError(true)} />;
 }
 
-export function Compare({ page, candidate, items, selected, onSelect, editable, add, upload, canUpload }: Props) {
-  const [mode, setMode] = useState<'both' | 'source' | 'result'>('both');
+export function Compare({ page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
+  const [view, setMode] = useState<'both' | 'source' | 'result'>('both');
+  const mode = candidate ? view : 'source';
   const [zoom, setZoom] = useState(100);
   const [drawing, setDrawing] = useState(false);
   const start = useRef<[number, number] | undefined>(undefined);
@@ -43,13 +44,13 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
   function reset() { start.current = undefined; setPreview(undefined); }
   return <section className="mg-compare">
     <div className="mg-tools">
-      <div className="mg-tabs">
+      {candidate && <div className="mg-tabs">
         {(['both', 'source', 'result'] as const).map(id => <button key={id} aria-pressed={mode === id}
           onClick={() => { setMode(id); setDrawing(false); reset(); }}>{m(id)}</button>)}
-      </div>
-      <button className="mg-tool" disabled={!editable} aria-pressed={draw} title={m('draw')}
+      </div>}
+      {proofing && <button className="mg-tool" disabled={!editable} aria-pressed={draw} title={m('draw')}
         onClick={() => { setDrawing(!draw); reset(); if (mode === 'result') setMode('source'); }}>
-        <SquareDashedMousePointer size={16} />{m('draw')}</button>
+        <SquareDashedMousePointer size={16} />{m('draw')}</button>}
       <div className="mg-zoom">
         <button aria-label={m('smaller')} disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><Minus size={15} /></button>
         <button title={m('fit')} onClick={() => setZoom(100)}>{zoom}%</button>
@@ -57,7 +58,8 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
       </div>
     </div>
     <div className="mg-scroll">
-      <div className="mg-sheets" style={{ width: zoom + '%' }}>
+      <div className="mg-sheets" style={{ width: zoom + '%',
+        maxWidth: mode === 'both' ? undefined : `calc((100cqh - 66px) * ${width / height * zoom / 100} + 32px)` }}>
         {mode !== 'result' && <div className="mg-sheet">
           <div className="mg-caption"><span>{m('source')}</span><span>{width} × {height}</span></div>
           <div className={'mg-paper' + (draw ? ' drawing' : '')} style={{ aspectRatio: width + '/' + height }}
@@ -81,17 +83,14 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
             {draw && preview && <div className="mg-box preview" style={overlay(preview, page)} />}
           </div>
         </div>}
-        {mode !== 'source' && <div className="mg-sheet">
-          <div className="mg-caption"><span>{m('result')}</span><span>{candidate && m(candidate.status === 'stale' ? 'outdated' : candidate.status === 'accepted' ? 'accepted' : 'review')}</span></div>
-          {candidate ? <div className="mg-paper" style={{ aspectRatio: width + '/' + height }}>
+        {candidate && mode !== 'source' && <div className="mg-sheet">
+          <div className="mg-caption"><span>{m('result')}</span><span>{m(candidate.status === 'stale' ? 'outdated' : candidate.status === 'accepted' ? 'accepted' : 'review')}</span></div>
+          <div className="mg-paper" style={{ aspectRatio: width + '/' + height }}>
             <Artwork key={candidate.asset_id} id={candidate.asset_id} label={m('result')} />
-          </div> : <div className="mg-placeholder" style={{ aspectRatio: width + '/' + height }}>
-            <Scan size={28} strokeWidth={1.5} /><strong>{m('noResult')}</strong>
-            {canUpload && <button className="secondary-button mg-pick" onClick={upload}><ImagePlus size={17} strokeWidth={1.75} />{m('upload')}</button>}
-          </div>}
+          </div>
         </div>}
       </div>
     </div>
-    <div className="mg-footnote">{draw ? m('drawHint') : m('sourceHint')}</div>
+    {(draw || items.length > 0) && <div className="mg-footnote">{draw ? m('drawHint') : m('sourceHint')}</div>}
   </section>;
 }

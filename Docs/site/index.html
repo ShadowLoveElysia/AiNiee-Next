@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AiNiee-Next · 开源 AI 翻译工作台</title>
+  <meta name="description" content="AiNiee-Next 是一款开源 AI 翻译工具，面向小说、电子书、游戏、漫画与音视频。管理跨卷术语、批量翻译、断点续翻和逐句校对。">
+  <link rel="icon" href="./logo.jpg">
+  <link rel="preload" as="image" href="./latin.webp">
+  <link rel="stylesheet" href="./site.css">
+  <script src="./site.mjs" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.25.8-.56v-2.19c-3.24.71-3.92-1.37-3.92-1.37-.53-1.35-1.3-1.71-1.3-1.71-1.07-.73.08-.71.08-.71 1.18.08 1.8 1.21 1.8 1.21 1.04 1.79 2.73 1.27 3.4.97.1-.76.4-1.28.74-1.57-2.58-.29-5.3-1.29-5.3-5.74 0-1.27.45-2.31 1.21-3.13-.12-.3-.52-1.48.12-3.08 0 0 .98-.32 3.2 1.19A11 11 0 0 1 12 6.22c.99 0 1.98.13 2.91.39 2.22-1.51 3.2-1.19 3.2-1.19.64 1.6.24 2.78.12 3.08.76.82 1.21 1.86 1.21 3.13 0 4.46-2.72 5.44-5.31 5.73.42.37.79 1.07.79 2.15v3.23c0 .31.21.67.81.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.9 13A9.3 9.3 0 1 1 11 3.1 7.4 7.4 0 0 0 20.9 13Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 4.6 10.5 3.4V11H2zm9.7-1.3L22 1.8V11H11.7zM2 12.2h8.5v7.6L2 18.6zm9.7 0H22v9.3l-10.3-1.6z"/></symbol>
+    <symbol id="mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16.7 1c.2 2.1-1.7 5-4.7 5 .1-2.4 2-4.8 4.7-5Zm3.9 7a5.1 5.1 0 0 0 .6 9c-.8 2.2-2.7 5.7-4.6 5.7-1.5 0-2.1-.9-4.1-.9s-2.8 1-4 1C6 22.8 2.6 17 2.8 12c.2-3.7 2.6-6 5.6-6 1.9 0 3.2 1.1 4.1 1.1 1.1 0 2.5-1.1 4.5-1.1 1.6.1 2.8.8 3.6 2Z"/></symbol>
+    <symbol id="linux" viewBox="0 0 24 24"><g fill="currentColor" stroke="none" fill-rule="evenodd"><path d="M7.2 7.6C7 3.1 8.6 1 11.9 1s5.1 2.2 4.9 6.5c0 2.7 3.9 5.5 3.9 10.3 0 3.5-4 4.4-8.7 4.4s-8.7-.9-8.7-4.4c0-4.8 3.9-7.4 3.9-10.2Zm2.1 3.2c-3 5-4.5 10 2.7 10s5.3-5 2.7-10l-2.7 1.3zM8.7 7a1.44 2 0 1 0 2.88 0 1.44 2 0 1 0-2.88 0m3.75 0a1.44 2 0 1 0 2.88 0 1.44 2 0 1 0-2.88 0M9.5 9.5l2.5 1.3 2.5-1.3-2.5-1z"/><circle cx="10.4" cy="7.3" r=".7"/><circle cx="13.6" cy="7.3" r=".7"/><path d="M5 16.5 1.7 20q-.8 1.6 2.2 2.1l4.3.8Q11 21.4 5 16.5Zm14 0 3.3 3.5q.8 1.6-2.2 2.1l-4.3.8Q13 21.4 19 16.5Z"/></g></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zm8 0h4v16h-4z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.5 20 12 6 20.5Z"/></symbol>
+    <symbol id="mark" viewBox="0 0 32 32"><g fill="currentColor" stroke="none"><path d="M1 26 12 5h7L8 26ZM11 26 21 7l10 19h-7l-3.2-6.3L17.6 26Z"/></g></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="AiNiee-Next 首页"><i data-icon="mark"></i>AiNiee-Next</a>
+      <nav aria-label="主导航" id="navigation">
+        <a href="#features">功能演示</a>
+        <a href="#scenes">应用场景</a>
+        <a href="#faq">常见问题</a>
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next#文档与-wiki" target="_blank" rel="noopener">文档 <i data-icon="out"></i></a>
+      </nav>
+      <div class="tools">
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next" target="_blank" rel="noopener" class="repo" aria-label="访问 GitHub 仓库"><i data-icon="github"></i><span>GitHub</span></a>
+        <button class="header-download" data-download>下载 <i data-icon="down"></i></button>
+        <button id="toggle" class="icon-btn" aria-label="切换导航" aria-expanded="false" aria-controls="navigation"><i data-icon="menu"></i></button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" id="home" aria-label="AiNiee-Next 开源 AI 翻译工具">
+      <div class="art" aria-hidden="true">
+        <div class="light"></div>
+        <div class="type">
+          <img class="latin" src="./latin.webp" width="1440" height="1440" alt="" fetchpriority="high">
+          <img class="han" src="./han.webp" width="1440" height="1440" alt="">
+        </div>
+        <div class="dust"></div>
+        <div class="grain"></div>
+      </div>
+      <h1>AiNiee-Next</h1>
+      <div class="actions">
+        <button data-download>下载桌面版 <i data-icon="down"></i></button>
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/blob/main/Docs/README_QUICK_START.md" target="_blank" rel="noopener">快速上手 <i data-icon="out"></i></a>
+        <a href="#features">探索功能 <i data-icon="chev"></i></a>
+      </div>
+      <button id="motion" class="icon-btn" aria-label="暂停背景动画"><i data-icon="pause"></i></button>
+    </section>
+
+    <section class="wrap block" id="features">
+      <h2>为小说、游戏、漫画与音视频<br>打造的开源 AI 翻译工作台</h2>
+      <div class="stage">
+        <div class="feature-list" aria-label="选择功能演示">
+          <button data-example="names" aria-pressed="true">角色设定</button>
+          <button data-example="format" aria-pressed="false">格式保护</button>
+          <button data-example="resume" aria-pressed="false">断点续翻</button>
+          <button data-example="review" aria-pressed="false">逐句校对</button>
+        </div>
+        <div class="example-body" aria-live="polite">
+          <div data-panel="names">
+            <div class="row"><strong>按卷管理人物称呼</strong><button class="switch" data-try>切换到第 3 卷 <i data-icon="arrow"></i></button></div>
+            <p id="volume">第 1 卷 · 海边的初遇</p>
+            <div class="quote" lang="ja">「<mark>アキ</mark>、もうすぐ電車が来るよ。」</div>
+            <div class="translation">“<mark id="alias">小秋</mark>，电车快到了。”</div>
+            <div class="hint" id="role">青梅竹马之间使用昵称。后续卷册的身份变化不会改动本卷设定。</div>
+          </div>
+          <div data-panel="format" hidden>
+            <div class="row"><strong>保留游戏脚本中的变量和换行</strong><button class="switch" data-try>查看保护标记</button></div>
+            <p>台词 042 · 玩家名称与换行</p>
+            <div class="quote" lang="en">Hey, <mark>{player}</mark>!<mark>\n</mark>Here comes our train.</div>
+            <div class="translation">嗨，<mark>{player}</mark>！<mark>\n</mark>我们的电车来了。</div>
+            <div class="hint">游戏运行时会把 {player} 换成玩家名，并在 \n 处换行。</div>
+          </div>
+          <div data-panel="resume" hidden>
+            <div class="row"><strong>从已保存的进度继续</strong><button class="switch" data-try>模拟恢复</button></div>
+            <p>海岸线上的来信.epub</p>
+            <div class="translation" id="percent">已暂停 · 68 / 100 段</div>
+            <progress max="100" value="68"></progress>
+            <div class="hint" id="cache">前 68 段已存入项目缓存。恢复任务时从第 69 段继续。</div>
+          </div>
+          <div data-panel="review" hidden>
+            <div class="row"><strong>对照原文，逐句审阅</strong><button class="switch" data-try>采纳建议</button></div>
+            <p lang="ja">潮風がカーテンを揺らした。</p>
+            <div class="translation" id="revision">海风使窗帘摇动了。</div>
+            <div class="quote">润色建议　<mark>海风吹动了窗帘。</mark></div>
+            <div class="hint">每条建议都可以单独采纳或拒绝。已采纳的修改也能撤销。</div>
+          </div>
+          </div>
+      </div>
+      <p class="caption">交互示例使用预设译文，无需连接模型。</p>
+    </section>
+
+    <section id="scenes" class="wrap block">
+      <h2>应用场景</h2>
+      <div class="stories">
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/blob/main/Docs/TRANSLATION_WORKFLOW_GUIDE.md">
+          <div><h3>小说与电子书</h3><p>按作品管理术语和角色，把译文写回原书，保留章节和目录。导出 EPUB 时可选择双语排版。</p>
+          <span>翻译与校对指南 <i data-icon="chev"></i></span></div>
+          <img src="./book.webp" width="900" height="900" alt="" loading="lazy">
+        </a>
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/tree/main/Tools/StevExtraction">
+          <div><h3>游戏本地化</h3><p>提取对白和选项，按角色设置语气。译后检查占位符、行号与漏译。</p><span>游戏文本提取 <i data-icon="chev"></i></span></div>
+          <img src="./brackets.webp" width="900" height="900" alt="" loading="lazy">
+        </a>
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/blob/main/Docs/MANGA_RETIREMENT.md">
+          <div><h3>漫画翻译</h3><p>按需安装漫画扩展。框选文字、对照译图，逐页核对后导出 CBZ。</p><span>漫画扩展指南 <i data-icon="chev"></i></span></div>
+          <img src="./panels.webp" width="900" height="900" alt="" loading="lazy">
+        </a>
+        <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/blob/main/ModuleFolders/Media/README.md">
+          <div><h3>音视频与实时字幕</h3><p>只听指定应用的声音，实时显示双语字幕。也能识别本地视频、整理时间轴并封装字幕。</p><span>媒体环境配置 <i data-icon="chev"></i></span></div>
+          <img src="./wave.webp" width="900" height="900" alt="" loading="lazy">
+        </a>
+      </div>
+    </section>
+    <section id="faq" class="wrap block questions">
+      <div><h2>常见问题</h2>
+        <a class="more" href="https://github.com/ShadowLoveElysia/AiNiee-Next/issues">在 GitHub 提问 <i data-icon="out"></i></a>
+      </div>
+      <div class="answers">
+        <details open><summary>软件免费吗？翻译需要付费吗？</summary><p>AiNiee-Next 采用 AGPL-3.0 协议开源，可免费下载和使用。接入在线模型时，费用由所选服务商按用量收取。也可以接入自己部署的本地模型。</p></details>
+        <details><summary>支持哪些模型？</summary><p>可以配置 OpenAI 兼容接口、DeepSeek、Anthropic、Google 等在线服务，也可以选择 Sakura 或其他本地接口。漫画识别和图像编辑需要支持对应能力的模型。</p></details>
+        <details><summary>我的文件会发送到哪里？</summary><p>翻译请求由你的客户端发往所配置的模型服务。处理保密内容时，建议选用本地模型，并检查各个处理步骤的服务配置。漫画云端一键直出会发送图像，部分服务可能保留内容用于训练或添加隐形水印，不适合保密稿件。</p></details>
+        <details><summary>首次使用要安装哪些组件？</summary><p>桌面安装包已包含基础运行环境。翻译普通文本、电子书和字幕文件时，配置模型即可。漫画扩展和实时语音识别依赖可以在需要时单独下载、手动启用。</p></details>
+        <details><summary>可以批量处理或接入自己的工作流吗？</summary><p>可以。使用任务队列、定时任务和目录监听安排批量翻译，也能通过 CLI、MCP 或 Skills 连接脚本与外部 AI 客户端。<a href="https://github.com/ShadowLoveElysia/AiNiee-Next#命令行常用操作">查看命令行示例</a></p></details>
+      </div>
+    </section>
+    <section class="outro wrap">
+      <h2>下载 AiNiee-Next</h2>
+      <div class="platforms">
+        <button data-download="windows"><i data-icon="win"></i>Windows</button>
+        <button data-download="macos"><i data-icon="mac"></i>macOS</button>
+        <button data-download="linux"><i data-icon="linux"></i>Linux</button>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#home"><i data-icon="mark"></i>AiNiee-Next</a>
+    <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/blob/main/LICENSE">AGPL-3.0</a>
+    <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/releases">更新日志</a>
+    <a href="https://github.com/ShadowLoveElysia/AiNiee-Next">GitHub</a>
+    <a href="https://cnb.cool/ainiee-next/ainiee-next/-/releases">CNB</a>
+    <button id="theme" class="icon-btn" aria-label="切换到浅色模式"><i data-icon="sun"></i></button>
+  </footer>
+  <dialog id="downloads" aria-labelledby="download-title">
+    <div class="row"><h2 id="download-title">下载 AiNiee-Next</h2><button class="icon-btn" aria-label="关闭" id="dismiss"><i data-icon="close"></i></button></div>
+    <p>选择系统与安装方式</p>
+    <div class="os-list">
+      <button data-os="windows"><i data-icon="win"></i>Windows</button>
+      <button data-os="macos"><i data-icon="mac"></i>macOS</button>
+      <button data-os="linux"><i data-icon="linux"></i>Linux</button>
+    </div>
+    <div id="packages" aria-live="polite"></div>
+    <div class="sources">
+      <a href="https://github.com/ShadowLoveElysia/AiNiee-Next/releases/latest">GitHub 正式版 <i data-icon="out"></i></a>
+      <a href="https://cnb.cool/ainiee-next/ainiee-next/-/releases">CNB 国内镜像 <i data-icon="out"></i></a>
+    </div>
+  </dialog>
+</body>
+</html>

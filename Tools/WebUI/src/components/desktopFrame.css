@@ -37,8 +37,6 @@ html[data-platform="tauri"] body, html[data-platform="tauri"] #root { height: 10
 .desktop-control-error { max-width: 240px; padding: 0 12px; font-size: 12px; color: var(--danger); }
 .desktop-content { flex: 1; min-height: 0; position: relative; overflow: hidden; contain: layout paint; }
 .desktop-content .app-shell { height: 100%; min-height: 100%; }
-.desktop-content .app-shell:not(.has-fixed-sidebar) { transition: padding-left 170ms ease; }
-.desktop-content .app-shell:has(.sidebar[data-mode="auto"].is-open) { padding-left: 216px; }
 .desktop-content .app-shell:not(.has-fixed-sidebar) :is(.live-page, .automation-page) { margin-left: auto; }
 .desktop-content #main-content, .desktop-content .page-viewport, .desktop-content .live-prompter { height: 100%; }
 html[data-platform="tauri"] dialog { max-height: calc(100dvh - var(--desktop-gutter) * 2 - var(--desktop-titlebar-height) - 32px); }

@@ -3,11 +3,12 @@ from io import BytesIO
 from functools import lru_cache
 import hashlib
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 import re
-import stat
 import tempfile
 import warnings
+
+from .local_images import ImageTooLarge, read_local_image
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -107,26 +108,8 @@ def store_logo(data):
 
 
 def import_logo_path(value):
-    if "\x00" in value or value.replace("/", "\\").startswith(("\\\\", "\\??\\")):
-        raise ValueError("Choose a local image file")
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        path = PROJECT_ROOT / path
-    if path.suffix.lower() not in _IMAGE_EXTENSIONS or (os.name == "nt" and PureWindowsPath(path).is_reserved()):
-        raise ValueError("Choose a supported image file")
-    if any(part.is_symlink() or getattr(part, "is_junction", lambda: False)() for part in (path, *path.parents)):
-        raise ValueError("Choose a regular local image file")
-    metadata = path.stat()
-    if not stat.S_ISREG(metadata.st_mode):
-        raise ValueError("Choose a regular image file")
-    if metadata.st_size > MAX_LOGO_BYTES:
-        raise LogoTooLarge("Logo exceeds the 2 MB limit")
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
     try:
-        opened = os.fstat(descriptor)
-        if not stat.S_ISREG(opened.st_mode) or (opened.st_ino, opened.st_dev) != (metadata.st_ino, metadata.st_dev):
-            raise ValueError("Image file changed; select it again")
-        with os.fdopen(descriptor, "rb", closefd=False) as source:
-            return store_logo(source.read(MAX_LOGO_BYTES + 1))
-    finally:
-        os.close(descriptor)
+        data = read_local_image(value, _IMAGE_EXTENSIONS, MAX_LOGO_BYTES)
+    except ImageTooLarge:
+        raise LogoTooLarge("Logo exceeds the 2 MB limit") from None
+    return store_logo(data)

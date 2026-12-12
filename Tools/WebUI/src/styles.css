@@ -64,6 +64,10 @@ strong { font-weight: 550; }
 .muted { color: var(--muted); }
 .app-shell { min-height: 100dvh; padding-left: 64px; }
 .app-shell.has-fixed-sidebar { padding-left: 216px; }
+.desktop-content .app-shell:not(.has-fixed-sidebar),
+.app-shell:has(.page-slot.is-current:is([data-page="manga"], [data-page="glossary"])):not(.has-fixed-sidebar) { transition: padding-left 170ms ease; }
+.desktop-content .app-shell:has(.sidebar[data-mode="auto"].is-open),
+.app-shell:has(.page-slot.is-current:is([data-page="manga"], [data-page="glossary"])):has(.sidebar.is-open) { padding-left: 216px; }
 .sidebar { width: 64px; position: fixed; inset: 0 auto 0 0; z-index: 10; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border-right: 1px solid var(--border); transition: width 170ms ease, box-shadow 170ms ease; }
 .sidebar.is-open { width: 216px; box-shadow: 10px 0 28px #493b4208; }
 .brand { display: flex; align-items: center; height: 108px; gap: 14px; padding: 0 15px; flex-shrink: 0; white-space: nowrap; }

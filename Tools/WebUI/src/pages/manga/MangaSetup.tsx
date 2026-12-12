@@ -6,10 +6,12 @@ import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
 import { base, m, problem } from './api';
 
+export type Routing = Partial<Record<'vision' | 'edit', { url: string; model: string }>>;
+
 interface Runtime {
   channel: 'stable' | 'beta' | 'dev'; source: 'github' | 'cnb';
   installed: boolean; running: boolean; stopping: boolean; installing: boolean; external: boolean;
-  version: string; directory: string;
+  version: string; directory: string; routing?: Routing;
 }
 
 const path = base + '/runtime';
