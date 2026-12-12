@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -102,6 +104,45 @@ def _complete(release, assets):
     return all(remote.get(name) == size for name, (_, size) in assets.items())
 
 
+class _UploadStream:
+    def __init__(self, stream, name, size):
+        self.stream, self.name, self.size = stream, name, size
+        self.last_report = time.monotonic()
+
+    def seek(self, position):
+        self.stream.seek(position)
+        print(f"Sending {self.name} ({self.size} bytes)", flush=True)
+
+    def read(self, length=-1):
+        chunk = self.stream.read(length)
+        now = time.monotonic()
+        if now - self.last_report >= 30:
+            print(f"{self.name}: {self.stream.tell()} / {self.size} bytes read", flush=True)
+            self.last_report = now
+        return chunk
+
+
+def _upload_asset(release_path, token, name, path, size, session):
+    with (requests.Session() if session is None else nullcontext(session)) as session:
+        try:
+            stage = "upload URL request"
+            upload = _api(session, "POST", release_path + "/asset-upload-url", token,
+                          payload={"asset_name": name, "size": size, "overwrite": True, "ttl": 0})
+            upload_url, verify_url = upload.get("upload_url"), upload.get("verify_url")
+            if not isinstance(upload_url, str) or not isinstance(verify_url, str):
+                raise MirrorError("CNB upload addresses are missing")
+            if urlparse(verify_url).hostname != "api.cnb.cool":
+                raise MirrorError("Upload confirmation must use the CNB API host")
+            stage = "asset transfer"
+            with path.open("rb") as stream:
+                _request(session, "PUT", upload_url, file=_UploadStream(stream, name, size), size=size).close()
+            stage = "asset confirmation"
+            _request(session, "POST", verify_url, token=token).close()
+            print("CNB asset uploaded:", json.dumps(name, ensure_ascii=True), flush=True)
+        except MirrorError as exc:
+            raise MirrorError(f"{name} {stage}: {exc}") from None
+
+
 def mirror(metadata, directory, *, session=None):
     token = os.environ.get("CNB_TOKEN", "")
     repo = os.environ.get("CNB_REPOSITORY", "ainiee-next/ainiee-next")
@@ -148,21 +189,13 @@ def mirror(metadata, directory, *, session=None):
         release_path = base + "/" + quote(str(release_id), safe="")
         stage = "draft update"
         _api(session, "PATCH", release_path, token, payload=fields)
-        for name, (path, size) in assets.items():
-            stage = "upload URL request"
-            upload = _api(session, "POST", release_path + "/asset-upload-url", token,
-                          payload={"asset_name": name, "size": size, "overwrite": True, "ttl": 0})
-            upload_url, verify_url = upload.get("upload_url"), upload.get("verify_url")
-            if not isinstance(upload_url, str) or not isinstance(verify_url, str):
-                raise MirrorError("CNB upload addresses are missing")
-            if urlparse(verify_url).hostname != "api.cnb.cool":
-                raise MirrorError("Upload confirmation must use the CNB API host")
-            stage = "asset transfer"
-            with path.open("rb") as stream:
-                _request(session, "PUT", upload_url, file=stream, size=size).close()
-            stage = "asset confirmation"
-            _request(session, "POST", verify_url, token=token).close()
-            print("CNB asset uploaded:", json.dumps(name, ensure_ascii=True))
+        stage = "asset upload"
+        ordered = sorted(assets.items(), key=lambda item: item[1][1])
+        with ThreadPoolExecutor(max_workers=4 if owned else 1) as pool:
+            tasks = [pool.submit(_upload_asset, release_path, token, name, path, size, None if owned else session)
+                     for name, (path, size) in ordered]
+            for task in tasks:
+                task.result()
         stage = "asset verification"
         actual = _api(session, "GET", release_path, token)
         if not _complete(actual, assets):
