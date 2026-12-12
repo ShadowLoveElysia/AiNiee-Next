@@ -1,6 +1,11 @@
 name: Sync releases to CNB
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cnb-sync.yml'
+      - '.github/scripts/cnb_release.py'
   workflow_run:
     workflows: [Windows GUI, macOS and Linux GUI, Web Build and Release, Docker]
     types: [completed]
@@ -29,7 +34,7 @@ jobs:
   prepare:
     if: >-
       github.repository == 'ShadowLoveElysia/AiNiee-Next' &&
-      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event != 'pull_request' &&
         github.event.workflow_run.event != 'pull_request_target' &&
@@ -41,6 +46,40 @@ jobs:
       matrix: ${{ steps.releases.outputs.matrix }}
       ready: ${{ steps.releases.outputs.ready }}
     steps:
+      - name: Initialize an empty download mirror on explicit request
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[init-cnb-mirror]')
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote=https://cnb@cnb.cool/ainiee-next/ainiee-next.git
+          refs=$(git ls-remote "$remote")
+          if [[ -n "$refs" ]]; then
+            echo "Mirror already initialized. Leaving all refs untouched."
+            exit 0
+          fi
+          # A fresh repository keeps all GitHub source and history out of CNB.
+          work=$(mktemp -d)
+          git init -q -b main "$work"
+          cd "$work"
+          cat > README.md <<'EOF'
+          # AiNiee-Next 国内下载镜像
+
+          本仓库仅同步 [AiNiee-Next](https://github.com/ShadowLoveElysia/AiNiee-Next) 的发布说明和构建附件。
+
+          请在 [Releases](https://cnb.cool/ainiee-next/ainiee-next/-/releases) 下载正式版或开发版。源码、提交历史和问题反馈请前往 GitHub 主仓库。
+          EOF
+          git add -- README.md
+          git -c user.name=AiNiee-Next -c user.email=mirror@users.noreply.github.com commit -qm 'docs: initialize the AiNiee-Next download mirror'
+          export GIT_ASKPASS="$RUNNER_TEMP/cnb-askpass"
+          printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$CNB_TOKEN"' > "$GIT_ASKPASS"
+          chmod 700 "$GIT_ASKPASS"
+          git -c http.followRedirects=false push "$remote" HEAD:refs/heads/main || {
+            echo "::error::CNB main initialization failed. Initialize the empty mirror with a README or check repo-code:rw."
+            exit 1
+          }
       - name: Select complete and consistent GitHub releases
         id: releases
         uses: actions/github-script@v7
@@ -89,9 +128,11 @@ jobs:
                   new Set(assets.map(a => a.name)).size !== assets.length) {
                 throw new Error('Release contains unsafe, duplicate or empty asset names.');
               }
-              const expected = channel === 'stable' ? [...required, 'web-dist.zip', 'docker-deploy.zip'] : required;
-              if (!expected.every(name => assets.some(a => a.name === name))) {
-                core.notice(`${release.tag_name}: waiting for all ${expected.length} required assets.`);
+              // Docker is independently published. A later upload changes the snapshot and triggers another sync.
+              const expected = channel === 'stable' ? [...required, 'web-dist.zip'] : required;
+              const missing = expected.filter(name => !assets.some(a => a.name === name));
+              if (missing.length) {
+                core.notice(`${release.tag_name}: waiting for ${missing.join(', ')}.`);
                 continue;
               }
               const commits = [];
@@ -125,6 +166,7 @@ jobs:
             core.setOutput('ready', include.length > 0 ? 'true' : 'false');
 
   sync:
+    name: Mirror ${{ matrix.tag }}
     needs: prepare
     if: needs.prepare.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -205,9 +247,6 @@ jobs:
             const final = await currentSource();
             if (!final) { core.notice('Source changed during download; skipping this snapshot.'); return; }
             fs.writeFileSync('tmp/cnb-release.json', JSON.stringify({...final.release, assets: final.assets}));
-            const metadata = JSON.parse(fs.readFileSync('tmp/cnb-release.json', 'utf8'));
-            core.setOutput('name', metadata.name || candidate.tag);
-            core.setOutput('body', metadata.body || '');
             core.setOutput('ready', 'true');
       - uses: actions/setup-python@v5
         if: steps.source.outputs.ready == 'true'

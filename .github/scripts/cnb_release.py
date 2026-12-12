@@ -98,7 +98,7 @@ def _marker(metadata):
 
 
 def _complete(release, assets):
-    remote = {entry.get("name"): entry.get("size") for entry in release.get("assets", []) if isinstance(entry, dict)}
+    remote = {entry.get("name"): entry.get("size") for entry in (release.get("assets") or []) if isinstance(entry, dict)}
     return all(remote.get(name) == size for name, (_, size) in assets.items())
 
 
@@ -123,6 +123,7 @@ def mirror(metadata, directory, *, session=None):
               "draft": True, "prerelease": metadata.get("prerelease") is True, "make_latest": "false"}
     owned = session is None
     session = session or requests.Session()
+    stage = "release lookup"
     try:
         release = _api(session, "GET", by_tag, token, allow_404=True)
         if (release is not None and marker in (release.get("body") or "") and _complete(release, assets)
@@ -131,21 +132,24 @@ def mirror(metadata, directory, *, session=None):
             print("CNB release already mirrored:", json.dumps(tag, ensure_ascii=True))
             return
         if release is None:
+            stage = "release creation"
             try:
                 release = _api(session, "POST", base, token, attempts=1, payload={
                     **fields, "tag_name": tag,
                     "target_commitish": os.environ.get("CNB_TARGET_COMMITISH", "main")})
-            except MirrorError:
+            except MirrorError as exc:
                 # A lost create response may still have committed the release.
                 release = _api(session, "GET", by_tag, token, allow_404=True)
                 if release is None:
-                    raise MirrorError("CNB release creation failed") from None
+                    raise MirrorError(f"{exc}. Check the CNB branch and repo-release:rw permission") from None
         release_id = release.get("id")
         if not isinstance(release_id, (str, int)) or isinstance(release_id, bool) or not str(release_id):
             raise MirrorError("CNB release ID is missing")
         release_path = base + "/" + quote(str(release_id), safe="")
+        stage = "draft update"
         _api(session, "PATCH", release_path, token, payload=fields)
         for name, (path, size) in assets.items():
+            stage = "upload URL request"
             upload = _api(session, "POST", release_path + "/asset-upload-url", token,
                           payload={"asset_name": name, "size": size, "overwrite": True, "ttl": 0})
             upload_url, verify_url = upload.get("upload_url"), upload.get("verify_url")
@@ -153,17 +157,23 @@ def mirror(metadata, directory, *, session=None):
                 raise MirrorError("CNB upload addresses are missing")
             if urlparse(verify_url).hostname != "api.cnb.cool":
                 raise MirrorError("Upload confirmation must use the CNB API host")
+            stage = "asset transfer"
             with path.open("rb") as stream:
                 _request(session, "PUT", upload_url, file=stream, size=size).close()
+            stage = "asset confirmation"
             _request(session, "POST", verify_url, token=token).close()
             print("CNB asset uploaded:", json.dumps(name, ensure_ascii=True))
+        stage = "asset verification"
         actual = _api(session, "GET", release_path, token)
         if not _complete(actual, assets):
             raise MirrorError("CNB release asset verification failed")
+        stage = "publication"
         _api(session, "PATCH", release_path, token, payload={
             **fields, "draft": metadata.get("draft") is True,
             "make_latest": "false" if fields["prerelease"] or metadata.get("draft") is True else "true"})
         print("CNB release mirrored:", json.dumps(tag, ensure_ascii=True))
+    except MirrorError as exc:
+        raise MirrorError(f"{stage}: {exc}") from None
     finally:
         if owned:
             session.close()
@@ -181,9 +191,9 @@ def main():
         mirror(metadata, args.assets_dir)
         return 0
     except MirrorError as exc:
-        print("CNB mirror failed:", str(exc))
+        print("::error::CNB mirror failed:", str(exc))
     except Exception:
-        print("CNB mirror failed: invalid input or local/network operation")
+        print("::error::CNB mirror failed: invalid input or local/network operation")
     return 1
 
 
