@@ -46,6 +46,11 @@ jobs:
       matrix: ${{ steps.releases.outputs.matrix }}
       ready: ${{ steps.releases.outputs.ready }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.repository.default_branch || github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - name: Select complete and consistent GitHub releases
         id: releases
         uses: actions/github-script@v7
@@ -119,9 +124,9 @@ jobs:
                 continue;
               }
               if (channel === 'dev') {
-                const main = await github.rest.repos.getCommit({owner, repo, ref: 'main'});
-                if (main.data.sha !== commits[0]) {
-                  core.notice(`${release.tag_name}: a newer main commit exists; skipping stale assets.`);
+                const current = require('./.github/scripts/gui_build_current.cjs');
+                if (!await current(github, owner, repo, commits[0])) {
+                  core.notice(`${release.tag_name}: main changed beyond mirror files; skipping stale assets.`);
                   continue;
                 }
               }
@@ -144,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.repository.default_branch || github.sha }}
           persist-credentials: false
       - name: Download assets and recheck the source immediately before mirroring
         id: source
@@ -169,8 +174,8 @@ jobs:
                 {owner, repo, release_id: release.id, per_page: 100});
               if (JSON.stringify(snapshot(assets)) !== JSON.stringify(candidate.asset_snapshot)) return null;
               if (candidate.channel === 'dev') {
-                const main = await github.rest.repos.getCommit({owner, repo, ref: 'main'});
-                if (main.data.sha !== candidate.commit) return null;
+                const current = require('./.github/scripts/gui_build_current.cjs');
+                if (!await current(github, owner, repo, candidate.commit)) return null;
               } else {
                 const latest = await github.rest.repos.getLatestRelease({owner, repo});
                 if (latest.data.id !== candidate.release_id || release.prerelease) return null;

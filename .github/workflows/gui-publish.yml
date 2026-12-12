@@ -31,19 +31,25 @@ jobs:
           pattern: AiNiee-Next-*
           merge-multiple: true
           path: gui-assets
+      - uses: actions/checkout@v4
+        if: inputs.channel == 'dev'
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          path: build-check
       - name: Confirm the development build still matches main
         if: inputs.channel == 'dev'
         id: main-head
+        uses: actions/github-script@v7
         env:
-          GH_TOKEN: ${{ github.token }}
           BUILT_COMMIT: ${{ inputs.commit }}
-        run: |
-          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [[ "$current" == "$BUILT_COMMIT" ]]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "A newer main commit exists; this build will remain an artifact."
-          fi
+        with:
+          script: |
+            const current = require('./build-check/.github/scripts/gui_build_current.cjs');
+            const {owner, repo} = context.repo;
+            const matches = await current(github, owner, repo, process.env.BUILT_COMMIT);
+            core.setOutput('current', matches);
+            if (!matches) core.notice('Source changed on main. Keeping artifacts only.');
       - name: Attach stable or B beta packages
         if: inputs.channel != 'dev'
         uses: softprops/action-gh-release@v2
@@ -63,7 +69,7 @@ jobs:
           body: |
             来自 main 的开发构建，包含正在探索的早期功能。
             Commit: ${{ inputs.commit }}
-            更新器仅接受清单与 main 最新 commit 一致的产物。
+            仅修改 CNB 同步脚本或工作流时沿用原构建，清单记录实际构建提交。
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true

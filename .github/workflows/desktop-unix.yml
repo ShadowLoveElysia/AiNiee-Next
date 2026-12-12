@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths-ignore:
+      - '.github/workflows/cnb-sync.yml'
+      - '.github/scripts/cnb_release.py'
   pull_request:
     paths:
       - '.github/workflows/desktop-unix.yml'

@@ -6,6 +6,9 @@ on:
   push:
     branches: [ "main" ]
     tags: [ 'v*.*.*' ]
+    paths-ignore:
+      - '.github/workflows/cnb-sync.yml'
+      - '.github/scripts/cnb_release.py'
   pull_request:
     branches: [ "main" ]
   # 【新增】当发布 Release 时触发，确保文件能挂载到 Release 页面
