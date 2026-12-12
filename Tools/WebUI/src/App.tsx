@@ -6,7 +6,7 @@ import { applyAnimationPreference, applyTheme, readPreferences, savePreferences,
 import { Sidebar, type Page } from './components/Sidebar';
 import { PageDeck } from './components/PageDeck';
 import { usePageMotion } from './appearance/usePageMotion';
-import type { NavigationGuard } from './appearance/navigation';
+import { PAGE_ORDER, type NavigationGuard } from './appearance/navigation';
 import { Settings } from './pages/Settings';
 import { Tasks } from './pages/Tasks';
 import { ProofreadDesk } from './pages/ProofreadDesk';
@@ -25,6 +25,7 @@ import { DiagnosticObserver } from './components/DiagnosticObserver';
 import { Prompts } from './pages/Prompts';
 import { Automation } from './pages/Automation';
 import { LiveTranslation } from './pages/LiveTranslation';
+import { MangaDesk } from './pages/manga/MangaDesk';
 import { LIVE_PROMPTER_HASH, LivePrompter } from './pages/LivePrompter';
 import { UpdateProvider } from './updates/UpdateProvider';
 
@@ -35,7 +36,7 @@ function route(): Route {
   if (window.location.hash.startsWith('#/tasks/cache?')) return 'proofread';
   const path = window.location.hash.slice(2).split(/[/?]/)[0];
   if (path === 'settings' && new URLSearchParams(window.location.hash.split('?')[1]).get('section') === 'automation') return 'automation';
-  return path === 'polish' || path === 'live' || path === 'glossary' || path === 'prompts' || path === 'proofread' || path === 'tasks' || path === 'automation' || path === 'api-settings' || path === 'settings' ? path : 'translate';
+  return PAGE_ORDER.find((id) => id === path) ?? 'translate';
 }
 
 function cacheTaskId(hash: string): string {
@@ -124,6 +125,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
         live: <LiveTranslation api={api} active={page === 'live'} />,
+        manga: <MangaDesk api={api} active={page === 'manga'} />,
         glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
         prompts: <Prompts api={api} active={page === 'prompts'} />,
         proofread: <ProofreadDesk api={api} active={page === 'proofread'} taskId={cacheId} location={proofreadLocation} registerNavigationGuard={registerCacheNavigationGuard} />,

@@ -4,7 +4,7 @@ import type { RequestTransport } from '../platform/adapter';
 export interface FieldIssue { field: string; message: string }
 export interface RequestDiagnosticContext { taskId?: string; stage?: string; blocking?: boolean }
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; signal?: AbortSignal; timeout?: number;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal; timeout?: number;
   diagnostic?: RequestDiagnosticContext;
   observeErrors?: boolean;
 }
@@ -116,7 +116,7 @@ export class ApiClient {
     const { method = 'GET', body, signal, timeout = 15000 } = options;
     await this.bootstrap(signal);
     const generation = this.generation;
-    const form = body instanceof FormData;
+    const form = body instanceof FormData || body instanceof Blob;
     const init: RequestInit = {
       method, signal,
       ...(body !== undefined ? { body: form ? body : JSON.stringify(body), headers: form ? undefined : { 'Content-Type': 'application/json' } } : {}),

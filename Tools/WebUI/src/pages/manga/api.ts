@@ -1,0 +1,131 @@
+import { ApiClient, ApiError, errorMessage } from '../../api/client';
+import { t } from '../../i18n';
+
+export const base = '/comic/v1';
+export const projectPath = (id: string) => `${base}/projects/${encodeURIComponent(id)}`;
+export const imagePath = (id: string, size: 'working' | 'thumbnail' = 'working') =>
+  `/api${base}/assets/${encodeURIComponent(id)}/${size}`;
+export const key = () => 'edit_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+export const m = (name: string, values?: Record<string, string | number>) => t('gui.manga.' + name, values);
+
+export interface Project {
+  id: string; name: string; source_language: string; target_language: string; revision: number; read_only: boolean;
+}
+export type Box = [number, number, number, number];
+export interface Item {
+  item_id: string; reading_order: number; approx_bbox: Box; block_type: 'dialogue' | 'narration' | 'sfx' | 'other';
+  source_text: string; target_text: string; locked: boolean; speaker: string; tone: string;
+}
+export interface Script {
+  page_id: string; source_sha256: string; rules_digest: string; context_digest?: string | null;
+  page_summary: string; items: Item[];
+}
+export interface Candidate {
+  id: string; asset_id: string; status: 'stale' | 'accepted' | 'needs_review';
+}
+export interface Page {
+  id: string; revision: number; source: { id: string; content_hash: string };
+  size: { width: number; height: number }; script: Script | null;
+  script_revision: number; script_hash: string | null; candidates: Candidate[];
+  active_page_final: string | null; text_presence: 'unknown' | 'detected' | 'none_confirmed';
+}
+export interface Job {
+  id: string; status: string; stage: string; page_id: string | null; total: number;
+  finished: number; calls: number; max_calls: number; error: string | null;
+}
+interface JobDetail extends Job {
+  results: Record<string, { state: string; issues?: string[]; qa_passed?: boolean }>;
+  reports: { page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
+  cancel_requested: boolean;
+}
+export interface Volume {
+  project: Project; pages: Page[]; snapshot_cursor: string; tasks: Job[]; stale_pages: string[];
+}
+export interface Catalog {
+  projects: Project[]; snapshot_cursor: string;
+}
+interface Capabilities {
+  stages: { render: { status: string } }; max_upload_bytes: number; export_transports: string[];
+}
+
+export function problem(error: unknown) {
+  if (error instanceof ApiError && error.code) {
+    return t('gui.manga.error.' + error.code, {}, errorMessage(error));
+  }
+  return errorMessage(error);
+}
+
+export function pageState(page: Page, stale: boolean) {
+  if (stale) return 'outdated';
+  if (page.text_presence === 'none_confirmed') return 'noText';
+  if (page.active_page_final) return 'accepted';
+  if (page.candidates.some(c => c.status === 'needs_review')) return 'review';
+  if (page.candidates.length) return 'outdated';
+  return page.script ? 'scripted' : 'pending';
+}
+
+export function buildScript(page: Page, items: Item[]): Script {
+  return {
+    ...(page.script ?? {
+      page_id: page.id, source_sha256: page.source.content_hash,
+      rules_digest: '0'.repeat(64), page_summary: '',
+    }),
+    items: items.map((item, i) => ({ ...item, reading_order: i + 1 })),
+  };
+}
+
+export function mangaClient(api: ApiClient) {
+  const get = <T,>(path: string, signal?: AbortSignal) => api.request<T>(path, { signal, observeErrors: false });
+  function send<T>(path: string, body: unknown, method: 'POST' | 'PUT' | 'PATCH' = 'POST') {
+    return api.request<T>(path, { method, body, timeout: body instanceof Blob ? 180000 : 30000, observeErrors: false });
+  }
+  const edit = (revision: number) => ({ expected_revision: revision, client_edit_id: key() });
+  const upload = (project: Project, file: File) => send<{ id: string }>(projectPath(project.id) + '/assets', file);
+  const pagePath = (project: Project, page: Page) => projectPath(project.id) + '/pages/' + encodeURIComponent(page.id);
+  return {
+    async connect(signal: AbortSignal) {
+      const caps = await get<Capabilities>(base + '/capabilities', signal);
+      if (!caps.export_transports?.includes('download')) throw new Error(m('version'));
+      const catalog = await get<Catalog>(base + '/bootstrap', signal);
+      return { caps, catalog };
+    },
+    async load(id: string, signal: AbortSignal) {
+      const path = projectPath(id);
+      const volume = await get<Volume>(path + '/bootstrap', signal);
+      const job = volume.tasks[0];
+      const detail = job && await get<JobDetail>(path + '/jobs/' + encodeURIComponent(job.id), signal);
+      return { volume, detail };
+    },
+    create: (name: string, source_language: string, target_language: string) =>
+      send<Project>(base + '/projects', { name, source_language, target_language }),
+    async append(project: Project, files: File[], progress: (n: number) => void) {
+      const ids: string[] = [];
+      for (const file of files) {
+        ids.push((await upload(project, file)).id);
+        progress(ids.length);
+      }
+      await send(projectPath(project.id) + '/pages:batch', { ...edit(project.revision), asset_ids: ids });
+    },
+    save(project: Project, page: Page, items: Item[]) {
+      const locked = new Set(items.filter(item => item.locked).map(item => item.item_id));
+      const unlock = page.script?.items.filter(item => item.locked && !locked.has(item.item_id)) ?? [];
+      return send(pagePath(project, page) + '/script', {
+        ...edit(page.revision), script: buildScript(page, items), unlock_item_ids: unlock.map(item => item.item_id),
+      }, 'PUT');
+    },
+    async addCandidate(project: Project, page: Page, file: File) {
+      const asset = await upload(project, file);
+      return send(pagePath(project, page) + '/candidates', {
+        ...edit(page.revision), asset_id: asset.id, script_revision: page.script_revision, script_hash: page.script_hash,
+      });
+    },
+    accept: (project: Project, page: Page, id: string) => send(pagePath(project, page) + '/candidates:accept',
+      { ...edit(page.revision), candidate_id: id }),
+    noText: (project: Project, page: Page) => send(pagePath(project, page) + '/text-presence',
+      { ...edit(page.revision), text_presence: page.text_presence === 'none_confirmed' ? 'unknown' : 'none_confirmed' }, 'PATCH'),
+    run: (volume: Volume, action: 'run' | 'replan' | 'redraw', max_calls: number, volume_index: number, page_id?: string) =>
+      send<Job>(projectPath(volume.project.id) + '/jobs',
+        { expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action, allow_cloud: true }),
+    cancel: (project: Project, job: Job) => send(projectPath(project.id) + '/jobs/' + encodeURIComponent(job.id) + ':cancel', {}),
+  };
+}

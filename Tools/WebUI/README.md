@@ -2,7 +2,7 @@
 
 AiNiee-Next WebUI 即桌面 GUI 的界面层，采用 React / TypeScript / Vite。提供直接开始翻译/润色、完整任务队列、基于现有设置注册表的应用设置，以及同步运动的侧栏和页面导航。
 
-> **界面迁移状态**：当前 GUI／新 WebUI 暂未提供漫画编辑器，等待后续迁移；视频翻译编辑器正在开发中。漫画编辑请使用旧版 Web 控制台。
+> 新版 WebUI 和桌面壳共享 `#/manga` 漫画工作台。需要独立扩展 `ainiee-manga` 0.4 和本机同源 API，见[启动说明](../../Docs/MANGA_RETIREMENT.md)。视频翻译编辑器正在开发中。
 
 ## 关于与更新
 

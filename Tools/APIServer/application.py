@@ -234,6 +234,8 @@ from Tools.APIServer.responses import (
 
 app = FastAPI(title="AiNiee CLI Backend API")
 app.include_router(manga_router)
+from Tools.APIServer.comic_routes import router as comic_router
+app.include_router(comic_router)
 from Tools.APIServer.job_routes import router as job_router
 app.include_router(job_router)
 from Tools.APIServer.control_routes import router as control_router
@@ -4095,6 +4097,9 @@ async def run_queue():
                 raise HTTPException(status_code=400, detail="Task queue is empty.")
             if any(not qm.can_modify_task(index) for index in range(len(qm.tasks))):
                 raise HTTPException(status_code=409, detail="Queue contains a protected task.")
+            # Retired manga rows must never be dispatched to the ordinary text worker.
+            for task in qm.tasks:
+                task.to_task_spec()
 
         spec = TaskSpec.from_mapping({"task_type": "queue", "queue_file": qm.queue_file})
         task_id = task_manager.start_task(spec)
@@ -4110,6 +4115,8 @@ async def run_queue():
             "running": task_manager._task_contract()["running"],
         }
     except TaskContractError as exc:
+        if str(exc) == MANGA_RETIRED_MESSAGE:
+            raise HTTPException(status_code=410, detail=MANGA_RETIRED_MESSAGE) from exc
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except HTTPException:
         raise

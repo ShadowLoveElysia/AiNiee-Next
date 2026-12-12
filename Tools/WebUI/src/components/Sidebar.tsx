@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, BookOpen, BookOpenText, FileCheck2, KeyRound, Languages, ListTodo, PenLine, Settings2, Workflow } from 'lucide-react';
+import { AudioLines, BookOpen, BookOpenText, FileCheck2, KeyRound, Languages, ListTodo, PanelsTopLeft, PenLine, Settings2, Workflow } from 'lucide-react';
 import { PAGE_ORDER, type Page } from '../appearance/navigation';
 import type { SidebarMode } from '../appearance/preferences';
 
@@ -9,6 +9,7 @@ const navigation = {
   translate: { label: 'gui.nav.translate', icon: Languages },
   polish: { label: 'gui.nav.polish', icon: PenLine },
   live: { label: 'gui.live.title', icon: AudioLines },
+  manga: { label: 'gui.manga.title', icon: PanelsTopLeft },
   glossary: { label: 'gui.nav.glossary', icon: BookOpen },
   prompts: { label: 'gui.prompts.title', icon: BookOpenText },
   proofread: { label: 'gui.cacheEditor.title', icon: FileCheck2 },

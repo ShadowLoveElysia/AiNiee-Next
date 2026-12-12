@@ -9,7 +9,7 @@ from pathlib import Path
 
 MANGA_RETIRED_CODE = "MANGA_FEATURE_RETIRED"
 MANGA_RETIRED_MESSAGE = (
-    "内置漫画引擎已退役，独立漫画扩展 ainiee-manga 尚未接入，当前版本无法运行漫画任务。"
+    "内置漫画引擎已退役。新工程请在新版 WebUI 的漫画翻译页配合独立扩展 ainiee-manga 使用。"
     "旧漫画工程、成品、模型与 Profile 均保留；请使用退役前版本读取旧工程。"
 )
 
