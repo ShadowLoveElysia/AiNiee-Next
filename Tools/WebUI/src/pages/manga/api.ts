@@ -27,7 +27,7 @@ export interface Page {
   id: string; revision: number; source: { id: string; content_hash: string };
   size: { width: number; height: number }; script: Script | null;
   script_revision: number; script_hash: string | null; candidates: Candidate[];
-  active_page_final: string | null; text_presence: 'unknown' | 'detected' | 'none_confirmed';
+  active_page_final: string | null; text_presence: 'unknown' | 'detected' | 'none_confirmed'; language_stale?: boolean;
 }
 export interface Job {
   id: string; status: string; stage: string; page_id: string | null; total: number;
@@ -45,18 +45,25 @@ export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
 interface Capabilities {
+  can_edit_languages?: boolean;
   stages: { render: { status: string } }; max_upload_bytes: number; export_transports: string[];
+}
+
+export function mangaMessage(code: string, fallback = m('unknownIssue')) {
+  if (code === 'confirm_no_text') return m('checkEmpty');
+  if (code === 'candidate_size_mismatch') return m('direct.sizeMismatch');
+  return t('gui.manga.error.' + code.toUpperCase(), {}, fallback);
 }
 
 export function problem(error: unknown) {
   if (error instanceof ApiError && error.code) {
-    return t('gui.manga.error.' + error.code, {}, errorMessage(error));
+    return mangaMessage(error.code, errorMessage(error));
   }
   return errorMessage(error);
 }
 
 export function pageState(page: Page, stale: boolean) {
-  if (stale) return 'outdated';
+  if (stale || page.language_stale) return 'outdated';
   if (page.text_presence === 'none_confirmed') return 'noText';
   if (page.active_page_final) return 'accepted';
   if (page.candidates.some(c => c.status === 'needs_review')) return 'review';
@@ -103,6 +110,8 @@ export function mangaClient(api: ApiClient) {
     },
     create: (name: string, source_language: string, target_language: string) =>
       send<Project>(base + '/projects', { name, source_language, target_language }),
+    changeLanguages: (project: Project, source_language: string, target_language: string) =>
+      send(projectPath(project.id) + '/languages', { ...edit(project.revision), source_language, target_language }, 'PATCH'),
     async append(project: Project, files: (File | string)[], progress: (n: number) => void) {
       const ids: string[] = [];
       for (const file of files) {

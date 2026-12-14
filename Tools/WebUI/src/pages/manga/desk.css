@@ -78,6 +78,19 @@
 .mg-direct-info :is(strong, .mg-confidential) { color: var(--warning); }
 .mg-direct-tip { margin-top: 14px; }
 .mg-pair, .mg-bounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mg-language-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: start; }
+.mg-language-fields .field { display: grid; gap: 7px; margin: 0; }
+.mg-language-fields .field :is(label, .custom-language) { margin: 0; }
+.mg-language-fields .icon-button { margin-top: 28px; height: 38px; }
+.mg-language-fields :is(input, select) { width: 100%; height: 38px; }
+.mg-languages { max-width: min(100%, 320px); min-height: 26px; padding-inline: 6px; }
+.mg-languages span { overflow: hidden; text-overflow: ellipsis; }
+.mg-languages svg { flex-shrink: 0; color: var(--focus); }
+.mg-languages:hover:not(:disabled) span { color: var(--text); }
+@media (max-width: 520px) {
+  .mg-language-fields { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .mg-language-fields .icon-button { margin: 0; justify-self: center; transform: rotate(90deg); }
+}
 .mg-form .mg-consent { display: flex; align-items: center; color: var(--text); }
 .mg-consent input { accent-color: var(--focus); }
 .mg-keys, .mg-key { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }

@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { CloudUpload, PenTool, WandSparkles } from 'lucide-react';
+import { ArrowRightLeft, CloudUpload, PenTool, WandSparkles } from 'lucide-react';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { Feedback } from '../../components/Feedback';
-import { m, type Page, type Volume } from './api';
+import { CUSTOM_LANGUAGE, isKnownLanguage, LanguageField, languageLabel } from '../../components/LanguageField';
+import { t } from '../../i18n';
+import { m, type Page, type Project, type Volume } from './api';
 import type { Desk } from './useManga';
 import type { Routing } from './MangaSetup';
 
@@ -57,25 +59,68 @@ export function ModePicker({ active, name, enter, cancel, disabled }: {
   </section>;
 }
 
-export function CreateDialog({ desk, close, active, created }: DialogProps & { created(id: string): void }) {
+export function direction(project: Project) {
+  return `${languageLabel(project.source_language)} → ${languageLabel(project.target_language)}`;
+}
+
+function languageChoice(value: string, source = false) {
+  return isKnownLanguage(value) || (source && value === 'auto')
+    ? { value, custom: '' } : { value: CUSTOM_LANGUAGE, custom: value };
+}
+
+export function ProjectDialog({ desk, close, active, created, project, disabled }: DialogProps & {
+  created(id: string): void; project?: Project; disabled: boolean;
+}) {
   const [name, setName] = useState('');
-  const [source, setSource] = useState('Japanese');
-  const [target, setTarget] = useState('Chinese');
-  return <GlossaryDialog title={m('new')} onClose={close} busy={desk.busy} active={active}>
+  const [from, setFrom] = useState(() => languageChoice(project?.source_language ?? 'Japanese', true));
+  const [to, setTo] = useState(() => languageChoice(project?.target_language ?? 'Chinese'));
+  const source = from.value === CUSTOM_LANGUAGE ? from.custom.trim() : from.value;
+  const target = to.value === CUSTOM_LANGUAGE ? to.custom.trim() : to.value;
+  const stale = project && (desk.id !== project.id || desk.volume?.project.revision !== project.revision);
+  const unsupported = project && !desk.caps?.can_edit_languages;
+  const blocked = disabled || !!unsupported || !!stale;
+  const invalid = blocked || !source || !target || (project
+    ? source === project.source_language && target === project.target_language : !name.trim());
+  const scripted = project && desk.volume?.pages.filter(p => p.script && !p.language_stale).length;
+
+  function languageField(kind: 'source' | 'target') {
+    const [choice, change] = kind === 'source' ? [from, setFrom] : [to, setTo];
+    return <LanguageField idPrefix="manga-" kind={kind} {...choice} disabled={blocked} allowInherit={false} maxLength={200}
+      onChange={value => change({ ...choice, value })} onCustom={custom => change({ ...choice, custom })} />;
+  }
+  return <GlossaryDialog title={m(project ? 'editLanguages' : 'new')} onClose={close} busy={desk.busy} active={active}>
     <form className="mg-form" onSubmit={event => {
       event.preventDefault();
+      if (invalid) return;
       void desk.perform(async () => {
-        const project = await desk.worker.create(name.trim(), source.trim(), target.trim());
-        desk.refreshCatalog(); desk.select(project.id); created(project.id); close();
+        if (project) {
+          await desk.worker.changeLanguages(project, source, target);
+        } else {
+          const result = await desk.worker.create(name.trim(), source, target);
+          desk.select(result.id); created(result.id);
+        }
+        desk.refreshCatalog(); close();
       });
     }}>
-      <label>{m('name')}<input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>
-      <div className="mg-pair">
-        <label>{m('from')}<input required maxLength={200} value={source} onChange={e => setSource(e.target.value)} /></label>
-        <label>{m('to')}<input required maxLength={200} value={target} onChange={e => setTarget(e.target.value)} /></label>
+      {!project && <label>{m('name')}<input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>}
+      {project && !unsupported && <p className="mg-note">{m('languageScope', { name: project.name })}</p>}
+      <div className="mg-language-fields">
+        {languageField('source')}
+        <button type="button" className="icon-button" aria-label={m('swapLanguages')} title={m('swapLanguages')}
+          disabled={blocked || !source || !target || source === 'auto'} onClick={() => { setFrom(to); setTo(from); }}>
+          <ArrowRightLeft size={16} />
+        </button>
+        {languageField('target')}
       </div>
+      {unsupported ? <p className="mg-warning">{m('languageUpdate')}</p>
+        : stale ? <p className="mg-warning" role="alert">{m('error.EDIT_CONFLICT')}</p>
+        : !!scripted && <p className="mg-warning">{m('languageWarning', { n: scripted })}</p>}
       {desk.error && <Feedback message={desk.error} />}
-      <button className="primary-button" disabled={desk.busy || !name.trim() || !source.trim() || !target.trim()}>{m('create')}</button>
+      <div className="mg-row">
+        <span className="mg-spacer" />
+        <button type="button" className="secondary-button" disabled={desk.busy} onClick={close}>{t('gui.common.cancel')}</button>
+        <button className="primary-button" disabled={invalid}>{project ? t('gui.common.save') : m('create')}</button>
+      </div>
     </form>
   </GlossaryDialog>;
 }
@@ -87,7 +132,8 @@ export function RunDialog({ desk, close, active, request, routing }: DialogProps
   const [index, setIndex] = useState(1);
   const [consent, setConsent] = useState(false);
   const stale = desk.volume?.snapshot_cursor !== volume.snapshot_cursor;
-  const repeat = !page && scope.filter(p => p.candidates.length > 0).length;
+  const outdated = new Set(volume.stale_pages);
+  const repeat = !page && scope.filter(p => !outdated.has(p.id) && p.candidates.some(c => c.status === 'needs_review')).length;
   return <GlossaryDialog title={m(page && action === 'run' ? 'one' : action)} onClose={close} busy={desk.busy} active={active} wide>
     <form className="mg-form mg-run" onSubmit={event => {
       event.preventDefault();
@@ -96,7 +142,7 @@ export function RunDialog({ desk, close, active, request, routing }: DialogProps
     }}>
       <div className="mg-row"><strong>{volume.project.name} · {page ? m('page', { n: volume.pages.indexOf(page) + 1 }) : m('scope', { n: scope.length })}</strong>
         <span className="mg-direct-tag">{m('direct.title')}</span></div>
-      <p>{volume.project.source_language} → {volume.project.target_language} · {m(action === 'redraw' ? 'direct.redraw' : 'autoHint')}</p>
+      <p>{direction(volume.project)} · {m(action === 'redraw' ? 'direct.redraw' : 'autoHint')}</p>
       <p className="mg-warning">{m('submitNotice')}</p>
       {routing?.edit && <div>
         <dl className="mg-direct-info">
@@ -106,6 +152,7 @@ export function RunDialog({ desk, close, active, request, routing }: DialogProps
         <p className="mg-note">{m('changeService')}</p>
       </div>}
       {!!repeat && <p className="mg-warning">{m('repeat', { n: repeat })}</p>}
+      {!page && scope.some(p => p.language_stale) && <p className="mg-warning">{m('languageRerun')}</p>}
       <details><summary>{m('direct.guide')}</summary><DirectModeInfo redraw={action === 'redraw'} /></details>
       {action === 'replan' && <p className="mg-warning">{m('replanHint')}</p>}
       <details><summary>{m('advanced')}</summary><div className="mg-pair">

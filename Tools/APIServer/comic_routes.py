@@ -35,7 +35,7 @@ _ROUTES = {
         rf"{_PAGE}/candidates(?::accept)?"
     ),
     "PUT": re.compile(rf"{_PAGE}/script"),
-    "PATCH": re.compile(rf"{_PAGE}/text-presence"),
+    "PATCH": re.compile(rf"{_PROJECT}/languages|{_PAGE}/text-presence"),
 }
 
 

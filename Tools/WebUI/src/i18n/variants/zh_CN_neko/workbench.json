@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "本喵会单开一个新子目录存着，绝不盖掉杂鱼主人原来的成品喵",
   "gui.records.previewExport": "先瞅瞅导出位置喵",
   "gui.records.confirmExport": "确认重新导出喵",
-  "gui.records.exported": "重新导出大功告成啦喵"
+  "gui.records.exported": "重新导出大功告成啦喵",
+  "gui.extraction.stage.preparing": "本喵把抽取要求理一理，马上就好喵…",
+  "gui.extraction.stage.reading": "翻开稿子，闻闻是哪国语言喵…",
+  "gui.extraction.stage.estimating": "等本喵量量，这摞稿子有多少字…",
+  "gui.extraction.stage.requesting": "模型还在埋头分析，戳本喵也快不了呀～",
+  "gui.extraction.stage.parsing": "回信到啦！本喵正从里头挑术语呢…",
+  "gui.extraction.stage.frequency": "一个词露过几次脸？本喵正挨个数呢…",
+  "gui.extraction.stage.finalizing": "本喵正把术语排成草稿，待会儿轮到主人挑刺啦～",
+  "gui.extraction.stage.stopping": "好啦好啦，正在停，等本喵把爪子收回来…"
 }

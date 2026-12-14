@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "更新活儿干完啦喵",
   "gui.updates.statusUncertain": "本喵也没摸清更新到底跑到哪步了，杂鱼主人再点一次取消试试喵～",
   "gui.updates.cannotCancelHandoff": "都到交接班这步啦可喊不停，乖乖等结果出来吧喵～",
-  "gui.updates.aboutUnavailable": "版本信息没翻出来呢喵"
+  "gui.updates.aboutUnavailable": "版本信息没翻出来呢喵",
+  "gui.updates.updateSource": "去哪儿叼更新包？",
+  "gui.updates.source.github": "GitHub 官方仓库",
+  "gui.updates.source.cnb": "CNB 国内镜像",
+  "gui.updates.sourceDescription.github": "本喵直奔项目的 GitHub 仓库，查完版本就从那儿叼更新包回来。",
+  "gui.updates.sourceDescription.cnb": "嫌下载慢呀？本喵还是去 GitHub 打听版本，搬更新包就走 CNB 国内镜像啦～"
 }

@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "硬件参考：建议至少配备 6GB 显存。NVIDIA 显卡优先推荐 RTX 20 系及以上；AMD 显卡不限定具体型号系列，但须确保兼容 Vulkan 后端及对应驱动（实际效果视设备状态而定）。",
   "gui.live.hardware.details": "旧显卡兼容性与显存边界说明",
   "gui.live.hardware.vulkan": "兼容性说明：Windows 环境下，GTX 1080 Ti 等显存达标的较早 NVIDIA 显卡可尝试切换至 Vulkan 后端并搭配 GGUF 翻译模型。其中 Qwen3 GGUF 识别可显式指定 Vulkan；SenseVoice 识别请选择 CPU。Vulkan 不依赖 Tensor 核心，但不保证所有设备均达低延迟，实时速度仍须试运行核实。",
-  "gui.live.hardware.memory": "显存边界：6GB 仅属轻量 GGUF 组合的入门基线；翻译、语音识别与上下文缓存会共同占用显存，更大参数模型必然需要更高显存余量。请务必先完成环境检测，再通过试运行自行确认兼容性与端到端延迟。"
+  "gui.live.hardware.memory": "显存边界：6GB 仅属轻量 GGUF 组合的入门基线；翻译、语音识别与上下文缓存会共同占用显存，更大参数模型必然需要更高显存余量。请务必先完成环境检测，再通过试运行自行确认兼容性与端到端延迟。",
+  "gui.live.probeResult.installedVersion": "当前安装版本",
+  "gui.live.probeResult.imports": "依赖已安装，但未能成功加载",
+  "gui.live.probeResult.inference": "尚需配置 llama.cpp 推理后端",
+  "gui.live.probeResult.versions": "依赖版本信息",
+  "gui.live.probeResult.next.inference": "选择“配置推理”，为当前所选设备准备对应的 llama.cpp 后端。",
+  "gui.live.probeResult.next.imports": "请查看报错详情，核对 Python 路径和本机运行库后重新检测。",
+  "gui.live.runtimeRoot": "媒体运行环境目录",
+  "gui.live.runtimeRootHint": "指定媒体依赖与推理后端的存放目录。留空时使用默认位置。",
+  "gui.live.runtimePython": "已有的 Python 解释器（可选）",
+  "gui.live.runtimePythonHint": "检测与运行会优先使用指定的 Python 解释器。留空时使用自动准备的环境。",
+  "gui.live.runtimeChangeTitle": "确认更改运行环境",
+  "gui.live.runtimeChangeConfirm": "更改运行环境后可能需要重启应用，是否继续？",
+  "gui.live.installCompletedHint": "安装步骤已结束。请重新检测环境，再根据结果配置推理后端。"
 }

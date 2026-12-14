@@ -149,5 +149,13 @@
   "gui.records.newDirectory": "安全策略：将自动创建新的导出子目录，保留既有输出文件不被覆盖。",
   "gui.records.previewExport": "预览导出位置（暂不写入）",
   "gui.records.confirmExport": "确认重新导出（不调模型）",
-  "gui.records.exported": "重新导出已完成（请自行检查产出文件）"
+  "gui.records.exported": "重新导出已完成（请自行检查产出文件）",
+  "gui.extraction.stage.preparing": "正在准备术语抽取请求…",
+  "gui.extraction.stage.reading": "正在读取文件并判断原文语言…",
+  "gui.extraction.stage.estimating": "正在估算待分析的文本量…",
+  "gui.extraction.stage.requesting": "模型分析中，请等待返回结果…",
+  "gui.extraction.stage.parsing": "正在整理模型返回的内容…",
+  "gui.extraction.stage.frequency": "正在统计术语在原文中的出现次数…",
+  "gui.extraction.stage.finalizing": "正在生成待审查的术语草稿…",
+  "gui.extraction.stage.stopping": "正在停止抽取，请等待确认…"
 }

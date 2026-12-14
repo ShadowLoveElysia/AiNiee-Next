@@ -73,5 +73,18 @@
   "gui.live.hardware.minimum": "显存起码得有 6GB 才够本喵撒欢哦～N 卡优先挑 RTX 20 系往上；A 卡不挑代系，但得吃得下 Vulkan 后端和驱动，别拿老古董硬撑喵",
   "gui.live.hardware.details": "老显卡跟显存避坑喵",
   "gui.live.hardware.vulkan": "Windows 上像 GTX 1080 Ti 这种显存够用的老 N 卡可以试试走 Vulkan，翻译模型选 GGUF；Qwen3 GGUF 识别手动挑 Vulkan，SenseVoice 识别乖乖选 CPU 就好。Vulkan 不挑 Tensor 核心，但实时跟不跟得上嘴还得杂鱼主人试跑一趟才知道喵～",
-  "gui.live.hardware.memory": "6GB 显存只是轻量 GGUF 组合的起步门槛哦～翻译、识别加上下文全挤在一块抢显存，塞大模型可就爆啦！杂鱼主人先检测环境，再试跑看看卡不卡再说喵～"
+  "gui.live.hardware.memory": "6GB 显存只是轻量 GGUF 组合的起步门槛哦～翻译、识别加上下文全挤在一块抢显存，塞大模型可就爆啦！杂鱼主人先检测环境，再试跑看看卡不卡再说喵～",
+  "gui.live.probeResult.installedVersion": "已经装好啦",
+  "gui.live.probeResult.imports": "依赖明明装好了，叫它却不肯出来喵",
+  "gui.live.probeResult.inference": "还差一步，给本喵配好 llama.cpp 推理后端",
+  "gui.live.probeResult.versions": "依赖版本点名册",
+  "gui.live.probeResult.next.inference": "杂鱼主人，设备都挑好啦，快点「配置推理」，让本喵把配套的 llama.cpp 后端也备上嘛～",
+  "gui.live.probeResult.next.imports": "先瞧瞧报错里点了谁的名，核对 Python 路径和本机运行库，再叫本喵测一次喵。",
+  "gui.live.runtimeRoot": "媒体环境安家在哪儿？",
+  "gui.live.runtimeRootHint": "媒体依赖和推理后端都要住这儿。主人挑个目录，懒得挑就留空，本喵带它们去默认目录～",
+  "gui.live.runtimePython": "自带的 Python 解释器（选填）",
+  "gui.live.runtimePythonHint": "主人有偏爱的 Python？填在这儿，检测和运行都优先用它。留空就用本喵自动备好的环境。",
+  "gui.live.runtimeChangeTitle": "真要给运行环境搬家呀？",
+  "gui.live.runtimeChangeConfirm": "换完环境可能得重启应用哦。杂鱼主人，确定要改吗喵？",
+  "gui.live.installCompletedHint": "安装这一步走完啦，先别急着夸本喵！再检测一次环境，看完结果再配推理后端喵。"
 }

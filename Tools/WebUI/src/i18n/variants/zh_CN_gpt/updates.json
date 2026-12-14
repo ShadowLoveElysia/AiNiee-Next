@@ -42,5 +42,10 @@
   "gui.updates.stage.completed": "更新任务已完成（请以重启后版本为准）",
   "gui.updates.statusUncertain": "状态未决：当前无法确认更新任务的实际进度与状态，为防误判请重试取消并核对结果。",
   "gui.updates.cannotCancelHandoff": "拦截提示：更新已进入交接阶段，此时无法安全中断，请耐心等待本次任务返回最终结果。",
-  "gui.updates.aboutUnavailable": "未能读取版本信息（不代表程序本体已损坏）"
+  "gui.updates.aboutUnavailable": "未能读取版本信息（不代表程序本体已损坏）",
+  "gui.updates.updateSource": "更新包下载来源",
+  "gui.updates.source.github": "GitHub",
+  "gui.updates.source.cnb": "国内镜像（CNB）",
+  "gui.updates.sourceDescription.github": "通过项目的 GitHub 仓库检查版本并下载更新包。",
+  "gui.updates.sourceDescription.cnb": "仍由 GitHub 提供版本信息，更新包从 CNB 国内镜像下载。"
 }
