@@ -7,24 +7,24 @@ import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { base, m } from './api';
 import type { Desk } from './useManga';
 
-type Endpoint = { url: string; model: string; source: string };
+export type Endpoint = { url: string; model: string; source: string };
 type Role = 'vision' | 'edit';
 
-interface Options {
+export interface Options {
   revision: string; vision_url: string; edit_url: string; edit_model: string; text_name: string; text_model: string;
   profile: string; model: string; vision: string; edit: string;
   choices: { id: string; name: string; model: string; url: string }[];
 }
 
-const path = base + '/runtime/translation';
+export const translationPath = base + '/runtime/translation';
 
-function configured(data: Options, role: Role): Endpoint {
+export function configured(data: Options, role: Role): Endpoint {
   const source = data[role] || (role === 'vision' ? '@input' : '');
   return { source, url: role === 'vision' ? data.vision_url : data.edit_url,
     model: role === 'vision' ? data.model : data.edit_model };
 }
 
-function EndpointFields({ role, data, value, change }: {
+export function EndpointFields({ role, data, value, change }: {
   role: Role; data: Options; value: Endpoint; change(endpoint: Endpoint): void;
 }) {
   const vision = role === 'vision';
@@ -60,7 +60,7 @@ function EndpointFields({ role, data, value, change }: {
 export function TranslationSetup({ api, desk, active, managed, close, refresh }: {
   api: ApiClient; desk: Desk; active: boolean; managed: boolean; close(): void; refresh(): void;
 }) {
-  const { data, error, loading, retry } = useResource<Options>(api, path, active && managed);
+  const { data, error, loading, retry } = useResource<Options>(api, translationPath, active && managed);
   return <GlossaryDialog title={m('configure')} onClose={close} busy={desk.busy} active={active} wide>
     {!managed ? <p className="mg-note">{m('localHint')}</p>
       : error ? <Feedback message={error} retry={retry} />
@@ -83,7 +83,7 @@ function SetupForm({ api, desk, data, close, refresh, retry }: {
     const values = new FormData(event.currentTarget);
     void desk.perform(async () => {
       try {
-        await api.request(path, { method: 'POST', timeout: 30000, observeErrors: false, body: {
+        await api.request(translationPath, { method: 'POST', timeout: 30000, observeErrors: false, body: {
           confirmed: true, save, revision: data.revision,
           vision: vision.source, vision_url: vision.url, model: vision.model.trim(),
           edit: drawing.source, edit_url: drawing.url, edit_model: drawing.model.trim(),

@@ -21,7 +21,16 @@ export interface Script {
   page_summary: string; items: Item[];
 }
 export interface Candidate {
-  id: string; asset_id: string; status: 'stale' | 'accepted' | 'needs_review';
+  id: string; asset_id: string; clean_plate?: string; status: 'stale' | 'accepted' | 'needs_review';
+}
+export type MangaMode = 'direct' | 'traditional';
+export type TextDirection = 'auto' | 'horizontal' | 'vertical';
+export type LocalOCR = 'rapidocr' | 'hayai';
+export type Recognition = LocalOCR | 'cloud_ocr' | 'vision';
+interface TraditionalRun {
+  direction: TextDirection; ocr: Recognition; translate: boolean; revision?: string;
+  reviewed?: Item[];
+  vision?: { vision: string; vision_url: string; model: string; vision_api_key?: string };
 }
 export interface Page {
   id: string; revision: number; source: { id: string; content_hash: string };
@@ -46,7 +55,8 @@ export interface Catalog {
 }
 interface Capabilities {
   can_edit_languages?: boolean;
-  stages: { render: { status: string } }; max_upload_bytes: number; export_transports: string[];
+  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
+  max_upload_bytes: number; export_transports: string[];
 }
 
 export function mangaMessage(code: string, fallback = m('unknownIssue')) {
@@ -131,9 +141,20 @@ export function mangaClient(api: ApiClient) {
       { ...edit(page.revision), candidate_id: id }),
     noText: (project: Project, page: Page) => send(pagePath(project, page) + '/text-presence',
       { ...edit(page.revision), text_presence: page.text_presence === 'none_confirmed' ? 'unknown' : 'none_confirmed' }, 'PATCH'),
-    run: (volume: Volume, action: 'run' | 'replan' | 'redraw', max_calls: number, volume_index: number, page_id?: string) =>
-      send<Job>(projectPath(volume.project.id) + '/jobs',
-        { expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action, allow_cloud: true }),
+    previewOCR: (volume: Volume, page: Page, ocr: LocalOCR) =>
+      api.request<{ items: Omit<Item, 'target_text' | 'locked'>[] }>(pagePath(volume.project, page) + '/ocr', {
+        method: 'POST', body: { expected_cursor: volume.snapshot_cursor, ocr }, timeout: 180000, observeErrors: false,
+      }),
+    run: (volume: Volume, action: 'run' | 'replan' | 'redraw', max_calls: number, volume_index: number, page_id?: string,
+      local?: TraditionalRun) =>
+      send<Job>(projectPath(volume.project.id) + '/jobs', {
+        expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action,
+        allow_cloud: local ? local.translate : true,
+        traditional: local && { direction: local.direction, ocr: local.ocr }, text_revision: local?.revision,
+        reviewed: local?.reviewed?.map(({ source_text, approx_bbox, speaker, tone, block_type }, i) =>
+          ({ source_text, approx_bbox, speaker, tone, block_type, reading_order: i + 1 })),
+        vision: local?.vision, allow_images: local?.vision ? true : undefined,
+      }),
     cancel: (project: Project, job: Job) => send(projectPath(project.id) + '/jobs/' + encodeURIComponent(job.id) + ':cancel', {}),
   };
 }

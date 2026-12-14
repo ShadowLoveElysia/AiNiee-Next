@@ -29,6 +29,22 @@ def _configure_provider(providers, version):
         raise RuntimeError("The manga extension did not accept the requested endpoints")
 
 
+def _wait_for_parent():
+    if os.name != "nt":
+        sys.stdin.buffer.read(1)
+        return
+    # A pending synchronous pipe read can deadlock a late NumPy DLL import on Windows.
+    import _winapi
+    import msvcrt
+
+    try:
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+        while not _winapi.PeekNamedPipe(handle, 0)[0]:
+            sleep(0.2)
+    except BrokenPipeError:
+        return
+
+
 def main():
     archive, data = map(Path, sys.argv[1:])
     with TemporaryDirectory(dir=archive.parent) as directory:
@@ -37,6 +53,7 @@ def main():
                 if name.startswith("ainiee_manga/") and name.endswith(".py"):
                     package.extract(name, directory)
         sys.path.insert(0, directory)
+        os.environ["AINIEE_MANGA_HAYAI_HOME"] = str(archive.parent / "hayai" / "v2.7-int8")
         from ainiee_manga import __version__, providers
 
         model = os.environ.get("AINIEE_MANGA_VISION_MODEL")
@@ -46,7 +63,8 @@ def main():
         from ainiee_manga.desk import WebExecution
 
         execution = None
-        if model:
+        # Earlier workers require two image providers to construct WebExecution.
+        if model or not WebExecution.model_fields["vision_model"].is_required():
             os.environ["AINIEE_MANGA_MANAGED_ROOT"] = str(Path.cwd().resolve())
             execution = WebExecution(host_root=Path.cwd(), vision_model=model)
         app = create_app(data, os.environ.pop("AINIEE_MANGA_TOKEN"), execution=execution)
@@ -59,9 +77,9 @@ def main():
                 if not service.is_alive():
                     return 1
                 sleep(0.04)
-            print(json.dumps({"port": channel.getsockname()[1], "ready": execution is not None}), flush=True)
+            print(json.dumps({"port": channel.getsockname()[1], "ready": bool(model)}), flush=True)
             # Closing the control pipe also shuts down a worker whose parent has crashed.
-            sys.stdin.buffer.read(1)
+            _wait_for_parent()
             server.should_exit = True
             service.join()
     return 0

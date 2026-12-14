@@ -5,9 +5,10 @@ interface Props {
   page: Page; items: Item[]; selected: string; select(id: string): void;
   change(items: Item[]): void; disabled: boolean; dirty: boolean; conflict: boolean;
   save(): void; discard(): void; noText(): void;
+  translate?: () => void;
 }
 
-export function ScriptEditor({ page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText }: Props) {
+export function ScriptEditor({ page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
   const index = Math.max(0, items.findIndex(item => item.item_id === selected));
   const current = items[index];
   function update(fields: Partial<Item>) {
@@ -24,8 +25,10 @@ export function ScriptEditor({ page, items, selected, select, change, disabled, 
     box[side] = Math.max(0, Math.round(value));
     update({ approx_bbox: box });
   }
-  const invalid = items.some(({ source_text, target_text, approx_bbox: [x, y, r, b] }) =>
-    !source_text.trim() || !target_text.trim() || x >= r || y >= b || r > page.size.width || b > page.size.height);
+  const invalidSource = items.some(({ source_text, approx_bbox: [x, y, r, b] }) =>
+    !source_text.trim() || x >= r || y >= b || r > page.size.width || b > page.size.height);
+  const invalid = invalidSource || items.some(item => !item.target_text.trim());
+  const sourceOnly = translate && items.every(item => !item.target_text.trim() && !item.locked);
   return <section className="mg-script">
     <div className="mg-row"><h2>{m('lines', { n: items.length })}</h2>
       {dirty && <button className="mg-tool" disabled={disabled} onClick={discard}><RotateCcw size={14} />{m('discard')}</button>}
@@ -39,7 +42,8 @@ export function ScriptEditor({ page, items, selected, select, change, disabled, 
       </div>
       <fieldset disabled={disabled}>
         <div className="mg-row mg-line-actions">
-          <button className="mg-tool" aria-pressed={current.locked} onClick={() => update({ locked: !current.locked })}>
+          <button className="mg-tool" aria-pressed={current.locked} disabled={!current.source_text.trim() || !current.target_text.trim()}
+            onClick={() => update({ locked: !current.locked })}>
             {current.locked ? <LockKeyhole size={14} /> : <LockKeyholeOpen size={14} />}{m(current.locked ? 'locked' : 'lock')}</button>
           <button className="icon-button" aria-label={m('up')} disabled={!index} onClick={() => move(-1)}><ArrowUp size={16} /></button>
           <button className="icon-button" aria-label={m('down')} disabled={index === items.length - 1} onClick={() => move(1)}><ArrowDown size={16} /></button>
@@ -62,8 +66,13 @@ export function ScriptEditor({ page, items, selected, select, change, disabled, 
             {['dialogue', 'narration', 'sfx', 'other'].map(id => <option key={id} value={id}>{m(id)}</option>)}
           </select></label>
         </details>
-        {dirty && <p className="mg-note">{m(invalid ? 'invalid' : page.candidates.length ? 'invalidate' : 'unsaved')}</p>}
-        <button className="primary-button" disabled={!dirty || invalid || conflict} onClick={save}><Save size={16} />{m('save')}</button>
+        {sourceOnly ? <>
+          <p className="mg-note">{m('traditional.draftHint')}</p>
+          <button className="primary-button" disabled={invalidSource || conflict} onClick={translate}>{m('traditional.translateDraft')}</button>
+        </> : <>
+          {dirty && <p className="mg-note">{m(invalid ? 'invalid' : page.candidates.length ? 'invalidate' : 'unsaved')}</p>}
+          <button className="primary-button" disabled={!dirty || invalid || conflict} onClick={save}><Save size={16} />{m('save')}</button>
+        </>}
       </fieldset>
     </> : <>
       <p className="mg-note">{m(page.text_presence === 'none_confirmed' ? 'confirmedHint' : 'emptyHint')}</p>

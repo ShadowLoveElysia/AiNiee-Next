@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { ArrowRightLeft, CloudUpload, PenTool, WandSparkles } from 'lucide-react';
+import { ArrowRightLeft, CloudUpload, PenTool, Type, WandSparkles } from 'lucide-react';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { Feedback } from '../../components/Feedback';
 import { CUSTOM_LANGUAGE, isKnownLanguage, LanguageField, languageLabel } from '../../components/LanguageField';
 import { t } from '../../i18n';
-import { m, type Page, type Project, type Volume } from './api';
+import { m, type Item, type MangaMode, type Page, type Project, type Volume } from './api';
 import type { Desk } from './useManga';
 import type { Routing } from './MangaSetup';
 
 interface DialogProps { desk: Desk; close(): void; active: boolean }
-export type Submission = { volume: Volume; page?: Page; action: 'run' | 'redraw' | 'replan' };
+export type Submission = { volume: Volume; page?: Page; action: 'run' | 'redraw' | 'replan'; reviewed?: Item[] };
 
 export function DirectModeInfo({ redraw = false }: { redraw?: boolean }) {
   return <dl className="mg-direct-info">
@@ -25,8 +25,8 @@ export function DirectModeInfo({ redraw = false }: { redraw?: boolean }) {
   </dl>;
 }
 
-export function ModePicker({ active, name, enter, cancel, disabled }: {
-  active: boolean; name: string; disabled: boolean; enter(): void; cancel?: () => void;
+export function ModePicker({ active, name, enter, cancel, disabled, traditional }: {
+  active: boolean; name: string; disabled: boolean; enter(mode: MangaMode): void; cancel?: () => void; traditional: boolean;
 }) {
   const [choice, setChoice] = useState<'direct' | 'manual'>();
   const back = () => setChoice(undefined);
@@ -37,9 +37,11 @@ export function ModePicker({ active, name, enter, cancel, disabled }: {
       <button className="mg-mode" onClick={() => setChoice('direct')} aria-haspopup="dialog">
         <WandSparkles size={24} /><strong>{m('direct.title')}</strong><span>{m('autoHint')}</span>
       </button>
-      <button className="mg-mode" onClick={() => setChoice('manual')} aria-haspopup="dialog">
+      {traditional ? <button className="mg-mode" disabled={disabled} onClick={() => enter('traditional')}>
+        <Type size={24} /><strong>{m('traditional.title')}</strong><span>{m('traditional.hint')}</span>
+      </button> : <button className="mg-mode" onClick={() => setChoice('manual')} aria-haspopup="dialog">
         <PenTool size={24} /><strong>{m('manual')}</strong><span>{m('manualHint')}</span>
-      </button>
+      </button>}
     </div>
     {cancel && <button className="mg-tool" onClick={cancel}>{m('back')}</button>}
     {choice === 'manual' && <GlossaryDialog title={m('manual')} active={active} onClose={back}>
@@ -53,7 +55,7 @@ export function ModePicker({ active, name, enter, cancel, disabled }: {
         <strong>{m('noticeHint')}</strong>
         <DirectModeInfo />
         <div className="mg-row"><button className="secondary-button" onClick={back}>{m('back')}</button>
-          <span className="mg-spacer" /><button className="primary-button" disabled={disabled} onClick={() => { back(); enter(); }}>{m('understand')}</button></div>
+          <span className="mg-spacer" /><button className="primary-button" disabled={disabled} onClick={() => { back(); enter('direct'); }}>{m('understand')}</button></div>
       </div>
     </GlossaryDialog>}
   </section>;

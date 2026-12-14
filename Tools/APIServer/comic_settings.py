@@ -13,18 +13,21 @@ from ModuleFolders.Service.TaskRuntime.jobs import JobFailure
 _ROUTES = {"vision": "/chat/completions", "edit": "/images/edits"}
 
 
-class TranslationSetup(BaseModel):
+class VisionSetup(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    vision_url: str = Field(min_length=1, max_length=1024)
+    vision: str = Field(min_length=1, max_length=256)
+    vision_api_key: SecretStr | None = Field(default=None, min_length=1, max_length=8192)
+    model: str = Field(min_length=1, max_length=200, pattern=r"^\S+$")
+
+
+class TranslationSetup(VisionSetup):
     confirmed: StrictBool
     save: StrictBool = False
     revision: str = Field(min_length=1, max_length=256)
-    vision_url: str = Field(min_length=1, max_length=1024)
     edit_url: str = Field(min_length=1, max_length=1024)
-    vision: str = Field(min_length=1, max_length=256)
     edit: str = Field(default="", max_length=256)
-    vision_api_key: SecretStr | None = Field(default=None, min_length=1, max_length=8192)
     edit_api_key: SecretStr | None = Field(default=None, min_length=1, max_length=8192)
-    model: str = Field(min_length=1, max_length=200, pattern=r"^\S+$")
     edit_model: str = Field(min_length=1, max_length=200, pattern=r"^\S+$")
 
 
@@ -143,19 +146,29 @@ class ImageSettings:
             raise _provider_error()
         return key
 
+    def recognition(self, body: VisionSetup):
+        base = api_base(body.vision_url)
+        if not base:
+            raise JobFailure("MANGA_ENDPOINT", "请输入有效的 API 地址。")
+        return {
+            "url": base + _ROUTES["vision"], "model": body.model,
+            "key": self._resolve("vision", body.vision, body.vision_api_key, base),
+        }
+
     def resolve(self, body):
         if body.revision != self.revision or not self.options["text_model"]:
             raise _provider_error()
-        vision_base, edit_base = api_base(body.vision_url), api_base(body.edit_url)
-        if not vision_base or not edit_base:
+        recognition = self.recognition(body)
+        edit_base = api_base(body.edit_url)
+        if not edit_base:
             raise JobFailure("MANGA_ENDPOINT", "请输入有效的 API 地址。")
-        vision = self._resolve("vision", body.vision, body.vision_api_key, vision_base)
-        if not body.edit and (body.edit_api_key is not None or vision_base != edit_base):
+        vision = recognition["key"]
+        if not body.edit and (body.edit_api_key is not None or recognition["url"] != edit_base + _ROUTES["vision"]):
             raise JobFailure("MANGA_KEY_ORIGIN", "接口地址不同时，请分别配置密钥。")
         edit = self._resolve("edit", body.edit, body.edit_api_key, edit_base) if body.edit else vision
         return {
             "AINIEE_MANGA_VISION_MODEL": body.model, "AINIEE_MANGA_EDIT_MODEL": body.edit_model,
-            "AINIEE_MANGA_VISION_URL": vision_base + _ROUTES["vision"],
+            "AINIEE_MANGA_VISION_URL": recognition["url"],
             "AINIEE_MANGA_EDIT_URL": edit_base + _ROUTES["edit"],
             "AINIEE_MANGA_VISION_KEY": vision, "AINIEE_MANGA_EDIT_KEY": edit,
         }

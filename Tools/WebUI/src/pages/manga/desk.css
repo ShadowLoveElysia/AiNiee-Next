@@ -66,6 +66,8 @@
 .mg-setup progress { accent-color: var(--focus); }
 .mg-form, .mg-script, .mg-script fieldset, .mg-verdict { display: grid; gap: 16px; min-width: 0; }
 .mg-form { font-size: 14px; line-height: 1.6; }
+.mg-desk .mg-run button { white-space: normal; overflow-wrap: anywhere; }
+.mg-run .mg-row progress { min-width: 90px; flex: 1; accent-color: var(--focus); }
 .mg-run { gap: 12px; overflow-wrap: anywhere; }
 .mg-direct-tag { background: var(--green-soft); color: var(--focus); font-size: 12px; border-radius: 6px; padding: 2px 8px; }
 .mg-direct-info {

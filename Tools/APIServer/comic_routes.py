@@ -1,5 +1,6 @@
 """Same-origin WebUI bridge to the separately installed local manga worker."""
 
+import json
 import re
 from typing import Literal
 
@@ -18,7 +19,7 @@ from ModuleFolders.Service.TaskRuntime.jobs import (
 )
 from ModuleFolders.Service.TaskRuntime.local_images import ImageTooLarge, read_local_image
 from Tools.APIServer.comic_runtime import runtime
-from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup
+from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, VisionSetup
 
 router = APIRouter(prefix="/api/comic/v1", include_in_schema=False)
 _ID = r"[a-zA-Z0-9_-]{1,128}"
@@ -32,7 +33,7 @@ _ROUTES = {
     ),
     "POST": re.compile(
         rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs/{_ID}:cancel)|"
-        rf"{_PAGE}/candidates(?::accept)?"
+        rf"{_PAGE}/(?:candidates(?::accept)?|ocr)"
     ),
     "PUT": re.compile(rf"{_PAGE}/script"),
     "PATCH": re.compile(rf"{_PROJECT}/languages|{_PAGE}/text-presence"),
@@ -134,6 +135,26 @@ def configure_translation(request: Request, body: TranslationSetup):
         raise _unavailable("MANGA_START") from None
 
 
+class HayaiInstall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: StrictBool
+
+
+@router.post("/runtime/hayai")
+def install_hayai(request: Request, body: HayaiInstall):
+    from Tools.APIServer.comic_hayai import install
+
+    _local_session(request)
+    if not body.confirmed or runtime.external():
+        raise HTTPException(403, "Local installation requires confirmation")
+    try:
+        return get_job_manager().start(
+            "manga_hayai", lambda cancel, report: install(runtime.home, cancel, report), with_progress=True,
+        )
+    except JobConflict:
+        raise _unavailable("MANGA_BUSY", 409) from None
+
+
 @router.post("/runtime/{action}")
 def runtime_action(request: Request, action: Literal["install", "start", "stop"], body: RuntimeRequest):
     _local_session(request)
@@ -189,8 +210,34 @@ async def forward(request: Request, path: str):
     return await _forward(request, path)
 
 
+def _prepare_job(content: bytes) -> bytes:
+    try:
+        body = json.loads(content)
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "Invalid job request") from None
+    if not isinstance(body, dict) or "vision_service" in body:
+        raise HTTPException(422, "Invalid job request")
+    if body.get("traditional") is None or body.get("allow_cloud") is not True:
+        return content
+    try:
+        settings = ImageSettings(runtime.status())
+    except (JobFailure, OSError, ValueError):
+        raise _unavailable("MANGA_PROVIDER", 409) from None
+    if not settings.options["text_model"] or body.pop("text_revision", None) != settings.revision:
+        raise _unavailable("MANGA_PROVIDER", 409)
+    if body.get("allow_images") is True:
+        try:
+            body["vision_service"] = settings.recognition(VisionSetup.model_validate(body.pop("vision", None)))
+        except JobFailure as exc:
+            raise _unavailable(exc.code, 409) from None
+        except ValueError:
+            raise _unavailable("MANGA_PROVIDER", 422) from None
+    return json.dumps(body).encode()
+
+
 async def _forward(request: Request, path: str, image: bytes | None = None):
-    if request.method == "POST" and path.endswith("/jobs"):
+    submitting = request.method == "POST" and path.endswith("/jobs")
+    if submitting:
         if not await run_in_threadpool(runtime.matches_profile):
             raise _unavailable("MANGA_PROFILE_CHANGED", 409)
     token, port = runtime.endpoint()
@@ -201,6 +248,8 @@ async def _forward(request: Request, path: str, image: bytes | None = None):
     events = path.split("/")[-1] == "events"
     binary = path.endswith("/assets")
     content = image if image is not None else await _body(request, binary)
+    if submitting and not runtime.external():
+        content = await run_in_threadpool(_prepare_job, content)
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}
     if content:
         headers["Content-Type"] = "application/octet-stream" if binary else "application/json"

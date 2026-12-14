@@ -27,8 +27,9 @@ function Artwork({ id, label }: { id: string; label: string }) {
 }
 
 export function Compare({ page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
-  const [view, setMode] = useState<'both' | 'source' | 'result'>('both');
-  const mode = candidate ? view : 'source';
+  const [view, setMode] = useState<'both' | 'source' | 'result' | 'plate'>('both');
+  const mode = !candidate ? 'source' : view === 'plate' && !candidate.clean_plate ? 'both' : view;
+  const plate = mode === 'plate' && candidate?.clean_plate;
   const [zoom, setZoom] = useState(100);
   const [drawing, setDrawing] = useState(false);
   const start = useRef<[number, number] | undefined>(undefined);
@@ -47,9 +48,11 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
       {candidate && <div className="mg-tabs">
         {(['both', 'source', 'result'] as const).map(id => <button key={id} aria-pressed={mode === id}
           onClick={() => { setMode(id); setDrawing(false); reset(); }}>{m(id)}</button>)}
+        {candidate.clean_plate && <button aria-pressed={mode === 'plate'}
+          onClick={() => { setMode('plate'); setDrawing(false); reset(); }}>{m('traditional.plate')}</button>}
       </div>}
       {proofing && <button className="mg-tool" disabled={!editable} aria-pressed={draw} title={m('draw')}
-        onClick={() => { setDrawing(!draw); reset(); if (mode === 'result') setMode('source'); }}>
+        onClick={() => { setDrawing(!draw); reset(); if (mode === 'result' || plate) setMode('source'); }}>
         <SquareDashedMousePointer size={16} />{m('draw')}</button>}
       <div className="mg-zoom">
         <button aria-label={m('smaller')} disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><Minus size={15} /></button>
@@ -60,7 +63,7 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
     <div className="mg-scroll">
       <div className="mg-sheets" style={{ width: zoom + '%',
         maxWidth: mode === 'both' ? undefined : `calc((100cqh - 66px) * ${width / height * zoom / 100} + 32px)` }}>
-        {mode !== 'result' && <div className="mg-sheet">
+        {mode !== 'result' && !plate && <div className="mg-sheet">
           <div className="mg-caption"><span>{m('source')}</span><span>{width} × {height}</span></div>
           <div className={'mg-paper' + (draw ? ' drawing' : '')} style={{ aspectRatio: width + '/' + height }}
             onPointerDown={e => {
@@ -84,9 +87,9 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
           </div>
         </div>}
         {candidate && mode !== 'source' && <div className="mg-sheet">
-          <div className="mg-caption"><span>{m('result')}</span><span>{m(candidate.status === 'stale' ? 'outdated' : candidate.status === 'accepted' ? 'accepted' : 'review')}</span></div>
+          <div className="mg-caption"><span>{m(plate ? 'traditional.plate' : 'result')}</span><span>{m(candidate.status === 'stale' ? 'outdated' : candidate.status === 'accepted' ? 'accepted' : 'review')}</span></div>
           <div className="mg-paper" style={{ aspectRatio: width + '/' + height }}>
-            <Artwork key={candidate.asset_id} id={candidate.asset_id} label={m('result')} />
+            <Artwork key={plate || candidate.asset_id} id={plate || candidate.asset_id} label={m(plate ? 'traditional.plate' : 'result')} />
           </div>
         </div>}
       </div>
