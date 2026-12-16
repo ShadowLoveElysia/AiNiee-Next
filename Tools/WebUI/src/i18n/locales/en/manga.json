@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "Translate reviewed text",
   "gui.manga.stage.ocr_crop": "Recognizing text regions",
   "gui.manga.error.HAYAI_MISSING": "Install Hayai OCR and its local ONNX weights or select another engine.",
-  "gui.manga.traditional.install": "Download and install Hayai OCR (~270 MB)"
+  "gui.manga.traditional.install": "Download and install Hayai OCR (~270 MB)",
+  "gui.manga.models": "Local models",
+  "gui.manga.models.light": "Light · Built in",
+  "gui.manga.models.recommended": "Recommended · OCR and bubbles",
+  "gui.manga.models.quality": "Quality · Includes LaMa",
+  "gui.manga.models.download": "Download and verify {n} MB",
+  "gui.manga.layout": "Lettering area",
+  "gui.manga.layout.size": "Max font size",
+  "gui.manga.layout.spacing": "Line spacing",
+  "gui.manga.layout.reset": "Reset layout",
+  "gui.manga.layout.apply": "Apply style to unlocked lines on this page",
+  "gui.manga.focus": "Focus",
+  "gui.manga.error.SMALL_TYPE": "Small lettering"
 }

@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "翻譯已校對的原文",
   "gui.manga.stage.ocr_crop": "分塊辨識",
   "gui.manga.error.HAYAI_MISSING": "找不到 Hayai OCR 或本機 ONNX 權重，請安裝或選擇其他辨識方式。",
-  "gui.manga.traditional.install": "下載並安裝 Hayai OCR（約 270 MB）"
+  "gui.manga.traditional.install": "下載並安裝 Hayai OCR（約 270 MB）",
+  "gui.manga.models": "本機模型",
+  "gui.manga.models.light": "輕量 · 使用內建元件",
+  "gui.manga.models.recommended": "推薦 · 漫畫辨識與氣泡",
+  "gui.manga.models.quality": "高品質 · 加裝 LaMa",
+  "gui.manga.models.download": "下載並驗證 {n} MB",
+  "gui.manga.layout": "獨立排版區",
+  "gui.manga.layout.size": "字級上限",
+  "gui.manga.layout.spacing": "行列間距",
+  "gui.manga.layout.reset": "還原自動排版",
+  "gui.manga.layout.apply": "套用至本頁未鎖定台詞",
+  "gui.manga.focus": "專注閱讀",
+  "gui.manga.error.SMALL_TYPE": "字級過小"
 }

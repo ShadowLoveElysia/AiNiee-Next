@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "검토한 원문 번역",
   "gui.manga.stage.ocr_crop": "영역별 인식 중",
   "gui.manga.error.HAYAI_MISSING": "Hayai OCR과 로컬 ONNX 모델을 설치하거나 다른 방식을 선택하세요.",
-  "gui.manga.traditional.install": "Hayai OCR 다운로드 및 설치(약 270 MB)"
+  "gui.manga.traditional.install": "Hayai OCR 다운로드 및 설치(약 270 MB)",
+  "gui.manga.models": "로컬 모델",
+  "gui.manga.models.light": "경량 · 기본 기능",
+  "gui.manga.models.recommended": "권장 · OCR 및 말풍선",
+  "gui.manga.models.quality": "고품질 · LaMa 포함",
+  "gui.manga.models.download": "{n} MB 다운로드 및 검증",
+  "gui.manga.layout": "글자 배치 영역",
+  "gui.manga.layout.size": "최대 글자 크기",
+  "gui.manga.layout.spacing": "줄 간격",
+  "gui.manga.layout.reset": "자동 배치 복원",
+  "gui.manga.layout.apply": "이 페이지의 잠기지 않은 대사에 적용",
+  "gui.manga.focus": "집중 모드",
+  "gui.manga.error.SMALL_TYPE": "글자가 너무 작음"
 }

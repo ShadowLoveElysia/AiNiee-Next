@@ -9,6 +9,7 @@
     "media_video_encoder": "動画エンコーダー",
     "media_video_ffmpeg_check": "FFmpeg を確認中",
     "media_video_ffmpeg_preparing": "FFmpeg を準備中：{stage}",
+    "menu_start_manga_translation": "漫画翻訳",
     "menu_start_video_translation": "動画翻訳",
     "media_video_tui_asr_local": "ローカル ASR（モデルを選択）",
     "media_video_tui_elapsed": "経過時間：{seconds} 秒",

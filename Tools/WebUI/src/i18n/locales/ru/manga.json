@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "Перевести проверенный текст",
   "gui.manga.stage.ocr_crop": "Распознавание фрагментов",
   "gui.manga.error.HAYAI_MISSING": "Установите Hayai OCR и локальную модель ONNX или выберите другой способ.",
-  "gui.manga.traditional.install": "Установить Hayai OCR (загрузка 270 МБ)"
+  "gui.manga.traditional.install": "Установить Hayai OCR (загрузка 270 МБ)",
+  "gui.manga.models": "Локальные модели",
+  "gui.manga.models.light": "Лёгкий · Встроенные",
+  "gui.manga.models.recommended": "Рекомендуемый · OCR и облачка",
+  "gui.manga.models.quality": "Высокое качество · С LaMa",
+  "gui.manga.models.download": "Скачать и проверить {n} МБ",
+  "gui.manga.layout": "Область текста",
+  "gui.manga.layout.size": "Макс. размер",
+  "gui.manga.layout.spacing": "Интервал",
+  "gui.manga.layout.reset": "Автовёрстка",
+  "gui.manga.layout.apply": "Применить к незаблокированным репликам страницы",
+  "gui.manga.focus": "Чтение",
+  "gui.manga.error.SMALL_TYPE": "Мелкий шрифт"
 }

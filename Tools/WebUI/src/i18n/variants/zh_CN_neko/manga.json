@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "照我校过的稿子翻",
   "gui.manga.stage.ocr_crop": "一框一框认字呢",
   "gui.manga.error.HAYAI_MISSING": "没找到 Hayai OCR 或本机 ONNX 权重。先装好它们，或者换个认字搭档喵。",
-  "gui.manga.traditional.install": "给本喵装上 Hayai OCR（下载约 270 MB）"
+  "gui.manga.traditional.install": "给本喵装上 Hayai OCR（下载约 270 MB）",
+  "gui.manga.models": "猫猫的本地工具箱",
+  "gui.manga.models.light": "轻装上阵 · 用现成的",
+  "gui.manga.models.recommended": "猫猫推荐 · 识字找气泡",
+  "gui.manga.models.quality": "精细修补 · 请 LaMa 出爪",
+  "gui.manga.models.download": "搬回 {n} MB，猫猫会验货",
+  "gui.manga.layout": "给这句台词挪个窝",
+  "gui.manga.layout.size": "字号上限",
+  "gui.manga.layout.spacing": "行列间距",
+  "gui.manga.layout.reset": "交还猫猫自动排版",
+  "gui.manga.layout.apply": "本页未锁的台词一起换装",
+  "gui.manga.focus": "安静看漫",
+  "gui.manga.error.SMALL_TYPE": "字太小啦，猫猫都要眯眼了"
 }

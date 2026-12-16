@@ -1,6 +1,10 @@
 import os
 import sys
 
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "manga":
+    from Tools.APIServer.comic_cli import main as manga_main
+    raise SystemExit(manga_main(sys.argv[2:]))
+
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "live":
     from ModuleFolders.Media.supervisor import run_managed_desktop
     raise SystemExit(run_managed_desktop(sys.argv[2:]))
@@ -886,6 +890,8 @@ class CLIMenu:
         }
 
     def _menu_label(self, menu_key: str) -> str:
+        if menu_key == "start_manga_translation":
+            return self._i18n_text("menu_start_manga_translation", "漫画翻译 / Manga")
         label = i18n.get(f"menu_{menu_key}")
         if menu_key == "start_web_server" and label == f"menu_{menu_key}":
             return "Start Web Server"
@@ -924,6 +930,7 @@ class CLIMenu:
             "start_skills_server": self.start_skills_server,
             "start_live_translation": self.start_live_translation,
             "start_video_translation": self.start_video_translation,
+            "start_manga_translation": self.start_manga_translation,
         }
 
     def _run_text_task_entry(self, task_type):
@@ -952,6 +959,8 @@ class CLIMenu:
         colors = ["bold cyan", "green", "green", "bold green", "magenta", "bold cyan", "blue", "blue", "yellow", "cyan", "bold blue", "bold yellow", "cyan", "yellow", "dim", "bold magenta", "magenta", "bold magenta", "bold cyan", "bold yellow"]
         menus.insert(1, "start_video_translation")
         colors.insert(1, "bold cyan")
+        menus.insert(2, "start_manga_translation")
+        colors.insert(2, "bold cyan")
         actions = self._main_menu_actions()
 
         for i, (menu_key, color) in enumerate(zip(menus, colors), 1):
@@ -974,6 +983,7 @@ class CLIMenu:
             ("main_menu_group_tasks", "green", [
                 ("start_live_translation", "bold cyan"),
                 ("start_video_translation", "bold cyan"),
+                ("start_manga_translation", "bold cyan"),
                 ("start_translation", "green"),
                 ("start_polishing", "green"),
                 ("start_all_in_one", "bold green"),
@@ -2372,6 +2382,10 @@ class CLIMenu:
             self.live_mode_active = False
         console.print(i18n.get("media_tui_unlocked"))
 
+    def start_manga_translation(self):
+        from Tools.APIServer.comic_terminal import interactive
+        interactive()
+
     def start_video_translation(self):
         from ModuleFolders.Media.video_tui import VideoTranslationTUI
         VideoTranslationTUI(self).show()
@@ -2389,6 +2403,9 @@ class CLIMenu:
         self.task_queue_menu_handler.show()
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "manga":
+        from Tools.APIServer.comic_cli import main as manga_main
+        return manga_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "video":
         from ModuleFolders.Media.video_tui import main as video_main
         return video_main(sys.argv[2:])

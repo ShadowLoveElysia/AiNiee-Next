@@ -106,6 +106,10 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 
 ### 漫画翻译工作台
 
+漫画扩展 0.6.0 起支持 [终端整卷任务与模型部署](Docs/MANGA_AUTOMATION.md)。运行 `uv run ainiee_cli.py manga` 进入菜单。带问题的译图保留在阅读版 CBZ 中，HTML 和 JSON 报告列出原文件名，方便回到工作台精修。
+
+排版设计调研参考了 [Koharu](https://github.com/koharu-rs/koharu) 的文字、气泡与修补分层，[Manga Translator UI](https://github.com/hgmzhn/manga-translator-ui/blob/main/doc/SETTINGS.md) 的排版参数分组，[BallonsTranslator](https://github.com/dmMaze/BallonsTranslator/blob/dev/README_EN.md) 的气泡区域排版与样式编辑，以及 [Saber Translator](https://github.com/MashiroSaber03/Saber-Translator) 的单气泡调整与批量样式应用。以上为交互和流程参考。实际使用的权重与来源见[模型清单](Docs/MANGA_AUTOMATION.md#模型来源)。
+
 在新版 WebUI 或桌面版中打开“漫画翻译”，点击“下载漫画扩展”，安装后手动启用。下载源和版本通道跟随“设置 → 关于”。默认仅在本地审校独立的 `.amproj` 工程。云端一键直出不适合保密稿件。旧内置漫画引擎与编辑器已退役，旧工程请使用退役前版本读取。详见[启动和数据边界](Docs/MANGA_RETIREMENT.md)。
 
 ### 实时同传与离线视频

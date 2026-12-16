@@ -180,18 +180,37 @@ jobs:
         env:
           PRIVATE_ACCESS: ${{ secrets.MANGA_REPO_TOKEN != '' }}
           GIT_TERMINAL_PROMPT: '0'
+          MANGA_REF: ${{ vars.MANGA_REF }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == release && ! "$MANGA_REF" =~ ^[a-fA-F0-9]{40}$ ]]; then
+            echo '::warning::Set MANGA_REF to a tested commit to include the optional manga extension. Publishing the host only.'
+            exit 0
+          fi
           if [[ "$PRIVATE_ACCESS" == true ]] || git ls-remote --exit-code https://github.com/ShadowLoveElysia/AiNiee-Next-Manga.git HEAD >/dev/null 2>&1; then
             echo 'available=true' >> "$GITHUB_OUTPUT"
           else
             echo '::warning::Manga module unavailable. For private access configure the read-only MANGA_REPO_TOKEN secret. Publishing the host only.'
           fi
+      - name: Resolve extension revision before checkout
+        if: steps.manga.outputs.available == 'true'
+        id: manga-pin
+        uses: actions/github-script@v7
+        env:
+          MANGA_REF: ${{ vars.MANGA_REF }}
+        with:
+          github-token: ${{ secrets.MANGA_REPO_TOKEN || github.token }}
+          script: |
+            const ref = process.env.MANGA_REF || 'main';
+            const {data} = await github.rest.repos.getCommit({
+              owner: 'ShadowLoveElysia', repo: 'AiNiee-Next-Manga', ref
+            });
+            core.setOutput('sha', data.sha);
       - uses: actions/checkout@v4
         if: steps.manga.outputs.available == 'true'
         with:
           repository: ShadowLoveElysia/AiNiee-Next-Manga
           token: ${{ secrets.MANGA_REPO_TOKEN || github.token }}
-          ref: ${{ vars.MANGA_REF || 'main' }}
+          ref: ${{ steps.manga-pin.outputs.sha }}
           path: tmp/manga-src
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -214,11 +233,17 @@ jobs:
       - name: Build the optional manga module
         if: steps.manga.outputs.available == 'true'
         run: |
-          git -C tmp/manga-src rev-parse HEAD
+          test "$(git -C tmp/manga-src rev-parse HEAD)" = "${{ steps.manga-pin.outputs.sha }}"
           python -m pip wheel --no-deps --wheel-dir tmp/manga-dist ./tmp/manga-src
+          python -m venv tmp/manga-check
+          tmp/manga-check/bin/python -m pip install tmp/manga-dist/*.whl
+          tmp/manga-check/bin/ainiee-manga deliver --help
+          tmp/manga-check/bin/ainiee-manga layout --help
+          tmp/manga-check/bin/python -c "from ainiee_manga.api import create_app; from ainiee_manga.delivery import deliver; from ainiee_manga.layout import fit"
       - name: Bundle source and compiled new WebUI
         env:
           UPDATE_CHANNEL: ${{ steps.metadata.outputs.channel }}
+          MANGA_COMMIT: ${{ steps.manga-pin.outputs.sha }}
           MANGA_AVAILABLE: ${{ steps.manga.outputs.available }}
         run: |
           args=()
@@ -235,6 +260,7 @@ jobs:
             tmp/webui-update/webui-update.zip
             tmp/webui-update/webui-update-manifest.json
             tmp/webui-update/ainiee-manga.zip
+            tmp/webui-update/manga-models.json
 
   release:
     if: github.event_name != 'pull_request' && needs.build.outputs.publish_tag != ''

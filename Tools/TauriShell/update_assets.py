@@ -108,7 +108,17 @@ def web_bundle(output: Path, channel: str, commit: str, manga_wheel: Path | None
         }) + "\n")
     if manga_wheel:
         manga_bundle(manga_wheel, output)
-    manifest(output, (WEB_ASSET, MANGA_ASSET) if manga_wheel else (WEB_ASSET,), WEB_MANIFEST, channel, commit)
+        from ModuleFolders.Infrastructure.MangaModelCatalog import manifest as model_manifest
+
+        pin = os.environ.get("MANGA_COMMIT", "")
+        if pin and not re.fullmatch("[a-fA-F0-9]{40}", pin):
+            raise ValueError("Invalid manga revision")
+        catalog = {**model_manifest(), "extension_commit": pin, "wheel": manga_wheel.name,
+                   "extension_sha256": hashlib.sha256(manga_wheel.read_bytes()).hexdigest()}
+        (output / "manga-models.json").write_text(
+            json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    manifest(output, (WEB_ASSET, MANGA_ASSET, "manga-models.json") if manga_wheel else (WEB_ASSET,), WEB_MANIFEST, channel, commit)
 
 
 def clean_native_output() -> None:

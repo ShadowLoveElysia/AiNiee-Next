@@ -2,13 +2,13 @@ import { ArrowDown, ArrowUp, LockKeyhole, LockKeyholeOpen, RotateCcw, Save, Tras
 import { m, type Box, type Item, type Page } from './api';
 
 interface Props {
-  page: Page; items: Item[]; selected: string; select(id: string): void;
+  layout?: boolean; page: Page; items: Item[]; selected: string; select(id: string): void;
   change(items: Item[]): void; disabled: boolean; dirty: boolean; conflict: boolean;
   save(): void; discard(): void; noText(): void;
   translate?: () => void;
 }
 
-export function ScriptEditor({ page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
+export function ScriptEditor({ layout, page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
   const index = Math.max(0, items.findIndex(item => item.item_id === selected));
   const current = items[index];
   function update(fields: Partial<Item>) {
@@ -27,7 +27,10 @@ export function ScriptEditor({ page, items, selected, select, change, disabled, 
   }
   const invalidSource = items.some(({ source_text, approx_bbox: [x, y, r, b] }) =>
     !source_text.trim() || x >= r || y >= b || r > page.size.width || b > page.size.height);
-  const invalid = invalidSource || items.some(item => !item.target_text.trim());
+  const invalid = invalidSource || items.some(item => {
+    const [x, y, r, b] = item.layout?.bounds ?? item.approx_bbox;
+    return !item.target_text.trim() || (item.layout?.font_size != null && (item.layout.font_size < 7 || item.layout.font_size > 180)) || (!!item.layout?.bounds && (r-x < 9 || b-y < 9 || x < 0 || y < 0 || r > page.size.width || b > page.size.height));
+  });
   const sourceOnly = translate && items.every(item => !item.target_text.trim() && !item.locked);
   return <section className="mg-script">
     <div className="mg-row"><h2>{m('lines', { n: items.length })}</h2>
@@ -57,6 +60,31 @@ export function ScriptEditor({ page, items, selected, select, change, disabled, 
           value={current.source_text} onChange={e => update({ source_text: e.target.value })} /></label>
         <label>{m('translated')}<textarea readOnly={current.locked} rows={4} maxLength={16384}
           value={current.target_text} onChange={e => update({ target_text: e.target.value })} /></label>
+        {layout && !sourceOnly && <details className="mg-layout">
+          <summary>{m('layout')}</summary>
+          <fieldset disabled={current.locked}>
+            <label>{m('traditional.direction')}<select value={current.layout?.direction ?? 'auto'} onChange={e =>
+              update({ layout: { ...current.layout, direction: e.target.value as NonNullable<Item['layout']>['direction'] } })}>
+              {['auto', 'horizontal', 'vertical'].map(dir => <option key={dir} value={dir}>{m('traditional.' + dir)}</option>)}
+            </select></label>
+            <div className="mg-bounds">
+              <label>{m('layout.size')}<input type="number" min={7} max={180} placeholder="Auto"
+                value={current.layout?.font_size ?? ''} onChange={e => update({ layout: { ...current.layout,
+                  font_size: e.target.value ? Math.round(+e.target.value) : null } })} /></label>
+              <label>{m('layout.spacing')}<input type="number" min={-3} max={40} value={current.layout?.spacing ?? 0}
+                onChange={e => update({ layout: { ...current.layout, spacing: Math.max(-3, Math.min(40, Math.round(+e.target.value))) } })} /></label>
+              {(current.layout?.bounds ?? current.approx_bbox).map((n, i) => <label key={i}>{['X1', 'Y1', 'X2', 'Y2'][i]}
+                <input type="number" min={0} max={i % 2 ? page.size.height : page.size.width} value={n} onChange={e => {
+                  const bounds = [...(current.layout?.bounds ?? current.approx_bbox)] as Box;
+                  bounds[i] = Math.max(0, Math.round(+e.target.value));
+                  update({ layout: { ...current.layout, bounds } });
+                }} /></label>)}
+            </div>
+            <button type="button" className="mg-tool" onClick={() => update({ layout: undefined })}>{m('layout.reset')}</button>
+            <button type="button" className="mg-tool" disabled={!current.layout} onClick={() => change(items.map(it =>
+              it.locked ? it : { ...it, layout: { ...current.layout, bounds: it.layout?.bounds } }))}>{m('layout.apply')}</button>
+          </fieldset>
+        </details>}
         <details><summary>{m('bounds')}</summary>
           <div className="mg-bounds">{current.approx_bbox.map((n, i) =>
             <label key={i}>{['X1', 'Y1', 'X2', 'Y2'][i]}<input type="number" min="0" value={n}

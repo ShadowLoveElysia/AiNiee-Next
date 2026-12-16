@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "翻译已校对的原文",
   "gui.manga.stage.ocr_crop": "分块识字",
   "gui.manga.error.HAYAI_MISSING": "未找到 Hayai OCR 运行库或本地 ONNX 权重，请安装或选择其他识别方式。",
-  "gui.manga.traditional.install": "下载安装 Hayai OCR（约 270 MB）"
+  "gui.manga.traditional.install": "下载安装 Hayai OCR（约 270 MB）",
+  "gui.manga.models": "本地模型",
+  "gui.manga.models.light": "轻量 · 使用内置组件",
+  "gui.manga.models.recommended": "推荐 · 漫画识别与气泡",
+  "gui.manga.models.quality": "高质量 · 额外安装 LaMa",
+  "gui.manga.models.download": "下载并校验 {n} MB",
+  "gui.manga.layout": "独立排版区",
+  "gui.manga.layout.size": "字号上限",
+  "gui.manga.layout.spacing": "行列间距",
+  "gui.manga.layout.reset": "恢复自动排版",
+  "gui.manga.layout.apply": "样式应用到本页未锁定台词",
+  "gui.manga.focus": "专注阅读",
+  "gui.manga.error.SMALL_TYPE": "字号过小"
 }

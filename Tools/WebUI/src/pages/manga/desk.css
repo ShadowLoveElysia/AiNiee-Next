@@ -194,3 +194,18 @@
   .mg-direct-info { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .mg-direct-info dt:not(:first-child) { margin-top: 6px; }
 }
+
+.mg-main.no-rail { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.mg-main.no-rail.is-proofing { grid-template-columns: minmax(0, 1fr) clamp(264px, 24%, 360px); }
+.mg-focus :is(.mg-head, .mg-review, .mg-progress, .mg-verdict, .mg-tools),
+.mg-focus .mg-bottom > :not(.mg-focus-toggle) { display: none; }
+.mg-box.mg-hotspot { opacity: 0; cursor: pointer; }
+.mg-box.mg-hotspot:hover, .mg-box.mg-hotspot:focus-visible { opacity: 1; }
+.mg-focus .mg-bottom { justify-content: center; padding: 4px; }
+.mg-models summary, .mg-layout summary { cursor: pointer; color: var(--focus); }
+.mg-models[open] > *, .mg-layout[open] fieldset { margin-block: 8px; }
+.mg-bottom .mg-alert-link { color: var(--warning, #c58c40); }
+@container (max-width: 900px) {
+  .mg-main.no-rail.is-proofing { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(310px,1fr) minmax(200px,42dvh); }
+  .mg-review { max-height: 46dvh; overflow: auto; }
+}

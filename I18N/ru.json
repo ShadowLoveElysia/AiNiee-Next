@@ -9,6 +9,7 @@
     "media_video_encoder": "Видеокодировщик",
     "media_video_ffmpeg_check": "Проверка FFmpeg",
     "media_video_ffmpeg_preparing": "Подготовка FFmpeg: {stage}",
+    "menu_start_manga_translation": "Перевод манги",
     "menu_start_video_translation": "Перевод видео",
     "media_video_tui_asr_local": "Локальное ASR (выбрать модель)",
     "media_video_tui_elapsed": "Прошло: {seconds} с",

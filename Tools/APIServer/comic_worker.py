@@ -1,6 +1,7 @@
 """Local child process. Only the worker imports the downloaded extension."""
 
 import json
+from contextlib import contextmanager
 import os
 import socket
 import sys
@@ -45,15 +46,37 @@ def _wait_for_parent():
         return
 
 
-def main():
-    archive, data = map(Path, sys.argv[1:])
+@contextmanager
+def unpack_worker(archive, data, device="auto"):
     with TemporaryDirectory(dir=archive.parent) as directory:
         with ZipFile(archive) as package:
             for name in package.namelist():
                 if name.startswith("ainiee_manga/") and name.endswith(".py"):
                     package.extract(name, directory)
-        sys.path.insert(0, directory)
         os.environ["AINIEE_MANGA_HAYAI_HOME"] = str(archive.parent / "hayai" / "v2.7-int8")
+        os.environ["AINIEE_MANGA_HOME"] = str(archive.parent)
+        gpu = archive.parent / "runtimes/cuda-1.21.0"
+        if (device != "cpu" and sys.version_info[:2] == (3, 12)
+                and (gpu / "onnxruntime/__init__.py").is_file() and not gpu.is_symlink() and not gpu.is_junction()):
+            sys.path.insert(0, str(gpu))
+            try:
+                import onnxruntime
+                lib = Path(__file__).resolve().parents[2] / "Resource/MediaRuntime/Lib/site-packages/torch/lib"
+                if sys.platform == "win32" and lib.is_dir() and hasattr(onnxruntime, "preload_dlls"):
+                    onnxruntime.preload_dlls(directory=str(lib))
+                if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
+                    os.environ["AINIEE_MANGA_DEVICE"] = "cpu"
+            except (ImportError, OSError, RuntimeError):
+                os.environ["AINIEE_MANGA_DEVICE"] = "cpu"
+            finally:
+                sys.path.remove(str(gpu))
+        yield directory
+
+
+def main():
+    archive, data = map(Path, sys.argv[1:])
+    with unpack_worker(archive, data) as directory:
+        sys.path.insert(0, directory)
         from ainiee_manga import __version__, providers
 
         model = os.environ.get("AINIEE_MANGA_VISION_MODEL")

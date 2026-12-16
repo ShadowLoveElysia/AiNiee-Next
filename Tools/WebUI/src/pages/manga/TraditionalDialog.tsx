@@ -1,3 +1,4 @@
+import { ModelPicker } from './ModelPicker';
 import { useState } from 'react';
 import { Download, Type } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
@@ -102,6 +103,7 @@ export function TraditionalDialog({ desk, api, active, managed, close, request, 
         {!cloud && localReady && page && !page.script && <button type="button" className="secondary-button"
           disabled={desk.busy || stale || installing} onClick={() => recognize(page, ocr)}>{m('traditional.preview')}</button>}
       </>}
+      {managed && desk.caps?.can_edit_layout && <ModelPicker api={api} active={active} refresh={desk.refreshCatalog} />}
       <label>{m('traditional.direction')}
         <select value={layout} onChange={event => setLayout(event.target.value as TextDirection)}>
           {['auto', 'horizontal', 'vertical'].map(value => <option key={value} value={value}>{m('traditional.' + value)}</option>)}

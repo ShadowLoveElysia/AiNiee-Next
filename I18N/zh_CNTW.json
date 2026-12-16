@@ -9,6 +9,7 @@
     "media_video_encoder": "影片編碼器",
     "media_video_ffmpeg_check": "檢查 FFmpeg",
     "media_video_ffmpeg_preparing": "正在準備 FFmpeg：{stage}",
+    "menu_start_manga_translation": "漫畫翻譯",
     "menu_start_video_translation": "影片翻譯",
     "media_video_tui_asr_local": "本機 ASR（選擇模型）",
     "media_video_tui_elapsed": "已用時：{seconds} 秒",

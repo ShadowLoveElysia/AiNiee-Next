@@ -12,7 +12,9 @@ export interface Project {
   id: string; name: string; source_language: string; target_language: string; revision: number; read_only: boolean;
 }
 export type Box = [number, number, number, number];
+export interface Lettering { bounds?: Box | null; direction?: TextDirection; spacing?: number; font_size?: number | null }
 export interface Item {
+  layout?: Lettering;
   item_id: string; reading_order: number; approx_bbox: Box; block_type: 'dialogue' | 'narration' | 'sfx' | 'other';
   source_text: string; target_text: string; locked: boolean; speaker: string; tone: string;
 }
@@ -44,7 +46,7 @@ export interface Job {
 }
 interface JobDetail extends Job {
   results: Record<string, { state: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
-  reports: { page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
+  reports: { layout?: Record<string, { bounds: Box; size: number }>; page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
   cancel_requested: boolean;
 }
 export interface Volume {
@@ -54,7 +56,7 @@ export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
 interface Capabilities {
-  can_edit_languages?: boolean;
+  can_edit_languages?: boolean; can_edit_layout?: boolean;
   stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
 }

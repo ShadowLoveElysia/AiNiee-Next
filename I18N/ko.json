@@ -9,6 +9,7 @@
     "media_video_encoder": "비디오 인코더",
     "media_video_ffmpeg_check": "FFmpeg 확인 중",
     "media_video_ffmpeg_preparing": "FFmpeg 준비 중: {stage}",
+    "menu_start_manga_translation": "만화 번역",
     "menu_start_video_translation": "동영상 번역",
     "media_video_tui_asr_local": "로컬 ASR (모델 선택)",
     "media_video_tui_elapsed": "경과 시간: {seconds}초",

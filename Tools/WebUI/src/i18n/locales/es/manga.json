@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "Traducir el texto revisado",
   "gui.manga.stage.ocr_crop": "Reconociendo recortes",
   "gui.manga.error.HAYAI_MISSING": "Instala Hayai OCR y el modelo ONNX local o elige otro método.",
-  "gui.manga.traditional.install": "Instalar Hayai OCR (descarga de 270 MB)"
+  "gui.manga.traditional.install": "Instalar Hayai OCR (descarga de 270 MB)",
+  "gui.manga.models": "Modelos locales",
+  "gui.manga.models.light": "Ligero · Integrado",
+  "gui.manga.models.recommended": "Recomendado · OCR y bocadillos",
+  "gui.manga.models.quality": "Alta calidad · Incluye LaMa",
+  "gui.manga.models.download": "Descargar y verificar {n} MB",
+  "gui.manga.layout": "Área de rotulación",
+  "gui.manga.layout.size": "Tamaño máximo",
+  "gui.manga.layout.spacing": "Interlineado",
+  "gui.manga.layout.reset": "Restablecer diseño",
+  "gui.manga.layout.apply": "Aplicar estilo a líneas no bloqueadas de la página",
+  "gui.manga.focus": "Modo lectura",
+  "gui.manga.error.SMALL_TYPE": "Letra pequeña"
 }

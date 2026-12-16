@@ -57,6 +57,9 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   const [newVolume, setNewVolume] = useState(false);
   const [modes, setModes] = useState<Map<string, MangaMode>>(() => new Map());
   const [newMode, setNewMode] = useState<MangaMode>('direct');
+  const [rail, setRail] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [showStats, setStats] = useState(false);
   const [proofing, setProofing] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [request, setRequest] = useState<Submission>();
@@ -87,6 +90,7 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   const approved = states.filter((_, i) => ready(i)).length;
   const problem = (p: Page, i: number) => !ready(i) && (['review', 'outdated'].includes(states[i])
     || detail?.results[p.id]?.state === 'needs_review' || (detail?.page_id === p.id && !!detail?.error));
+  const alerts = pages.filter((p, i) => !ready(i) && (stale.has(p.id) || p.language_stale || detail?.results[p.id]?.issues?.length));
   const visible = pages.map((p, i) => ({ p, i })).filter(({ p, i }) => filter === 'all' ||
     (filter === 'done' ? ready(i) : filter === 'issues' ? problem(p, i) : !ready(i) && !problem(p, i)));
   const cloud = caps?.stages.render.status === 'ready';
@@ -123,7 +127,7 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
       list.scrollTop = node.offsetTop;
     if (node.offsetLeft < list.scrollLeft || node.offsetLeft + node.offsetWidth > list.scrollLeft + list.clientWidth)
       list.scrollLeft = node.offsetLeft;
-  }, [page?.id, filter, active]);
+  }, [page?.id, filter, active, rail, focus]);
 
   function choose(id = '') {
     setPageId(id); setCandidateId(''); setSelected(''); setProofing(false); desk.clearError();
@@ -155,9 +159,21 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   const canRun = pages.some((_, i) => !ready(i) && states[i] !== 'review');
   const isBlank = page?.text_presence === 'none_confirmed';
   const showEditor = proofing && (traditional || !!page?.script || dirty);
+  useEffect(() => {
+    if (!active || choosing || !page || request || projectDialog || showGuide) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (focus) setFocus(false);
+        else if (!dirty && showEditor) setProofing(false);
+        else setRail(false);
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [active, choosing, page, request, projectDialog, showGuide, dirty, focus, showEditor]);
   const newProject = <button className="secondary-button" disabled={busy || dirty || mode !== 'full' || !!desk.offline}
     onClick={() => { desk.clearError(); setNewVolume(true); }}><BookPlus size={16} />{m('new')}</button>;
-  return <div className={'mg-desk' + (importer.dragging ? ' is-dragging' : '')} {...importer.drop}>
+  return <div className={'mg-desk' + (focus && !choosing && page && !running && runtime.connected ? ' mg-focus' : '') + (importer.dragging ? ' is-dragging' : '')} {...importer.drop}>
     {importer.dragging && <div className="mg-drop-hint"><Images size={32} />{m('drop')}</div>}
     <header className="mg-head">
       <div className="mg-row mg-heading">
@@ -178,7 +194,9 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
           {desk.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>}
         <button className="icon-button" aria-label={m('refresh')} disabled={busy} onClick={desk.reload}><RefreshCw size={17} /></button>
-        {!page && languages}
+        {languages}
+        {page && !choosing && <button className="mg-tool" aria-pressed={showStats} onClick={() => setStats(!showStats)}>
+          {m('progress', { n: approved + passed.length, total: pages.length })}</button>}
         <span className="mg-spacer" />
         {!newVolume && desk.id && newProject}
         {!choosing && volume && !!pages.length && <>
@@ -233,18 +251,17 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
       : !volume || !project ? !desk.loadError && <QuietLoading label={m('project')} />
       : !page ? <ImportArea name={project.name} disabled={disableImport} pick={importer.pick} />
       : <>
-        <div className="mg-progress panel">
+        {(showStats || running || !!detail?.error) && <div className="mg-progress panel">
           <div className="mg-row">
             <span className="mg-direct-tag">{m(traditional ? 'traditional.title' : 'direct.title')}</span>
-            {languages}
             <progress value={approved + passed.length} max={pages.length} />
             <strong>{m('progress', { n: approved + passed.length, total: pages.length })}</strong>
             {!running && !canExport && <span>{m(canRun ? traditional ? 'traditional.hint' : cloud ? 'autoHint' : 'configureHint' : passed.length ? 'acceptHint' : 'reviewHint')}</span>}
           </div>
           <JobBar desk={desk} volume={volume} disabled={readOnly || busy} />
-        </div>
-        <div className={'mg-main panel' + (showEditor ? ' is-proofing' : '')}>
-          <aside className="mg-pages">
+        </div>}
+        <div className={'mg-main panel' + (rail && !focus ? '' : ' no-rail') + (showEditor && !focus ? ' is-proofing' : '')}>
+          {rail && !focus && <aside className="mg-pages">
             <select aria-label={m('filter')} value={filter} onChange={e => setFilter(e.target.value as Filter)}>
               {['all', 'issues', 'pending', 'done'].map(id => <option key={id} value={id}>{m('filter.' + id)}</option>)}
             </select>
@@ -257,10 +274,10 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
               </button>)}
               {!visible.length && <p className="mg-note">{m('emptyFilter')}</p>}
             </div>
-          </aside>
+          </aside>}
           <div className="mg-stage">
-            <Compare key={page.id} page={page} candidate={candidate} items={showEditor ? items : []}
-              proofing={showEditor} selected={current?.item_id ?? ''} onSelect={setSelected}
+            <Compare key={page.id} page={page} candidate={candidate} items={focus ? [] : items} layout={report?.layout}
+              proofing={showEditor && !focus} selected={current?.item_id ?? ''} onSelect={id => { setSelected(id); setProofing(true); }}
               editable={showEditor && !blocked && !conflict && !isBlank && items.length < 1000} add={box => {
                 const id = key();
                 change([...items, { item_id: id, reading_order: items.length + 1, approx_bbox: box, source_text: '', target_text: '',
@@ -268,10 +285,15 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
               }} />
             <div className="mg-row mg-bottom">
               <button className="icon-button" aria-label={m('prev')} disabled={busy || dirty || !index} onClick={() => choose(pages[index-1].id)}><ChevronLeft size={17} /></button>
-              <span>{index + 1} / {pages.length}</span>
+              <button className="mg-tool" aria-label={m('filter')} aria-pressed={rail} onClick={() => setRail(!rail)}>{index + 1} / {pages.length}</button>
               <button className="icon-button" aria-label={m('next')} disabled={busy || dirty || index + 1 >= pages.length}
                 onClick={() => choose(pages[index+1].id)}><ChevronRight size={17} /></button>
               <span className="mg-spacer" />
+              {!!alerts.length && <button className="mg-tool mg-alert-link" disabled={busy || dirty} onClick={() => {
+                const next = alerts.find(p => pages.indexOf(p) > index) ?? alerts[0];
+                choose(next.id); setFilter('issues');
+              }}>{m('filter.issues')} {alerts.length}</button>}
+              <button className="mg-tool mg-focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}>{m('focus')}</button>
               {candidate && <select aria-label={m('candidate')} value={candidate.id} onChange={e => setCandidateId(e.target.value)}>
                 {candidates.map((c, i) => <option key={c.id} value={c.id}>{m('candidate')} {i + 1} · {m(c.status === 'stale' ? 'outdated' : c.status === 'accepted' ? 'accepted' : 'review')}</option>)}
               </select>}
@@ -300,7 +322,7 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
             </div> : null}
           </div>
           {showEditor && <aside className="mg-review">
-            <ScriptEditor key={page.id} page={page} items={items} selected={current?.item_id ?? ''} select={setSelected}
+            <ScriptEditor layout={traditional && !!caps.can_edit_layout} key={page.id} page={page} items={items} selected={current?.item_id ?? ''} select={setSelected}
               translate={traditional && !page.script ? () => begin({ volume, page, action: 'run', reviewed: items }) : undefined}
               disabled={blocked} change={change} dirty={dirty} conflict={conflict} discard={() => { setDraft(undefined); desk.clearError(); }}
               noText={() => void desk.perform(() => worker.noText(project, page))}

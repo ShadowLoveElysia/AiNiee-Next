@@ -140,16 +140,43 @@ class HayaiInstall(BaseModel):
     confirmed: StrictBool
 
 
+class ModelInstall(HayaiInstall):
+    source: Literal["upstream", "mirror"] = "upstream"
+    name: Literal["light", "recommended", "quality", "hayai", "ctd", "bubble-seg", "lama", "cuda"]
+
+
+@router.get("/runtime/models")
+def model_inventory(request: Request):
+    from .comic_models import inventory
+    _local_session(request)
+    return inventory(runtime.home)
+
+
+@router.post("/runtime/models")
+def install_models(request: Request, body: ModelInstall):
+    from .comic_models import install
+    _local_session(request)
+    if not body.confirmed or runtime.external():
+        raise HTTPException(403, "Local installation requires confirmation")
+    try:
+        return get_job_manager().start(
+            "manga_models", lambda cancel, report: install(runtime.home, body.name, cancel, report, source=body.source),
+            with_progress=True,
+        )
+    except JobConflict:
+        raise _unavailable("MANGA_BUSY", 409) from None
+
+
 @router.post("/runtime/hayai")
 def install_hayai(request: Request, body: HayaiInstall):
-    from Tools.APIServer.comic_hayai import install
+    from Tools.APIServer.comic_models import install
 
     _local_session(request)
     if not body.confirmed or runtime.external():
         raise HTTPException(403, "Local installation requires confirmation")
     try:
         return get_job_manager().start(
-            "manga_hayai", lambda cancel, report: install(runtime.home, cancel, report), with_progress=True,
+            "manga_hayai", lambda cancel, report: install(runtime.home, "hayai", cancel, report), with_progress=True,
         )
     except JobConflict:
         raise _unavailable("MANGA_BUSY", 409) from None

@@ -305,5 +305,17 @@
   "gui.manga.traditional.translateDraft": "校正済み原文を翻訳",
   "gui.manga.stage.ocr_crop": "領域ごとに認識中",
   "gui.manga.error.HAYAI_MISSING": "Hayai OCR とローカル ONNX モデルを用意するか、別の方式を選んでください。",
-  "gui.manga.traditional.install": "Hayai OCR をダウンロードして導入（約 270 MB）"
+  "gui.manga.traditional.install": "Hayai OCR をダウンロードして導入（約 270 MB）",
+  "gui.manga.models": "ローカルモデル",
+  "gui.manga.models.light": "軽量 · 内蔵機能",
+  "gui.manga.models.recommended": "推奨 · OCR と吹き出し",
+  "gui.manga.models.quality": "高品質 · LaMa を含む",
+  "gui.manga.models.download": "{n} MB をダウンロードして検証",
+  "gui.manga.layout": "文字配置領域",
+  "gui.manga.layout.size": "最大文字サイズ",
+  "gui.manga.layout.spacing": "行間",
+  "gui.manga.layout.reset": "自動配置に戻す",
+  "gui.manga.layout.apply": "このページの未ロックの台詞に適用",
+  "gui.manga.focus": "集中モード",
+  "gui.manga.error.SMALL_TYPE": "文字が小さすぎます"
 }

@@ -9,6 +9,7 @@
     "media_video_encoder": "Codificador de vídeo",
     "media_video_ffmpeg_check": "Comprobando FFmpeg",
     "media_video_ffmpeg_preparing": "Preparando FFmpeg: {stage}",
+    "menu_start_manga_translation": "Traducción de manga",
     "menu_start_video_translation": "Traducción de vídeo",
     "media_video_tui_asr_local": "ASR local (elegir modelo)",
     "media_video_tui_elapsed": "Tiempo: {seconds} s",

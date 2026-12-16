@@ -57,6 +57,18 @@ def _inspect(path: Path) -> str:
         return versions[0]
 
 
+def verified_package(manager):
+    installed = manager._installed()
+    if not installed:
+        raise JobFailure("MANGA_MISSING", "请先下载漫画扩展。")
+    path, receipt = installed
+    with path.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != receipt["sha256"]:
+            raise JobFailure("MANGA_ARCHIVE", "漫画扩展校验失败，请重新下载。")
+    _inspect(path)
+    return path
+
+
 class MangaRuntime:
     def __init__(self, home: Path):
         self.home = home
@@ -181,13 +193,7 @@ class MangaRuntime:
     def start(self, *, translation=None):
         with self._lock:
             self._ensure_idle()
-            installed = self._installed()
-            if not installed:
-                raise JobFailure("MANGA_MISSING", "请先下载漫画扩展。")
-            path, receipt = installed
-            with path.open("rb") as f:
-                if hashlib.file_digest(f, "sha256").hexdigest() != receipt["sha256"]:
-                    raise JobFailure("MANGA_ARCHIVE", "漫画扩展校验失败，请重新下载。")
+            path = verified_package(self)
             token = secrets.token_urlsafe(40)
             env = {k: v for k, v in os.environ.items() if k.upper() in {
                 "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA",

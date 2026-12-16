@@ -3,7 +3,7 @@ import { Minus, Plus, SquareDashedMousePointer } from 'lucide-react';
 import { imagePath, m, type Box, type Candidate, type Item, type Page } from './api';
 
 interface Props {
-  page: Page; candidate?: Candidate; items: Item[]; selected: string; editable: boolean; proofing: boolean;
+  layout?: Record<string, { bounds: Box }>; page: Page; candidate?: Candidate; items: Item[]; selected: string; editable: boolean; proofing: boolean;
   onSelect(id: string): void; add(box: Box): void;
 }
 
@@ -26,7 +26,7 @@ function Artwork({ id, label }: { id: string; label: string }) {
     : <img draggable={false} alt={label} src={imagePath(id)} onError={() => setError(true)} />;
 }
 
-export function Compare({ page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
+export function Compare({ layout, page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
   const [view, setMode] = useState<'both' | 'source' | 'result' | 'plate'>('both');
   const mode = !candidate ? 'source' : view === 'plate' && !candidate.clean_plate ? 'both' : view;
   const plate = mode === 'plate' && candidate?.clean_plate;
@@ -79,7 +79,7 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
               if (box && box[2] - box[0] >= 2 && box[3] - box[1] >= 2) { add(box); setDrawing(false); }
             }}>
             <Artwork id={page.source.id} label={m('source')} />
-            {items.map((item, index) => <button key={item.item_id} className="mg-box"
+            {items.map((item, index) => <button key={item.item_id} className={proofing ? 'mg-box' : 'mg-box mg-hotspot'}
               aria-label={m('region', { n: index + 1 })} aria-pressed={selected === item.item_id}
               style={overlay(item.approx_bbox, page)} onClick={() => onSelect(item.item_id)}>
               <span>{index + 1}</span></button>)}
@@ -90,10 +90,14 @@ export function Compare({ page, candidate, items, selected, onSelect, editable, 
           <div className="mg-caption"><span>{m(plate ? 'traditional.plate' : 'result')}</span><span>{m(candidate.status === 'stale' ? 'outdated' : candidate.status === 'accepted' ? 'accepted' : 'review')}</span></div>
           <div className="mg-paper" style={{ aspectRatio: width + '/' + height }}>
             <Artwork key={plate || candidate.asset_id} id={plate || candidate.asset_id} label={m(plate ? 'traditional.plate' : 'result')} />
+            {!plate && items.map((item, i) => <button key={item.item_id} className={proofing && selected === item.item_id ? 'mg-box' : 'mg-box mg-hotspot'}
+              aria-label={m('region', { n: i + 1 }) + ' · ' + m('result')} aria-pressed={selected === item.item_id}
+              style={overlay(item.layout?.bounds ?? layout?.[item.item_id]?.bounds ?? item.approx_bbox, page)}
+              onClick={() => onSelect(item.item_id)} />)}
           </div>
         </div>}
       </div>
     </div>
-    {(draw || items.length > 0) && <div className="mg-footnote">{draw ? m('drawHint') : m('sourceHint')}</div>}
+    {proofing && (draw || items.length > 0) && <div className="mg-footnote">{draw ? m('drawHint') : m('sourceHint')}</div>}
   </section>;
 }
