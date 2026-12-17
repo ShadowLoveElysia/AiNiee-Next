@@ -209,3 +209,37 @@
   .mg-main.no-rail.is-proofing { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(310px,1fr) minmax(200px,42dvh); }
   .mg-review { max-height: 46dvh; overflow: auto; }
 }
+
+.mg-paper .mg-layer { right: auto; bottom: auto; pointer-events: none; user-select: none; }
+.mg-balloon-guide { position: absolute; inset: 0; width: 100%; height: 100%; color: #387458b3; pointer-events: none; }
+.mg-box.mg-margin:not([aria-pressed="true"]) { border-style: dashed; border-color: #8889; background: transparent; }
+.mg-box.mg-margin:not([aria-pressed="true"]) span { background: #62676d; }
+.mg-index button.mg-margin:not([aria-pressed="true"]) { border-style: dashed; color: var(--muted); }
+.mg-job details { max-width: 100%; overflow-wrap: anywhere; }
+.mg-job details > p { margin: 6px 0; }
+.mg-job summary { cursor: pointer; color: var(--focus); }
+.mg-job .mg-alert { white-space: normal; }
+
+.mg-box-anchor { position: absolute; pointer-events: none; }
+.mg-box-anchor > .mg-box { inset: 0; width: 100%; height: 100%; pointer-events: auto; }
+.mg-box-anchor:has(.mg-inline), .mg-box-anchor:has([aria-pressed="true"]) { z-index: 2; }
+.mg-box-anchor .mg-box.is-movable { cursor: move; touch-action: none; }
+.mg-paper.drawing { touch-action: none; }
+.mg-paper.drawing .mg-box-anchor > * { pointer-events: none; }
+.mg-grip { position: absolute; width: 9px; height: 9px; border: 1px solid #fff; border-radius: 3px;
+  background: #ad4816; box-shadow: 0 0 0 1px #5c2d1566; transform: translate(-50%,-50%); }
+.mg-grip::after { content: ""; position: absolute; inset: -4px; }
+.mg-grip[data-grip="nw"] { left: 0; top: 0; cursor: nw-resize; }
+.mg-grip[data-grip="ne"] { left: 100%; top: 0; cursor: ne-resize; }
+.mg-grip[data-grip="sw"] { left: 0; top: 100%; cursor: sw-resize; }
+.mg-grip[data-grip="se"] { left: 100%; top: 100%; cursor: se-resize; }
+.mg-grip[data-grip="w"] { left: 0; top: 50%; cursor: w-resize; }
+.mg-grip[data-grip="e"] { left: 100%; top: 50%; cursor: e-resize; }
+.mg-grip[data-grip="n"] { left: 50%; top: 0; cursor: n-resize; }
+.mg-grip[data-grip="s"] { left: 50%; top: 100%; cursor: s-resize; }
+.mg-desk textarea.mg-inline { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 44px; min-height: 44px;
+  z-index: 4; pointer-events: auto; resize: none; padding: 3px; border-radius: 3px; font-size: 14px; line-height: 1.25;
+  border: 1px solid var(--focus); box-shadow: 0 2px 10px #0002; user-select: text; }
+.mg-tools .mg-tool[aria-pressed=true] { color: var(--focus); background: var(--green-soft); }
+.mg-region-crop { width: fit-content; height: auto; max-width: 100%; max-height: 22vh; justify-self: center; }
+.mg-tools .mg-tool { white-space: nowrap; }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, BookPlus, Check, ChevronLeft, ChevronRight, CircleHelp, Download, ImagePlus, Images, Pencil, Play, RefreshCw, Square } from 'lucide-react';
+import { Pause, ArrowLeftRight, BookPlus, Check, ChevronLeft, ChevronRight, CircleHelp, Download, ImagePlus, Images, Pencil, Play, RefreshCw, Square } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
 import { useTasks } from '../../api/useTasks';
 import { Feedback, QuietLoading } from '../../components/Feedback';
@@ -13,6 +13,10 @@ import { direction, DirectModeInfo, ModePicker, ProjectDialog, RunDialog, type S
 import { ImportArea, useMangaImport } from './MangaImport';
 import { TranslationSetup } from './TranslationSetup';
 import { TraditionalDialog } from './TraditionalDialog';
+import { RegionDialog, type RegionDraft, type Selection } from './RegionDialog';
+import { setBox } from './BoxEditor';
+import { JobDetails, JobDialog, type JobAction } from './JobActions';
+import { useLettering } from './useLettering';
 import './desk.css';
 
 function Connection({ desk, refresh }: { desk: Desk; refresh(): void }) {
@@ -23,20 +27,36 @@ function Connection({ desk, refresh }: { desk: Desk; refresh(): void }) {
   </div>;
 }
 
-function JobBar({ desk, volume, disabled }: { desk: Desk; volume: Volume; disabled: boolean }) {
-  const job = desk.detail;
+function JobBar({ desk, volume, disabled, act }: { desk: Desk; volume: Volume; disabled: boolean; act(action: JobAction): void }) {
+  const job = desk.paused ?? desk.detail;
   if (!job) return null;
   const running = job.status === 'running';
   const index = volume.pages.findIndex(p => p.id === job.page_id);
+  const interrupted = job.pause_requested || job.terminate_requested || job.cancel_requested;
+  const unknown = job.status === 'outcome_unknown';
+  const recoverable = desk.caps?.job_recovery && job.options && !job.options.local_model &&
+    (unknown || ['paused','cancelled','failed'].includes(job.status));
   return <div className="mg-job" role="status">
     <strong>{m('job.' + job.status)}</strong>
-    {running && <span>{index >= 0 && m('page', { n: index + 1 })} · {m('stage.' + job.stage)}</span>}
+    {(running || recoverable) && <span>{index >= 0 && m('page', { n: index + 1 })} · {m('stage.' + job.stage)}</span>}
     <progress value={job.finished} max={job.total} />
     <span>{job.finished} / {job.total}</span>
-    <span>{m('calls', { n: job.calls, total: job.max_calls })}</span>
-    {job.error && job.error !== 'CANCELLED' &&
-      <span className="mg-alert" title={job.error}>{mangaMessage(job.error)}</span>}
-    {running && <button className="mg-tool" disabled={disabled || job.cancel_requested}
+    <span>{m('live.calls', { n: job.calls, total: job.max_calls })}</span>
+    {desk.caps?.job_recovery && <JobDetails job={job} />}
+    {recoverable && (unknown ? <>
+      <button className="secondary-button" disabled={disabled} onClick={() => act({ kind: 'retry', volume, job })}>{m('live.retryAction')}</button>
+      <button className="mg-tool" disabled={disabled} onClick={() => act({ kind: 'skip', volume, job })}>{m('live.skipAction')}</button>
+    </> : <button className="secondary-button" disabled={disabled} onClick={() => act({ kind: 'resume', volume, job })}>{m('live.resumeAction')}</button>)}
+    {job.error && !['CANCELLED','TERMINATED','PAUSED'].includes(job.error) &&
+      <span className="mg-alert" title={job.error}>{unknown && recoverable ? m('live.unknown') : mangaMessage(job.error)}</span>}
+    {desk.caps?.job_control && running && <button className="secondary-button" disabled={disabled || interrupted}
+      onClick={() => void desk.perform(() => desk.worker.control(volume.project, job, 'pause'))}>
+      <Pause size={14} />{m(job.pause_requested ? 'region.pausing' : 'region.pause')}</button>}
+    {desk.caps?.job_control && (running || job.status === 'paused') &&
+      <button className="mg-tool" disabled={disabled || job.terminate_requested} onClick={() => {
+        if (window.confirm(m('region.terminateHint'))) void desk.perform(() => desk.worker.control(volume.project, job, 'terminate'));
+      }}><Square size={13} />{m(job.terminate_requested ? 'region.ending' : 'region.terminate')}</button>}
+    {running && !desk.caps?.job_control && <button className="mg-tool" disabled={disabled || job.cancel_requested}
       onClick={() => void desk.perform(() => desk.worker.cancel(volume.project, job))}>
       <Square size={12} />{m(job.cancel_requested ? 'cancelling' : 'cancel')}</button>}
   </div>;
@@ -67,6 +87,9 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   const [candidateId, setCandidateId] = useState('');
   const [selected, setSelected] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [region, setRegion] = useState<Selection>();
+  const [pendingRegion, setPendingRegion] = useState<RegionDraft>();
+  const [action, setAction] = useState<JobAction>();
   const [draft, setDraft] = useState<Draft>();
   const pages = volume?.pages ?? [];
   const project = volume?.project;
@@ -77,10 +100,11 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   const blocked = readOnly || busy || running || runtime.busy || !runtime.connected;
   const dirty = !!draft;
   const conflict = dirty && (page?.id !== draft.page.id || page.revision !== draft.page.revision);
-  const items = draft?.items ?? page?.script?.items ?? [];
+  const marks = volume?.margin_ids?.[page?.id] ?? [];
+  const items = draft?.items ?? page?.script?.items.map(it => marks.includes(it.item_id) ? { ...it, is_mark: true } : it) ?? [];
   const current = items.find(item => item.item_id === selected) ?? items[0];
   const candidates = page?.candidates ?? [];
-  const candidate = candidates.find(c => c.id === candidateId) ?? candidates.at(-1);
+  const candidate = candidates.find(c => c.id === candidateId) ?? candidates.find(c => c.id === page?.active_page_final) ?? candidates.at(-1);
   const stale = new Set(volume?.stale_pages);
   const outdated = page?.language_stale || stale.has(page?.id);
   const report = candidate && !outdated ? detail?.reports.slice().reverse().find(r => r.candidate_id === candidate.id) : undefined;
@@ -97,7 +121,7 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   const supportsTraditional = caps?.stages.traditional?.status === 'ready';
   const traditional = modes.get(desk.id) === 'traditional' && supportsTraditional;
   const choosing = newVolume || !modes.has(desk.id) || (!supportsTraditional && modes.get(desk.id) === 'traditional');
-  const disableImport = blocked || dirty || choosing || !active || !!request || !!projectDialog || showGuide;
+  const disableImport = blocked || !!region || !!action || dirty || choosing || !active || !!request || !!projectDialog || showGuide;
   const importer = useMangaImport(api, desk, disableImport, () => setFilter('all'));
   const importing = importer.progress;
   useEffect(() => {
@@ -132,10 +156,31 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
   function choose(id = '') {
     setPageId(id); setCandidateId(''); setSelected(''); setProofing(false); desk.clearError();
   }
-  function close() { setRequest(undefined); setProjectDialog(undefined); desk.clearError(); }
+  function close() { setRegion(undefined); setAction(undefined); setRequest(undefined); setProjectDialog(undefined); desk.clearError(); }
   function change(next: Item[]) {
     if (page) setDraft(next.length ? { page: draft?.page ?? page, items: next } : undefined);
   }
+  function applyRegion(result: RegionDraft) {
+    setPendingRegion(result.jobId ? result : undefined);
+    change(result.items);
+    setSelected(result.item.item_id);
+    setProofing(true);
+  }
+  useEffect(() => {
+    if (!pendingRegion || detail?.id !== pendingRegion.jobId || detail.status === 'running') return;
+    if (detail.status === 'outcome_unknown' || detail.status === 'paused' || detail.status === 'failed') return;
+    const pending = pendingRegion;
+    setPendingRegion(undefined);
+    if (!detail.region_text || page?.id !== pending.page.id || page.revision !== pending.page.revision) return;
+    setDraft(prev => {
+      if (!prev || prev.page.id !== pending.page.id || prev.page.revision !== pending.page.revision) return prev;
+      const items = prev.items.map(it => it.item_id === pending.item.item_id && !it.locked &&
+        it.source_text === pending.item.source_text && it.target_text === pending.item.target_text &&
+        it.approx_bbox.every((n,i) => n === pending.item.approx_bbox[i]) ?
+          { ...it, target_text: detail.region_text!, keep_original: false, mark_translated: true } : it);
+      return { ...prev, items };
+    });
+  }, [pendingRegion, detail, page]);
   function remember(id: string, engine: MangaMode) {
     setModes(current => new Map(current).set(id, engine));
     setNewVolume(false); choose(); setFilter('all');
@@ -144,6 +189,20 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
     desk.clearError(); setRequest(submission);
   }
   const canSubmit = !blocked && !dirty;
+  const layered = traditional && !!caps?.layered_preview;
+  const interactive = !!(layered && caps?.region_editing && !focus && !choosing);
+  const hiddenOldMark = !candidateId && !page?.active_page_final && page?.script?.items.some(it => !it.is_mark && marks.includes(it.item_id));
+  const live = useLettering(!!(active && layered && !choosing && !outdated && !conflict &&
+    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items);
+  const activeCandidate = live ? undefined : candidate;
+  const compose = async () => {
+    if (!project || !page || blocked || conflict || outdated || live?.error || live?.pending) return;
+    await desk.perform(async () => {
+      const saved = await worker.compose(project, draft?.page ?? page, items);
+      setCandidateId(saved.candidate_id);
+      setDraft(undefined); setProofing(false);
+    });
+  };
   const languages = project && !choosing && <button className="mg-tool mg-languages" aria-haspopup="dialog"
     title={m(running ? 'languageRunning' : dirty ? 'languageUnsaved' : 'editLanguages')} disabled={!canSubmit}
     onClick={() => { desk.clearError(); setProjectDialog(project); }}>
@@ -156,11 +215,11 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
       ? [{ p, id: latest.id }] : [];
   });
   const canExport = !!pages.length && approved === pages.length;
-  const canRun = pages.some((_, i) => !ready(i) && states[i] !== 'review');
+  const canRun = pages.some((p, i) => !ready(i) && states[i] !== 'review' && (!layered || !p.script || p.language_stale));
   const isBlank = page?.text_presence === 'none_confirmed';
   const showEditor = proofing && (traditional || !!page?.script || dirty);
   useEffect(() => {
-    if (!active || choosing || !page || request || projectDialog || showGuide) return;
+    if (!active || choosing || !page || request || projectDialog || showGuide || action || region) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (focus) setFocus(false);
@@ -170,7 +229,7 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [active, choosing, page, request, projectDialog, showGuide, dirty, focus, showEditor]);
+  }, [active, choosing, page, request, projectDialog, showGuide, dirty, focus, showEditor, action, region]);
   const newProject = <button className="secondary-button" disabled={busy || dirty || mode !== 'full' || !!desk.offline}
     onClick={() => { desk.clearError(); setNewVolume(true); }}><BookPlus size={16} />{m('new')}</button>;
   return <div className={'mg-desk' + (focus && !choosing && page && !running && runtime.connected ? ' mg-focus' : '') + (importer.dragging ? ' is-dragging' : '')} {...importer.drop}>
@@ -218,6 +277,10 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
       </>}
     </header>
     {importer.picker}
+    {region && <RegionDialog api={api} active={active} desk={desk} selection={region} close={close}
+      managed={!!runtime.data?.running && !runtime.data.external} apply={applyRegion} />}
+    {action && <JobDialog api={api} active={active} desk={desk} action={action}
+      managed={!!runtime.data?.running && !runtime.data.external} close={close} />}
     {showGuide && <GlossaryDialog active={active} title={m('direct.guide')} onClose={() => setShowGuide(false)} wide>
       <DirectModeInfo />
       <p className="mg-note mg-direct-tip">{m('direct.tip')}</p>
@@ -232,10 +295,10 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
       : cloud ? <RunDialog request={request} active={active} desk={desk} close={close} routing={runtime.data?.routing} />
       : <TranslationSetup api={api} active={active} desk={desk} close={close} refresh={runtime.retry}
           managed={!!runtime.data?.running && !runtime.data.external} />)}
-    {desk.error && !projectDialog && !request && <Feedback message={desk.error} />}
+    {desk.error && !region && !action && !projectDialog && !request && <Feedback message={desk.error} />}
     {desk.loadError && <Feedback message={desk.loadError} retry={desk.reload} />}
     {runtime.connected && desk.offline && caps && <Feedback message={desk.offline} retry={desk.reload} />}
-    {importing && <p role="status" className="mg-note">{importing}</p>}
+    {page && importing && <p role="status" className="mg-note">{importing}</p>}
     {runtime.connected && runtime.error && <Feedback message={runtime.error} retry={runtime.retry} />}
     {!runtime.connected ? <MangaSetup runtime={runtime} readOnly={mode !== 'full'} />
       : !caps ? desk.offline ? <Connection desk={desk} refresh={runtime.retry} /> : <QuietLoading label={m('connect')} />
@@ -249,16 +312,16 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
         }}
         cancel={newVolume && desk.id ? () => setNewVolume(false) : undefined} />
       : !volume || !project ? !desk.loadError && <QuietLoading label={m('project')} />
-      : !page ? <ImportArea name={project.name} disabled={disableImport} pick={importer.pick} />
+      : !page ? <ImportArea name={project.name} disabled={disableImport} pick={importer.pick} progress={importing} />
       : <>
-        {(showStats || running || !!detail?.error) && <div className="mg-progress panel">
+        {(showStats || !!desk.paused || running || !!detail?.error || detail?.status === 'paused' || detail?.status === 'cancelled') && <div className="mg-progress panel">
           <div className="mg-row">
             <span className="mg-direct-tag">{m(traditional ? 'traditional.title' : 'direct.title')}</span>
             <progress value={approved + passed.length} max={pages.length} />
             <strong>{m('progress', { n: approved + passed.length, total: pages.length })}</strong>
             {!running && !canExport && <span>{m(canRun ? traditional ? 'traditional.hint' : cloud ? 'autoHint' : 'configureHint' : passed.length ? 'acceptHint' : 'reviewHint')}</span>}
           </div>
-          <JobBar desk={desk} volume={volume} disabled={readOnly || busy} />
+          <JobBar desk={desk} volume={volume} disabled={readOnly || busy || (dirty && !running && detail?.id !== pendingRegion?.jobId)} act={setAction} />
         </div>}
         <div className={'mg-main panel' + (rail && !focus ? '' : ' no-rail') + (showEditor && !focus ? ' is-proofing' : '')}>
           {rail && !focus && <aside className="mg-pages">
@@ -276,12 +339,15 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
             </div>
           </aside>}
           <div className="mg-stage">
-            <Compare key={page.id} page={page} candidate={candidate} items={focus ? [] : items} layout={report?.layout}
+            <Compare interactive={interactive} update={next => change(items.map(it => it.item_id === next.item_id ? next : it))}
+              retranslate={box => { desk.clearError(); setRegion({ box, items, volume, page }); }}
+              key={page.id} page={page} live={live} candidate={activeCandidate} items={focus ? [] : items} layout={live ? undefined : report?.layout}
               proofing={showEditor && !focus} selected={current?.item_id ?? ''} onSelect={id => { setSelected(id); setProofing(true); }}
-              editable={showEditor && !blocked && !conflict && !isBlank && items.length < 1000} add={box => {
+              editable={(interactive || showEditor) && !blocked && !conflict && !isBlank && !focus && !outdated} add={box => {
                 const id = key();
-                change([...items, { item_id: id, reading_order: items.length + 1, approx_bbox: box, source_text: '', target_text: '',
-                  speaker: '', tone: '', block_type: 'dialogue', locked: false }]); setSelected(id);
+                const next: Item = { item_id: id, reading_order: items.length + 1, approx_bbox: box, source_text: '', target_text: '',
+                  speaker: '', tone: '', block_type: 'dialogue', locked: false };
+                change([...items, interactive ? setBox(next, box) : next]); setSelected(id); setProofing(true);
               }} />
             <div className="mg-row mg-bottom">
               <button className="icon-button" aria-label={m('prev')} disabled={busy || dirty || !index} onClick={() => choose(pages[index-1].id)}><ChevronLeft size={17} /></button>
@@ -294,24 +360,29 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
                 choose(next.id); setFilter('issues');
               }}>{m('filter.issues')} {alerts.length}</button>}
               <button className="mg-tool mg-focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}>{m('focus')}</button>
-              {candidate && <select aria-label={m('candidate')} value={candidate.id} onChange={e => setCandidateId(e.target.value)}>
+              {activeCandidate && <select aria-label={m('candidate')} value={activeCandidate.id} onChange={e => setCandidateId(e.target.value)}>
                 {candidates.map((c, i) => <option key={c.id} value={c.id}>{m('candidate')} {i + 1} · {m(c.status === 'stale' ? 'outdated' : c.status === 'accepted' ? 'accepted' : 'review')}</option>)}
               </select>}
               {(page.script || (traditional && !isBlank)) && <button className="mg-tool" disabled={dirty || busy} aria-pressed={showEditor}
                 onClick={() => setProofing(!proofing)}>{m('checkText')}</button>}
-              {!isBlank && <button className="secondary-button" disabled={!canSubmit || (outdated && !page.script)}
+              {!isBlank && <button className="secondary-button" disabled={!canSubmit || detail?.status === 'outcome_unknown' || (outdated && !page.script)}
                 onClick={() => begin({ volume, page, action: page.script ? 'replan' : 'run' })}>
                 {m(page.script ? 'replan' : 'one')}</button>}
-              {page.script && <button className="secondary-button" disabled={!canSubmit || outdated}
+              {layered && page.script && live && !showEditor && <button className="primary-button" disabled={!canSubmit || outdated || !!live.error || live.pending}
+                onClick={() => void compose()}><Check size={16} />{m('live.save')}</button>}
+              {!layered && page.script && <button className="secondary-button" disabled={!canSubmit || outdated}
                 onClick={() => begin({ volume, page, action: 'redraw' })}>{m(traditional ? 'traditional.typeset' : 'redraw')}</button>}
               {!page.script && (isBlank || detail?.results[page.id]?.issues?.includes('confirm_no_text')) &&
                 <button className="secondary-button" disabled={!canSubmit}
                   onClick={() => void desk.perform(() => worker.noText(project, page))}>{m(isBlank ? 'restore' : 'confirmEmpty')}</button>}
-              {candidate?.status === 'needs_review' && <button className="primary-button" disabled={!canSubmit || outdated}
-                onClick={() => void desk.perform(() => worker.accept(project, page, candidate.id))}>
+              {activeCandidate?.status === 'needs_review' && <button className="primary-button" disabled={!canSubmit || outdated}
+                onClick={() => void desk.perform(() => worker.accept(project, page, activeCandidate.id))}>
                 <Check size={16} />{m('accept')}</button>}
             </div>
-            {(outdated || report || issues?.length) ? <div className="mg-verdict">
+            {live?.error && <Feedback message={live.error} />}
+            {live && detail?.results[page.id]?.issues?.includes('outcome_unknown_skipped') &&
+              <p className="mg-warning">{mangaMessage('outcome_unknown_skipped')}</p>}
+            {(!live && (outdated || report || issues?.length)) ? <div className="mg-verdict">
               {outdated && <p className="mg-warning">{m(page.language_stale ? 'languageStale' : 'outdatedHint')}</p>}
               {report?.size_adjusted && <p className="mg-note">{m('direct.adjusted')}</p>}
               {report?.passed ? <p className="mg-note">{m('passed')}</p>
@@ -322,11 +393,16 @@ export function MangaDesk({ api, active }: { api: ApiClient; active: boolean }) 
             </div> : null}
           </div>
           {showEditor && <aside className="mg-review">
-            <ScriptEditor layout={traditional && !!caps.can_edit_layout} key={page.id} page={page} items={items} selected={current?.item_id ?? ''} select={setSelected}
+            <ScriptEditor region={interactive && current ? () => {
+                desk.clearError(); setRegion({ page, volume, items, box: current.approx_bbox, current });
+              } : undefined} live={layered} previewBusy={!!live?.error || live?.pending || outdated}
+              translateMark={layered && current?.is_mark && page.script && !outdated
+                ? () => setAction({ kind: 'mark', volume, page, item: current }) : undefined}
+              layout={traditional && !!caps.can_edit_layout} key={page.id} page={page} items={items} selected={current?.item_id ?? ''} select={setSelected}
               translate={traditional && !page.script ? () => begin({ volume, page, action: 'run', reviewed: items }) : undefined}
               disabled={blocked} change={change} dirty={dirty} conflict={conflict} discard={() => { setDraft(undefined); desk.clearError(); }}
               noText={() => void desk.perform(() => worker.noText(project, page))}
-              save={() => void desk.perform(async () => {
+              save={layered ? () => void compose() : () => void desk.perform(async () => {
                 if (!draft || conflict) return;
                 await worker.save(project, draft.page, items); setDraft(undefined); setCandidateId('');
               })} />

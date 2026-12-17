@@ -32,8 +32,8 @@ _ROUTES = {
         rf"{_PROJECT}/(?:bootstrap|events|export\.cbz|jobs/{_ID})"
     ),
     "POST": re.compile(
-        rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs/{_ID}:cancel)|"
-        rf"{_PAGE}/(?:candidates(?::accept)?|ocr)"
+        rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs:resume|jobs/{_ID}:(?:cancel|pause|terminate))|"
+        rf"{_PAGE}/(?:candidates(?::accept)?|ocr|region-ocr|preview|compose)"
     ),
     "PUT": re.compile(rf"{_PAGE}/script"),
     "PATCH": re.compile(rf"{_PROJECT}/languages|{_PAGE}/text-presence"),
@@ -263,7 +263,7 @@ def _prepare_job(content: bytes) -> bytes:
 
 
 async def _forward(request: Request, path: str, image: bytes | None = None):
-    submitting = request.method == "POST" and path.endswith("/jobs")
+    submitting = request.method == "POST" and path.endswith(("/jobs", "/jobs:resume"))
     if submitting:
         if not await run_in_threadpool(runtime.matches_profile):
             raise _unavailable("MANGA_PROFILE_CHANGED", 409)

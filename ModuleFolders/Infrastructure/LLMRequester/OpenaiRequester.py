@@ -1,4 +1,5 @@
 import json
+import re
 from ModuleFolders.Base.Base import Base
 from ModuleFolders.Infrastructure.LLMRequester.LLMClientFactory import LLMClientFactory
 from ModuleFolders.Infrastructure.LLMRequester.ErrorClassifier import ErrorClassifier, ErrorType
@@ -8,6 +9,38 @@ from ModuleFolders.Infrastructure.LLMRequester.ModelConfigHelper import ModelCon
 
 
 # 接口请求器
+def _request_failure(error):
+    """Expose only typed transport evidence, never provider text, credentials or request bodies."""
+    import httpx
+
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None) or getattr(error, "status_code", None)
+    data = {"reason": "unconfirmed"}
+    if isinstance(status, int) and 400 <= status <= 599:
+        data["http_status"] = status
+        if status in (400, 401, 403, 404, 405, 413, 415, 422, 429):
+            data["reason"] = "rejected"
+    if response is not None:
+        request_id = getattr(response, "headers", {}).get("x-request-id", "")
+        if re.fullmatch(r"[a-zA-Z0-9_.:-]{1,128}", request_id):
+            data["request_id"] = request_id
+    cause = error
+    for _ in range(6):
+        if cause is None or status is not None:
+            break
+        if isinstance(cause, (httpx.ConnectError, httpx.ConnectTimeout)):
+            data["reason"] = "connect"
+            break
+        if isinstance(cause, (httpx.ReadError, httpx.ReadTimeout, httpx.RemoteProtocolError)):
+            data["reason"] = "read"
+            break
+        if isinstance(cause, json.JSONDecodeError):
+            data["reason"] = "decode"
+            break
+        cause = cause.__cause__
+    return data
+
+
 class OpenaiRequester(StreamSupportCache, Base):
 
     def get_model_list(self, platform_config):
@@ -135,7 +168,7 @@ class OpenaiRequester(StreamSupportCache, Base):
                 return True, "STOPPED", "Task stopped by user", 0, 0
 
             if resp.status_code != 200:
-                raise Exception(f"HTTP {resp.status_code}: {resp.text}")
+                raise httpx.HTTPStatusError(f"HTTP {resp.status_code}: {resp.text}", request=resp.request, response=resp)
 
             raw_text = resp.text.strip()
 
@@ -403,7 +436,7 @@ class OpenaiRequester(StreamSupportCache, Base):
                 try:
                     result = self._do_request_sdk(client, request_body, request_timeout, use_stream)
                 except Exception as stream_error:
-                    if not use_stream or not self._is_stream_unsupported_error(stream_error):
+                    if "_attempt_diagnostic" in platform_config or not use_stream or not self._is_stream_unsupported_error(stream_error):
                         raise
                     result = self._do_request_sdk(client, request_body, request_timeout, False)
                     if not result[0]:
@@ -435,6 +468,8 @@ class OpenaiRequester(StreamSupportCache, Base):
                             self._set_stream_support_status(api_url, model_name, True)
                             return result
                         except Exception as stream_error:
+                            if "_attempt_diagnostic" in platform_config:
+                                raise
                             error_str = str(stream_error).lower()
                             stream_error_keywords = ["stream", "unsupported", "not supported", "invalid"]
                             if any(k in error_str for k in stream_error_keywords):
@@ -457,6 +492,9 @@ class OpenaiRequester(StreamSupportCache, Base):
                 return True, "STOPPED", "Task stopped by user", 0, 0
 
             error_str = str(e)
+            diagnostic = platform_config.get("_attempt_diagnostic")
+            if isinstance(diagnostic, dict):
+                diagnostic.update(_request_failure(e))
             error_type_enum, reason = ErrorClassifier.classify(error_str)
 
             # 根据错误分类决定处理策略

@@ -15,8 +15,8 @@ def interactive():
 
     while True:
         print("\n漫画翻译  ·  Manga\n1  整卷翻译    2  多卷队列    3  任务列表    4  恢复任务")
-        print("5  取消任务    6  质量报告    7  运行诊断    8  安装模型    0  返回")
-        action = Prompt.ask("选择操作", choices=list("012345678"), default="1")
+        print("5  暂停任务    6  质量报告    7  运行诊断    8  安装模型    9  终止任务    0  返回")
+        action = Prompt.ask("选择操作", choices=list("0123456789"), default="1")
         if action == "0":
             return 0
         if action == "7":
@@ -33,8 +33,10 @@ def interactive():
         if action == "3":
             start("status")
             continue
-        if action in {"5", "6"}:
-            start("cancel" if action == "5" else "report", Prompt.ask("任务 ID").strip())
+        if action in {"5", "6", "9"}:
+            job = Prompt.ask("任务 ID").strip()
+            if action != "9" or Confirm.ask("终止后保留已有结果，但不能继续此任务。确定终止？", default=False):
+                start({"5": "pause", "6": "report", "9": "terminate"}[action], job)
             continue
         if action == "4":
             args = ["resume", Prompt.ask("任务 ID").strip()]

@@ -28,7 +28,7 @@ def parser():
     models.add_argument("name", nargs="?")
     models.add_argument("--offline", type=Path)
     models.add_argument("--source", choices=["upstream", "mirror"], default="upstream")
-    for name in ("run", "batch", "resume", "report", "status", "cancel"):
+    for name in ("run", "batch", "resume", "report", "status", "cancel", "pause", "terminate"):
         p = commands.add_parser(name)
         p.add_argument("--json", action="store_true")
         if name in {"run", "batch"}:
@@ -302,6 +302,8 @@ def _tasks(args):
                 if getattr(exc, "code", "") in {
                     "OUTCOME_UNKNOWN",
                     "CANCELLED",
+                    "PAUSED",
+                    "TERMINATED",
                     "RATE_LIMITED",
                     "BUDGET_EXHAUSTED",
                 }:
@@ -313,9 +315,14 @@ def _tasks(args):
     for project, summary in _existing(args.project, args.job_id):
         if summary["id"] == args.job_id:
             journal = Journal(project)
-            if args.command == "cancel":
-                journal.cancel(args.job_id)
-                data = {"cancel_requested": True, "id": args.job_id}
+            if args.command in {"cancel", "pause", "terminate"}:
+                if args.command == "cancel":
+                    journal.cancel(args.job_id)
+                elif hasattr(journal, "control"):
+                    journal.control(args.job_id, args.command)
+                else:
+                    raise ValueError("暂停和终止需要 0.8.0 或更高版本的漫画扩展。")
+                data = {args.command + "_requested": True, "id": args.job_id}
             elif args.command == "report":
                 data = report_for(project, args.job_id)[2]
             elif args.command == "resume":

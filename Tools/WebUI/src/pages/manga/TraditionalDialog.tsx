@@ -21,7 +21,7 @@ export function TraditionalDialog({ desk, api, active, managed, close, request, 
   const translate = count > 0;
   const { data, error, loading, retry } = useResource<Options>(api, translationPath, active && managed && translate);
   const [layout, setLayout] = useState<TextDirection>('auto');
-  const [ocr, setOCR] = useState<Recognition>('rapidocr');
+  const [ocr, setOCR] = useState<Recognition>(desk.caps?.layered_preview && desk.caps.stages.hayai?.status === 'ready' ? 'hayai' : 'rapidocr');
   const [endpoint, setEndpoint] = useState<Endpoint>();
   const [allowImages, setAllowImages] = useState(false);
   const vision = endpoint ?? (data && configured(data, 'vision'));
@@ -109,7 +109,7 @@ export function TraditionalDialog({ desk, api, active, managed, close, request, 
           {['auto', 'horizontal', 'vertical'].map(value => <option key={value} value={value}>{m('traditional.' + value)}</option>)}
         </select>
       </label>
-      <p className="mg-note">{m('traditional.layoutHint')}</p>
+      <p className="mg-note">{m(desk.caps?.layered_preview ? 'live.hint' : 'traditional.layoutHint')}</p>
       {action === 'replan' && <p className="mg-warning">{m('replanHint')}</p>}
       {!translate ? <p className="mg-note">{m('traditional.local')}</p>
         : unavailable ? <p className="mg-warning">{m(unavailable)}</p>

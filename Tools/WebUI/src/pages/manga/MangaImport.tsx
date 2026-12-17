@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { ImagePlus, Images } from 'lucide-react';
+import { ImagePlus, Images, LoaderCircle } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
 import { droppedFiles } from '../../api/droppedFiles';
 import { fileName } from '../../components/FileImport';
@@ -67,12 +67,19 @@ export function useMangaImport(api: ApiClient, desk: Desk, disabled: boolean, on
   return { pick, picker, progress, drop, dragging: dragging && !blocked };
 }
 
-export function ImportArea({ name, disabled, pick }: { name: string; disabled: boolean; pick(): void }) {
+export function ImportArea({ name, disabled, pick, progress }: {
+  name: string; disabled: boolean; pick(): void; progress: string;
+}) {
   return <section className="mg-empty mg-import panel">
-    <span className="mg-album"><Images size={32} strokeWidth={1.55} /></span>
-    <h2>{name}</h2><p>{m('importHint')}</p>
-    <button type="button" className="primary-button mg-pick" disabled={disabled} onClick={pick}>
-      <ImagePlus size={18} />{m('import')}
-    </button>
+    <span className="mg-album" aria-hidden="true">
+      {progress ? <LoaderCircle size={32} className="spin" /> : <Images size={32} strokeWidth={1.55} />}
+    </span>
+    <h2>{name}</h2>
+    {progress ? <p role="status">{progress}</p> : <>
+      <p>{m('importHint')}</p>
+      <button type="button" className="primary-button mg-pick" disabled={disabled} onClick={pick}>
+        <ImagePlus size={18} />{m('import')}
+      </button>
+    </>}
   </section>;
 }

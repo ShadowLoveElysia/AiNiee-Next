@@ -15,6 +15,7 @@ export type Box = [number, number, number, number];
 export interface Lettering { bounds?: Box | null; direction?: TextDirection; spacing?: number; font_size?: number | null }
 export interface Item {
   layout?: Lettering;
+  is_mark?: boolean; mark_translated?: boolean; keep_original?: boolean;
   item_id: string; reading_order: number; approx_bbox: Box; block_type: 'dialogue' | 'narration' | 'sfx' | 'other';
   source_text: string; target_text: string; locked: boolean; speaker: string; tone: string;
 }
@@ -44,19 +45,27 @@ export interface Job {
   id: string; status: string; stage: string; page_id: string | null; total: number;
   finished: number; calls: number; max_calls: number; error: string | null;
 }
-interface JobDetail extends Job {
+export interface Layer { bounds: Box; image: string }
+export interface Ink extends Layer { outline?: [number, number][]; id: string; size: number; direction: TextDirection; balloon?: Box; safe: Box }
+export interface Layers { paper_key: string; patches: Layer[]; letters: Ink[] }
+export interface JobDetail extends Job {
+  updated_at: string;
+  pause_requested?: boolean; terminate_requested?: boolean; region_text?: string;
+  options?: { traditional?: { ocr: Recognition; direction: TextDirection }; local_only?: boolean; local_model?: string; region_id?: string; region_revision?: number; vision_model: string; mark_id?: string };
+  diagnostic?: { reason: string; request_id?: string; http_status?: number; partial?: boolean };
+  devices?: Record<string, string>;
   results: Record<string, { state: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
   reports: { layout?: Record<string, { bounds: Box; size: number }>; page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
   cancel_requested: boolean;
 }
 export interface Volume {
-  project: Project; pages: Page[]; snapshot_cursor: string; tasks: Job[]; stale_pages: string[];
+  margin_ids?: Record<string, string[]>; project: Project; pages: Page[]; snapshot_cursor: string; tasks: Job[]; stale_pages: string[];
 }
 export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
 interface Capabilities {
-  can_edit_languages?: boolean; can_edit_layout?: boolean;
+  job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
 }
@@ -79,7 +88,7 @@ export function pageState(page: Page, stale: boolean) {
   if (page.text_presence === 'none_confirmed') return 'noText';
   if (page.active_page_final) return 'accepted';
   if (page.candidates.some(c => c.status === 'needs_review')) return 'review';
-  if (page.candidates.length) return 'outdated';
+  if (page.candidates.length && !page.script) return 'outdated';
   return page.script ? 'scripted' : 'pending';
 }
 
@@ -93,12 +102,23 @@ export function buildScript(page: Page, items: Item[]): Script {
   };
 }
 
+export function draftScript(page: Page, items: Item[]) {
+  return buildScript(page, items.map(item => {
+    if (item.is_mark && !item.mark_translated) return { ...item, target_text: item.locked ? item.target_text : item.source_text };
+    return item.target_text.trim() ? item : { ...item, target_text: item.source_text, keep_original: true };
+  }));
+}
+
 export function mangaClient(api: ApiClient) {
   const get = <T,>(path: string, signal?: AbortSignal) => api.request<T>(path, { signal, observeErrors: false });
   function send<T>(path: string, body: unknown, method: 'POST' | 'PUT' | 'PATCH' = 'POST') {
     return api.request<T>(path, { method, body, timeout: body instanceof Blob ? 180000 : 30000, observeErrors: false });
   }
   const edit = (revision: number) => ({ expected_revision: revision, client_edit_id: key() });
+  function unlocked(page: Page, items: Item[]) {
+    const locked = new Set(items.filter(item => item.locked).map(item => item.item_id));
+    return page.script?.items.filter(item => item.locked && !locked.has(item.item_id)).map(item => item.item_id) ?? [];
+  }
   const upload = (project: Project, file: File | string) => {
     const path = projectPath(project.id) + '/assets';
     return typeof file === 'string'
@@ -118,7 +138,10 @@ export function mangaClient(api: ApiClient) {
       const volume = await get<Volume>(path + '/bootstrap', signal);
       const job = volume.tasks[0];
       const detail = job && await get<JobDetail>(path + '/jobs/' + encodeURIComponent(job.id), signal);
-      return { volume, detail };
+      const other = volume.tasks.find(t => t.id !== job?.id && t.status === 'paused');
+      const paused = other && !['running','paused','outcome_unknown'].includes(detail?.status ?? '')
+        ? await get<JobDetail>(path + '/jobs/' + encodeURIComponent(other.id), signal) : undefined;
+      return { volume, detail, paused };
     },
     create: (name: string, source_language: string, target_language: string) =>
       send<Project>(base + '/projects', { name, source_language, target_language }),
@@ -132,11 +155,39 @@ export function mangaClient(api: ApiClient) {
       }
       await send(projectPath(project.id) + '/pages:batch', { ...edit(project.revision), asset_ids: ids });
     },
+    preview: (project: Project, page: Page, items: Item[], paper_key: string | undefined, signal: AbortSignal) =>
+      api.request<Layers>(pagePath(project, page) + '/preview', { method: 'POST', signal, timeout: 180000, observeErrors: false,
+        body: { expected_revision: page.revision, script: draftScript(page, items), paper_key } }),
+    compose(project: Project, page: Page, items: Item[]) {
+      return send<{ candidate_id: string; page_revision: number }>(pagePath(project, page) + '/compose', {
+        ...edit(page.revision), script: draftScript(page, items), unlock_item_ids: unlocked(page, items),
+      });
+    },
+    control: (project: Project, job: Job, action: 'pause' | 'terminate') =>
+      send(projectPath(project.id) + '/jobs/' + encodeURIComponent(job.id) + ':' + action, {}),
+    regionOCR: (volume: Volume, page: Page, bounds: Box, ocr: LocalOCR, signal: AbortSignal) =>
+      api.request<{ text: string }>(pagePath(volume.project, page) + '/region-ocr', { method: 'POST', signal,
+        body: { expected_cursor: volume.snapshot_cursor, bounds, ocr }, timeout: 180000, observeErrors: false }),
+    translateRegion: (volume: Volume, page: Page, item: Item, ocr: LocalOCR, revision?: string) =>
+      send<Job>(projectPath(volume.project.id) + '/jobs', {
+        action: 'region', region_id: item.item_id, page_id: page.id, expected_cursor: volume.snapshot_cursor,
+        max_calls: 1, volume_index: 1, allow_cloud: true, traditional: { ocr, direction: 'auto' }, text_revision: revision,
+        reviewed: [{ source_text: item.source_text, approx_bbox: item.approx_bbox, reading_order: 1, block_type: item.block_type }],
+      }),
+    translateMark: (volume: Volume, page: Page, item: Item, revision?: string) =>
+      send<Job>(projectPath(volume.project.id) + '/jobs', {
+        action: 'mark', mark_id: item.item_id, page_id: page.id, expected_cursor: volume.snapshot_cursor,
+        max_calls: 1, volume_index: 1, allow_cloud: true, traditional: { ocr: 'rapidocr', direction: 'auto' }, text_revision: revision,
+      }),
+    recover: (volume: Volume, job: JobDetail, decision: 'retry' | 'skip' | 'resume', budget?: number, revision?: string,
+      vision?: TraditionalRun['vision']) => send<Job>(projectPath(volume.project.id) + '/jobs:resume', {
+        job_id: job.id, expected_cursor: volume.snapshot_cursor, decision, max_calls: budget,
+        allow_cloud: !job.options?.local_only, traditional: job.options?.traditional,
+        allow_images: !job.options?.traditional || !!vision, text_revision: job.options?.traditional ? revision : undefined, vision,
+      }),
     save(project: Project, page: Page, items: Item[]) {
-      const locked = new Set(items.filter(item => item.locked).map(item => item.item_id));
-      const unlock = page.script?.items.filter(item => item.locked && !locked.has(item.item_id)) ?? [];
       return send(pagePath(project, page) + '/script', {
-        ...edit(page.revision), script: buildScript(page, items), unlock_item_ids: unlock.map(item => item.item_id),
+        ...edit(page.revision), script: buildScript(page, items), unlock_item_ids: unlocked(page, items),
       }, 'PUT');
     },
     accept: (project: Project, page: Page, id: string) => send(pagePath(project, page) + '/candidates:accept',
@@ -153,8 +204,8 @@ export function mangaClient(api: ApiClient) {
         expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action,
         allow_cloud: local ? local.translate : true,
         traditional: local && { direction: local.direction, ocr: local.ocr }, text_revision: local?.revision,
-        reviewed: local?.reviewed?.map(({ source_text, approx_bbox, speaker, tone, block_type }, i) =>
-          ({ source_text, approx_bbox, speaker, tone, block_type, reading_order: i + 1 })),
+        reviewed: local?.reviewed?.map(({ source_text, approx_bbox, speaker, tone, block_type, is_mark }, i) =>
+          ({ source_text, approx_bbox, speaker, tone, block_type, is_mark, reading_order: i + 1 })),
         vision: local?.vision, allow_images: local?.vision ? true : undefined,
       }),
     cancel: (project: Project, job: Job) => send(projectPath(project.id) + '/jobs/' + encodeURIComponent(job.id) + ':cancel', {}),
