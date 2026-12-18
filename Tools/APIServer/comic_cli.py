@@ -182,6 +182,8 @@ def _process(args, project, previous=None):
     from ainiee_manga.mode_cli import execute
 
     if previous and previous.status in FINISHED:
+        if previous.options.until != "review":
+            return previous.summary()
         job_id = previous.id
     else:
         opts = _options(args, project, previous)
@@ -196,7 +198,11 @@ def _process(args, project, previous=None):
                 opts.local_translator.close()
         else:
             result = execute(project, opts)
-        if result.get("dry_run") or result["status"] not in FINISHED:
+        if (
+            result.get("dry_run")
+            or result["status"] not in FINISHED
+            or (previous and previous.options.until != "review")
+        ):
             return result
         job_id = result["id"]
     folder = (args.output or runtime.home / "exports") / job_id
@@ -231,8 +237,15 @@ def _volume(args, source):
         with project.connect() as conn:
             jobs = summaries(conn)
         if jobs:
-            previous = Journal(project).get(jobs[0]["id"])
-            if previous.pages != project.metadata().page_order or previous.options.until != "review":
+            journal = Journal(project)
+            previous = journal.get(jobs[0]["id"])
+            order = project.metadata().page_order
+            if getattr(previous.options, "region_id", None) or getattr(previous.options, "mark_id", None):
+                volumes = (journal.get(j["id"]) for j in jobs if j["status"] == "paused")
+                matches = [j for j in volumes if j.options.until == "review" and j.pages == order]
+                if len(matches) == 1:
+                    previous = matches[0]
+            if previous.pages != order or previous.options.until != "review":
                 raise ValueError("最近的任务不是整卷渲染，请指定任务 ID 或重新运行。")
     return _process(args, project, previous)
 

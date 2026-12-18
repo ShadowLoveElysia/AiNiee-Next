@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { overlay, useBoxes } from './BoxEditor';
 import { Minus, Plus, ScanText, SquareDashedMousePointer } from 'lucide-react';
-import { imagePath, m, type Box, type Candidate, type Item, type Page } from './api';
+import { imagePath, m, type Box, type Candidate, type Item, type LayoutRecord, type Page } from './api';
 
 import type { LiveLayers } from './useLettering';
 
@@ -10,7 +10,7 @@ interface Props {
   interactive: boolean;
   update(item: Item): void;
   retranslate(box: Box, item?: Item): void;
-  layout?: Record<string, { bounds: Box }>; page: Page; candidate?: Candidate; items: Item[]; selected: string; editable: boolean; proofing: boolean;
+  layoutBox?: Box; layout?: Record<string, LayoutRecord>; page: Page; candidate?: Candidate; items: Item[]; selected: string; editable: boolean; proofing: boolean;
   onSelect(id: string): void; add(box: Box): void;
 }
 
@@ -20,7 +20,7 @@ function Artwork({ id, label }: { id: string; label: string }) {
     : <img draggable={false} alt={label} src={imagePath(id)} onError={() => setError(true)} />;
 }
 
-export function Compare({ interactive, update, retranslate, live, layout, page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
+export function Compare({ interactive, update, retranslate, live, layoutBox, layout, page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
   const [view, setMode] = useState<'both' | 'source' | 'result' | 'plate'>('both');
   const mode = !candidate && !live ? 'source' : view === 'plate' && !live && !candidate?.clean_plate ? 'both' : view;
   const plate = mode === 'plate';
@@ -29,7 +29,7 @@ export function Compare({ interactive, update, retranslate, live, layout, page, 
   const { width, height } = page.size;
   const outline = ink.get(selected)?.outline;
   const { tool, drawing, switchTool, paperEvents, boxEditor } = useBoxes({
-    page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate,
+    page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate, layoutBox,
   });
   const surface = 'mg-paper' + (drawing ? ' drawing' : '');
   const hasRoom = editable && items.length < 1000;
@@ -44,7 +44,7 @@ export function Compare({ interactive, update, retranslate, live, layout, page, 
       {(proofing || interactive) && <button className="mg-tool" disabled={!hasRoom} aria-pressed={tool === 'draw'} title={m('draw')}
         onClick={() => { switchTool('draw'); if (plate || (!interactive && mode === 'result')) setMode('source'); }}>
         <SquareDashedMousePointer size={16} />{m('draw')}</button>}
-      {interactive && <button className="mg-tool" disabled={!hasRoom} aria-pressed={tool === 'translate'}
+      {interactive && <button className="mg-tool" disabled={!editable} aria-pressed={tool === 'translate'}
         onClick={() => { switchTool('translate'); if (plate) setMode('source'); }}>
         <ScanText size={16} />{m('region.draw')}</button>}
       <div className="mg-zoom">
@@ -79,14 +79,13 @@ export function Compare({ interactive, update, retranslate, live, layout, page, 
               </svg>}
             </> : candidate && <Artwork key={plate ? candidate.clean_plate : candidate.asset_id}
               id={plate && candidate.clean_plate || candidate.asset_id} label={m(plate ? 'traditional.plate' : 'result')} />}
-            {!plate && boxEditor('target_text', item =>
-              ink.get(item.item_id)?.bounds ?? item.layout?.bounds ?? layout?.[item.item_id]?.bounds ?? item.approx_bbox)}
+            {!plate && boxEditor('target_text', item => ink.get(item.item_id) ?? layout?.[item.item_id])}
           </div>
         </div>}
       </div>
     </div>
     {(drawing || (proofing && items.length > 0)) && <div className="mg-footnote">
-      {m(drawing ? tool === 'translate' ? 'region.drawHint' : 'drawHint' : interactive ? 'region.editHint' : 'sourceHint')}
+      {m(layoutBox && !drawing ? 'layout.onlyHint' : interactive ? tool === 'translate' ? 'region.drawHint' : 'region.editHint' : drawing ? 'drawHint' : 'sourceHint')}
     </div>}
   </section>;
 }

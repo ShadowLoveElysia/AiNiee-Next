@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, LockKeyhole, LockKeyholeOpen, RotateCcw, Save, Trash2 } from 'lucide-react';
-import { setBox } from './BoxEditor';
+import { minSide, setBox } from './BoxEditor';
 import { m, type Box, type Item, type Page } from './api';
 
 interface Props {
+  adjustLayout?: (enabled: boolean) => void; layoutBox?: Box; actualSize?: number;
   layout?: boolean; page: Page; items: Item[]; selected: string; select(id: string): void;
   change(items: Item[]): void; disabled: boolean; dirty: boolean; conflict: boolean;
   save(): void; discard(): void; noText(): void;
@@ -11,7 +12,7 @@ interface Props {
   live?: boolean; previewBusy?: boolean; translateMark?: () => void;
 }
 
-export function ScriptEditor({ region, live, previewBusy, translateMark, layout, page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
+export function ScriptEditor({ adjustLayout, layoutBox, actualSize, region, live, previewBusy, translateMark, layout, page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
   const index = Math.max(0, items.findIndex(item => item.item_id === selected));
   const current = items[index];
   function update(fields: Partial<Item>) {
@@ -23,19 +24,34 @@ export function ScriptEditor({ region, live, previewBusy, translateMark, layout,
     next.splice(index + step, 0, current);
     change(next);
   }
-  function resize(side: number, value: number) {
-    const box = [...current.approx_bbox] as Box;
-    box[side] = Math.max(0, Math.round(value));
-    update(region ? setBox(current, box) : { approx_bbox: box });
+  function resize(rect: Box, side: number, value: number, layoutOnly: boolean) {
+    const box = [...rect] as Box;
+    const max = side % 2 ? page.size.height : page.size.width;
+    const gap = region || layoutOnly ? minSide : 1;
+    const low = side < 2 ? 0 : box[side - 2] + gap;
+    const high = side < 2 ? box[side + 2] - gap : max;
+    box[side] = Math.max(low, Math.min(high, Math.round(value)));
+    update(region || layoutOnly ? setBox(current, box, layoutOnly) : { approx_bbox: box });
+  }
+  function coordinates(rect: Box, layoutOnly: boolean) {
+    return <div className="mg-bounds">{rect.map((n, i) =>
+      <label key={i}>{['X1', 'Y1', 'X2', 'Y2'][i]}<input type="number" min="0" key={current.item_id + ':' + n} defaultValue={n} disabled={current.locked}
+        max={i % 2 ? page.size.height : page.size.width} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        onBlur={e => { const input = e.currentTarget; const value = input.valueAsNumber; input.value = String(n);
+          if (Number.isFinite(value) && value !== n) resize(rect, i, value, layoutOnly); }} /></label>)}</div>;
   }
   const invalidSource = items.some(({ source_text, approx_bbox: [x, y, r, b] }) =>
     !source_text.trim() || x >= r || y >= b || r > page.size.width || b > page.size.height);
   const invalid = invalidSource || items.some(item => {
     const [x, y, r, b] = item.layout?.bounds ?? item.approx_bbox;
-    return (!live && !item.target_text.trim()) || (item.layout?.font_size != null && (item.layout.font_size < 7 || item.layout.font_size > 180)) || (!!item.layout?.bounds && (r-x < 9 || b-y < 9 || x < 0 || y < 0 || r > page.size.width || b > page.size.height));
+    return (!live && !item.target_text.trim()) || item.target_text.length > 16384 ||
+      (item.layout?.font_size_mode && item.layout.font_size == null) ||
+      (item.layout?.font_size != null && (item.layout.font_size < 7 || item.layout.font_size > 180)) ||
+      (!!item.layout?.bounds && (r-x < minSide || b-y < minSide || x < 0 || y < 0 || r > page.size.width || b > page.size.height));
   });
   const sourceOnly = translate && items.every(item => !item.target_text.trim() && !item.locked);
   const mark = !!current?.is_mark && !current?.mark_translated;
+  const sizeMode = current?.layout?.font_size_mode ?? (current?.layout?.font_size != null ? 'limit' : 'auto');
   return <section className="mg-script">
     <div className="mg-row"><h2>{m('lines', { n: items.length })}</h2>
       {dirty && <button className="mg-tool" disabled={disabled} onClick={discard}><RotateCcw size={14} />{m('discard')}</button>}
@@ -63,7 +79,7 @@ export function ScriptEditor({ region, live, previewBusy, translateMark, layout,
               change(next); select(next[Math.min(index, next.length - 1)]?.item_id ?? '');
             }}><Trash2 size={15} /></button>
         </div>
-        {region && !mark && <button type="button" className="mg-tool" disabled={current.locked} onClick={region}>{m('region.retry')}</button>}
+        {region && !mark && <button type="button" className="mg-tool" disabled={current.locked || conflict} onClick={region}>{m('region.retry')}</button>}
         <label>{m('original')}<textarea readOnly={current.locked} rows={3} maxLength={16384}
           value={current.source_text} onChange={e => update({ source_text: e.target.value })} /></label>
         {mark ? <div className="mg-note">
@@ -74,37 +90,48 @@ export function ScriptEditor({ region, live, previewBusy, translateMark, layout,
           value={current.keep_original ? '' : current.target_text} onChange={e => update({ target_text: e.target.value, keep_original: false })} /></label>}
         {live && !mark && !sourceOnly && (!current.target_text.trim() || current.keep_original) &&
           <span className="mg-note">{m('live.original')}</span>}
-        {layout && !sourceOnly && !mark && <details className="mg-layout">
+        {layout && !sourceOnly && !mark && <details className="mg-layout" onToggle={e => { if (!e.currentTarget.open) adjustLayout?.(false); }}>
           <summary>{m(region ? 'region.layout' : 'layout')}</summary>
           <fieldset disabled={current.locked}>
+            {adjustLayout && <>
+              <div className="mg-row">
+                <button type="button" className="mg-tool" aria-pressed={!!layoutBox} onClick={() => adjustLayout(!layoutBox)}>{m('layout.only')}</button>
+                {actualSize && <output className="mg-note">{m('layout.actual', { n: actualSize })}</output>}
+              </div>
+              {layoutBox && coordinates(layoutBox, true)}
+            </>}
             <label>{m('traditional.direction')}<select value={current.layout?.direction ?? 'auto'} onChange={e =>
               update({ layout: { ...current.layout, direction: e.target.value as NonNullable<Item['layout']>['direction'] } })}>
               {['auto', 'horizontal', 'vertical'].map(dir => <option key={dir} value={dir}>{m('traditional.' + dir)}</option>)}
             </select></label>
             <div className="mg-bounds">
-              <label>{m('layout.size')}<input type="number" min={7} max={180} placeholder="Auto"
+              {adjustLayout && <label>{m('layout.mode')}<select value={sizeMode} onChange={e => {
+                const mode = e.target.value;
+                update({ layout: { ...current.layout, font_size_mode: mode === 'fixed' ? 'fixed' : mode === 'limit' ? 'limit' : undefined,
+                  font_size: mode === 'auto' ? null : current.layout?.font_size ?? actualSize ?? 24 } });
+              }}>
+                {['auto', 'limit', 'fixed'].map(id => <option key={id} value={id}>{m('layout.' + id)}</option>)}
+              </select></label>}
+              <label>{m(adjustLayout ? 'layout.pixels' : 'layout.size')}<input type="number" min={7} max={180} placeholder={adjustLayout ? m('layout.auto') : 'Auto'}
+                disabled={!!adjustLayout && sizeMode === 'auto'}
                 value={current.layout?.font_size ?? ''} onChange={e => update({ layout: { ...current.layout,
                   font_size: e.target.value ? Math.round(+e.target.value) : null } })} /></label>
               <label>{m('layout.spacing')}<input type="number" min={-3} max={40} value={current.layout?.spacing ?? 0}
                 onChange={e => update({ layout: { ...current.layout, spacing: Math.max(-3, Math.min(40, Math.round(+e.target.value))) } })} /></label>
-              {!region && (current.layout?.bounds ?? current.approx_bbox).map((n, i) => <label key={i}>{['X1', 'Y1', 'X2', 'Y2'][i]}
-                <input type="number" min={0} max={i % 2 ? page.size.height : page.size.width} value={n} onChange={e => {
-                  const bounds = [...(current.layout?.bounds ?? current.approx_bbox)] as Box;
-                  bounds[i] = Math.max(0, Math.round(+e.target.value));
-                  update({ layout: { ...current.layout, bounds } });
-                }} /></label>)}
             </div>
-            <button type="button" className="mg-tool" onClick={() => update({ layout: region && current.layout?.bounds ? { bounds: current.approx_bbox } : undefined })}>{m('layout.reset')}</button>
+            {!region && coordinates(current.layout?.bounds ?? current.approx_bbox, true)}
+            <button type="button" className="mg-tool" onClick={() => {
+              adjustLayout?.(false);
+              update({ layout: !adjustLayout && region && current.layout?.bounds ? { bounds: current.approx_bbox } : undefined });
+            }}>{m('layout.reset')}</button>
             <button type="button" className="mg-tool" disabled={!current.layout} onClick={() => change(items.map(it =>
               it.locked ? it : { ...it, layout: { ...current.layout, bounds: it.layout?.bounds } }))}>{m('layout.apply')}</button>
           </fieldset>
         </details>}
         <details><summary>{m('bounds')}</summary>
-          <div className="mg-bounds">{current.approx_bbox.map((n, i) =>
-            <label key={i}>{['X1', 'Y1', 'X2', 'Y2'][i]}<input type="number" min="0" value={n} disabled={current.locked}
-              max={i % 2 ? page.size.height : page.size.width} onChange={e => resize(i, Number(e.target.value))} /></label>)}</div>
-          <label>{m('speaker')}<input value={current.speaker} maxLength={200} onChange={e => update({ speaker: e.target.value })} /></label>
-          <label>{m('kind')}<select value={current.block_type} onChange={e => update({ block_type: e.target.value as Item['block_type'] })}>
+          {coordinates(current.approx_bbox, false)}
+          <label>{m('speaker')}<input value={current.speaker} disabled={current.locked} maxLength={200} onChange={e => update({ speaker: e.target.value })} /></label>
+          <label>{m('kind')}<select value={current.block_type} disabled={current.locked} onChange={e => update({ block_type: e.target.value as Item['block_type'] })}>
             {['dialogue', 'narration', 'sfx', 'other'].map(id => <option key={id} value={id}>{m(id)}</option>)}
           </select></label>
         </details>

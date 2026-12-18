@@ -35,7 +35,9 @@ def interactive():
             continue
         if action in {"5", "6", "9"}:
             job = Prompt.ask("任务 ID").strip()
-            if action != "9" or Confirm.ask("终止后保留已有结果，但不能继续此任务。确定终止？", default=False):
+            if action != "9" or Confirm.ask(
+                "终止后不能继续此任务。保留已完成结果和回执，已发出的请求可能计费。确定终止？", default=False
+            ):
                 start({"5": "pause", "6": "report", "9": "terminate"}[action], job)
             continue
         if action == "4":

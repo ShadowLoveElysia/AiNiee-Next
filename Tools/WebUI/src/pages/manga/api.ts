@@ -12,7 +12,10 @@ export interface Project {
   id: string; name: string; source_language: string; target_language: string; revision: number; read_only: boolean;
 }
 export type Box = [number, number, number, number];
-export interface Lettering { bounds?: Box | null; direction?: TextDirection; spacing?: number; font_size?: number | null }
+export interface Lettering {
+  bounds?: Box | null; direction?: TextDirection; spacing?: number; font_size?: number | null;
+  font_size_mode?: 'limit' | 'fixed';
+}
 export interface Item {
   layout?: Lettering;
   is_mark?: boolean; mark_translated?: boolean; keep_original?: boolean;
@@ -46,7 +49,12 @@ export interface Job {
   finished: number; calls: number; max_calls: number; error: string | null;
 }
 export interface Layer { bounds: Box; image: string }
-export interface Ink extends Layer { outline?: [number, number][]; id: string; size: number; direction: TextDirection; balloon?: Box; safe: Box }
+export interface LayoutRecord {
+  bounds: Box; size: number; direction: TextDirection; safe: Box;
+  lines?: { start: number; end: number; bounds: Box; ink: Box; origin: [number, number] }[];
+  flow?: 'manual' | 'rectangle' | 'contour';
+}
+export interface Ink extends Layer, LayoutRecord { outline?: [number, number][]; id: string; balloon?: Box }
 export interface Layers { paper_key: string; patches: Layer[]; letters: Ink[] }
 export interface JobDetail extends Job {
   updated_at: string;
@@ -54,8 +62,8 @@ export interface JobDetail extends Job {
   options?: { traditional?: { ocr: Recognition; direction: TextDirection }; local_only?: boolean; local_model?: string; region_id?: string; region_revision?: number; vision_model: string; mark_id?: string };
   diagnostic?: { reason: string; request_id?: string; http_status?: number; partial?: boolean };
   devices?: Record<string, string>;
-  results: Record<string, { state: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
-  reports: { layout?: Record<string, { bounds: Box; size: number }>; page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
+  results: Record<string, { state: string; item_id?: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
+  reports: { layout?: Record<string, LayoutRecord>; page_id: string; candidate_id?: string; issues?: string[]; passed?: boolean; size_adjusted?: boolean }[];
   cancel_requested: boolean;
 }
 export interface Volume {
@@ -66,6 +74,7 @@ export interface Catalog {
 }
 interface Capabilities {
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
+  precise_layout?: boolean;
   stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
 }
@@ -93,12 +102,14 @@ export function pageState(page: Page, stale: boolean) {
 }
 
 export function buildScript(page: Page, items: Item[]): Script {
+  const prior = page.script?.items;
+  const sameOrder = prior?.length === items.length && prior.every((item, i) => item.item_id === items[i].item_id);
   return {
     ...(page.script ?? {
       page_id: page.id, source_sha256: page.source.content_hash,
       rules_digest: '0'.repeat(64), page_summary: '',
     }),
-    items: items.map((item, i) => ({ ...item, reading_order: i + 1 })),
+    items: items.map((item, i) => ({ ...item, reading_order: sameOrder ? prior[i].reading_order : i + 1 })),
   };
 }
 
@@ -136,11 +147,11 @@ export function mangaClient(api: ApiClient) {
     async load(id: string, signal: AbortSignal) {
       const path = projectPath(id);
       const volume = await get<Volume>(path + '/bootstrap', signal);
-      const job = volume.tasks[0];
-      const detail = job && await get<JobDetail>(path + '/jobs/' + encodeURIComponent(job.id), signal);
+      const job = volume.tasks.find(t => t.status === 'running' || t.status === 'outcome_unknown') ?? volume.tasks[0];
+      const lookup = (task: Job) => get<JobDetail>(path + '/jobs/' + encodeURIComponent(task.id), signal);
+      const detail = job && await lookup(job);
       const other = volume.tasks.find(t => t.id !== job?.id && t.status === 'paused');
-      const paused = other && !['running','paused','outcome_unknown'].includes(detail?.status ?? '')
-        ? await get<JobDetail>(path + '/jobs/' + encodeURIComponent(other.id), signal) : undefined;
+      const paused = other && detail?.status !== 'running' ? await lookup(other) : undefined;
       return { volume, detail, paused };
     },
     create: (name: string, source_language: string, target_language: string) =>
@@ -159,7 +170,7 @@ export function mangaClient(api: ApiClient) {
       api.request<Layers>(pagePath(project, page) + '/preview', { method: 'POST', signal, timeout: 180000, observeErrors: false,
         body: { expected_revision: page.revision, script: draftScript(page, items), paper_key } }),
     compose(project: Project, page: Page, items: Item[]) {
-      return send<{ candidate_id: string; page_revision: number }>(pagePath(project, page) + '/compose', {
+      return send<{ candidate_id: string; page_revision: number; layout?: Record<string, LayoutRecord> }>(pagePath(project, page) + '/compose', {
         ...edit(page.revision), script: draftScript(page, items), unlock_item_ids: unlocked(page, items),
       });
     },
@@ -182,8 +193,9 @@ export function mangaClient(api: ApiClient) {
     recover: (volume: Volume, job: JobDetail, decision: 'retry' | 'skip' | 'resume', budget?: number, revision?: string,
       vision?: TraditionalRun['vision']) => send<Job>(projectPath(volume.project.id) + '/jobs:resume', {
         job_id: job.id, expected_cursor: volume.snapshot_cursor, decision, max_calls: budget,
-        allow_cloud: !job.options?.local_only, traditional: job.options?.traditional,
-        allow_images: !job.options?.traditional || !!vision, text_revision: job.options?.traditional ? revision : undefined, vision,
+        allow_cloud: !job.terminate_requested && !job.options?.local_only, traditional: job.options?.traditional,
+        allow_images: !job.terminate_requested && (!job.options?.traditional || !!vision),
+        text_revision: job.options?.traditional && !job.terminate_requested ? revision : undefined, vision,
       }),
     save(project: Project, page: Page, items: Item[]) {
       return send(pagePath(project, page) + '/script', {

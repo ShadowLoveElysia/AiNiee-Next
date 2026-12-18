@@ -12,6 +12,7 @@ export function JobDetails({ job }: { job: JobDetail }) {
   return <details>
     <summary>{m('live.details')}</summary>
     <p>{job.id} · {new Date(job.updated_at).toLocaleString()}</p>
+    {job.region_text && <p>{m('translated')} · {job.region_text}</p>}
     <p>{m('live.devices')} · {Object.entries(job.devices ?? {}).map(([model, device]) =>
       model.replace(/\.onnx$/, '') + ' · ' + (device === 'CPU_FALLBACK' ? m('live.fallback') : device === 'CPU_UNAVAILABLE' ? m('live.unavailable') : device)).join(' / ') || '—'}</p>
     {info && <p>{m('live.' + info.reason)} {info.http_status && 'HTTP ' + info.http_status} {info.request_id}
@@ -29,10 +30,11 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
 }) {
   const { volume, kind } = action;
   const job = action.kind === 'mark' ? undefined : action.job;
-  const text = !job?.options?.local_only;
+  const resolving = kind === 'skip' && !!job?.terminate_requested;
+  const text = !resolving && !job?.options?.local_only;
   const ocr = job?.options?.traditional?.ocr;
-  const remote = ocr === 'cloud_ocr' || ocr === 'vision';
-  const images = !!job && (!job.options?.traditional || remote);
+  const remote = !resolving && (ocr === 'cloud_ocr' || ocr === 'vision');
+  const images = !resolving && !!job && (!job.options?.traditional || remote);
   const { data, loading, error, retry } = useResource<Options>(api, translationPath, active && text && managed);
   const [selected, select] = useState<Endpoint>();
   const endpoint = selected ?? (data && configured(data, 'vision'));
@@ -40,10 +42,13 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
   const [allowed, allow] = useState(false);
   const [budget, setBudget] = useState(job?.max_calls ?? 1);
   const exhausted = job && job.calls >= job.max_calls;
+  const actionLabel = m(resolving ? 'region.resolve' : 'live.' + kind + 'Action');
   const disabled = desk.busy || volume.snapshot_cursor !== desk.volume?.snapshot_cursor ||
     (text && (!approved || (managed && (!data?.text_model || loading || !!error)))) ||
-    (images && !allowed) || (remote && managed && !endpoint) || (exhausted && kind !== 'skip' && budget <= job.max_calls);
-  return <GlossaryDialog active={active} busy={desk.busy} title={m('live.'+kind+'Action')} onClose={close}>
+    (images && !allowed) || (remote && managed && !endpoint) ||
+    (exhausted && (kind === 'retry' || job.error === 'BUDGET_EXHAUSTED' || !desk.caps?.job_control) &&
+      kind !== 'skip' && budget <= job.max_calls);
+  return <GlossaryDialog active={active} busy={desk.busy} title={actionLabel} onClose={close}>
     <form className="mg-form mg-run" onSubmit={e => {
       e.preventDefault();
       if (disabled) return;
@@ -60,12 +65,12 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
         p.id === (action.kind === 'mark' ? action.page.id : action.job.page_id)) + 1 })}</strong>
       {action.kind === 'mark' ? <><p>{m('live.markHint')}</p><p>{action.item.source_text}</p></> :
         <><p>{action.job.id} · {m('live.calls', { n: action.job.calls, total: action.job.max_calls })}</p>
-          <p className="mg-warning">{m('live.' + kind + 'Hint')}</p></>}
+          <p className="mg-warning">{m(resolving ? 'region.resolveHint' : 'live.' + kind + 'Hint')}</p></>}
       {managed && text && error && <Feedback message={error} retry={retry} />}
       {data && <p>{m('textService')} · {data.profile} · {data.text_name} · {data.text_model}</p>}
       {remote && managed && data && endpoint && <EndpointFields data={data} role="vision" value={endpoint}
         change={v => { select(v); approve(false); allow(false); }} />}
-      {exhausted && job && <label>{m('maxCalls')}<input type="number" min={job.max_calls} max={100000} required
+      {exhausted && job && !resolving && <label>{m('maxCalls')}<input type="number" min={job.max_calls} max={100000} required
         value={budget} onChange={e => { setBudget(+e.target.value); approve(false); }} /></label>}
       {images && <label className="mg-consent"><input type="checkbox" checked={allowed} onChange={e => allow(e.target.checked)} />
         {m(ocr === 'cloud_ocr' ? 'traditional.cropConsent' : 'traditional.pageConsent')}</label>}
@@ -73,7 +78,7 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
       {desk.error && <Feedback message={desk.error} />}
       <div className="mg-row">
         <button type="button" className="secondary-button" disabled={desk.busy} onClick={close}>{m('live.hold')}</button>
-        <button type="submit" className="primary-button" disabled={disabled}>{m('live.' + kind + 'Action')}</button>
+        <button type="submit" className="primary-button" disabled={disabled}>{actionLabel}</button>
       </div>
     </form>
   </GlossaryDialog>;

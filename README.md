@@ -16,7 +16,7 @@ AiNiee-Next 是一个基于大语言模型的批量翻译工具，支持小说�
 
 Windows 桌面版采用 Tauri 2 和新 WebUI，提供解压即用的便携 ZIP 与 NSIS 安装 EXE，均通过 `AiNiee-Next.exe` 启动。 macOS 提供 Apple Silicon（macOS 14+）的 DMG／应用包；Linux x64 提供 AppImage／DEB，基础 Python 环境随包携带。自绘圆角窗口、标题栏和窗口按钮沿用 WebUI 的浅色／深色主题。构建和下载说明见 [Windows GUI](Tools/TauriShell/README.md)。
 
-> 新版 WebUI 的[漫画翻译工作台](Docs/MANGA_RETIREMENT.md)可连接独立扩展 `ainiee-manga`。视频翻译编辑器正在开发中。
+> 新版 WebUI 的[漫画翻译工作台](#漫画翻译工作台)可连接独立扩展 `ainiee-manga`。视频翻译编辑器正在开发中。
 
 GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、检查更新与自动更新开关。更新层级可选正式版、以 `B` 结尾的测试版，以及按 `main` 最新 commit 检查的开发版；发现更新后先展示更新内容，由用户确认开始。详见[关于与更新](Tools/WebUI/README.md#关于与更新)。CLI／TUI 更新入口保持原样。
 
@@ -66,7 +66,7 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 
 实时同传与视频模块的推理依赖和模型体积较大，首次使用前需先运行对应的扩展准备脚本：
 
-- **漫画翻译** 独立扩展支持一键直出和传统翻译。可本地识字、校对台词、擦字排版，或单独授权云端识别。采纳译图后可导出 CBZ。见[本机连接说明](Docs/MANGA_RETIREMENT.md)。
+- **漫画翻译** 独立扩展支持一键直出和传统翻译。可本地识字、校对台词、擦字排版，或单独授权云端识别。采纳译图后可导出 CBZ。见[漫画翻译工作台](#漫画翻译工作台)。
 
 - **实时同传与离线视频**：
 
@@ -106,11 +106,22 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 
 ### 漫画翻译工作台
 
-漫画扩展 0.6.0 起支持 [终端整卷任务与模型部署](Docs/MANGA_AUTOMATION.md)。运行 `uv run ainiee_cli.py manga` 进入菜单。带问题的译图保留在阅读版 CBZ 中，HTML 和 JSON 报告列出原文件名，方便回到工作台精修。
+在新版 WebUI 或桌面版中打开“漫画翻译”，下载并手动启用独立扩展。下载源和版本通道跟随“设置 → 关于”。默认仅在本地审校独立的 `.amproj` 工程。云端一键直出不适合保密稿件。旧内置漫画引擎与编辑器已退役，旧工程请使用退役前版本读取。
 
-排版设计调研参考了 [Koharu](https://github.com/koharu-rs/koharu) 的文字、气泡与修补分层，[Manga Translator UI](https://github.com/hgmzhn/manga-translator-ui/blob/main/doc/SETTINGS.md) 的排版参数分组，[BallonsTranslator](https://github.com/dmMaze/BallonsTranslator/blob/dev/README_EN.md) 的气泡区域排版与样式编辑，以及 [Saber Translator](https://github.com/MashiroSaber03/Saber-Translator) 的单气泡调整与批量样式应用。以上为交互和流程参考。实际使用的权重与来源见[模型清单](Docs/MANGA_AUTOMATION.md#模型来源)。
+使用 0.8.0 及以上扩展时，选择“传统翻译”即可在画布上校对。
 
-在新版 WebUI 或桌面版中打开“漫画翻译”，点击“下载漫画扩展”，安装后手动启用。下载源和版本通道跟随“设置 → 关于”。默认仅在本地审校独立的 `.amproj` 工程。云端一键直出不适合保密稿件。旧内置漫画引擎与编辑器已退役，旧工程请使用退役前版本读取。详见[启动和数据边界](Docs/MANGA_RETIREMENT.md)。
+- **调整文字框**　点“框选文字”，在原图或译图上拖出至少 9 × 9 个原图像素的矩形。拖动框内移动，拖边或角缩放。两侧和“位置与属性”共用一组坐标。方向键微移，按住 Shift 用方向键调整右下角。
+- **编辑文字**　双击原图上的框改原文，双击译图上的框改译文。Enter 结束，Shift+Enter 换行，Esc 撤销本次输入。清空译文可保留原图。编辑和预览不生成候选，点“保存并合成”后再审校、采纳。
+- **补译一处**　点“框选重译”拖出范围，或选中已有框点“重译此框”。识别使用原图裁片，在本机完成。核对文字后可只回填原文，或确认费用后只提交这段文字。覆盖多个框时可选择替换或新增，请避开锁定框、水印和角标。失败或版本冲突时保留原稿。
+- **暂停与终止**　暂停会等待安全检查点，保留已返回的回执。修改暂停页后先保存，恢复时使用原任务 ID 和授权范围。终止不可恢复，已发送的请求仍可能计费。结果未知时先核对账单。
+
+运行 `uv run ainiee_cli.py manga` 进入终端菜单。也可以用 `manga status` 查看任务，用 `manga pause 任务ID`、`manga resume 任务ID`、`manga terminate 任务ID` 控制任务。恢复云端任务时需再次提供相同的授权参数。终端整卷任务会自动合成，阅读版 CBZ 保留有疑问的页面，HTML 和 JSON 报告列出原文件名。
+
+支持精细排版的扩展可在“排版与字号”中开启“仅调排版”。拖动虚线框只改变译文位置和范围，原文字框和清字底图不变。“恢复自动排版”清除该框的手动排版设置，保留台词和人工换行。已有字号继续作为上限。固定字号放不下时，调整排字区、方向或换行后再保存。旧扩展不显示这些选项，含固定字号的新稿请使用兼容的扩展打开。
+
+传统排版参考 (https://github.com/koharu-rs/koharu) 的整段断行、竖排混排和气泡分行思路，使用本地字体测量和现有分割蒙版独立实现。竖排从右向左齐头，短数字和成对问叹号可合占一格。缺少可靠气泡轮廓时退回矩形，保留人工检查和调整入口。
+
+排版设计调研参考了 [Koharu](https://github.com/koharu-rs/koharu) 的文字、气泡与修补分层，[Manga Translator UI](https://github.com/hgmzhn/manga-translator-ui/blob/main/doc/SETTINGS.md) 的排版参数分组，[BallonsTranslator](https://github.com/dmMaze/BallonsTranslator/blob/dev/README_EN.md) 的气泡区域排版与样式编辑，以及 [Saber Translator](https://github.com/MashiroSaber03/Saber-Translator) 的单气泡调整与批量样式应用。以上为交互和流程参考。可用 `uv run ainiee_cli.py manga models list` 查看模型清单。
 
 ### 实时同传与离线视频
 
