@@ -1440,6 +1440,10 @@ class CLIMenu:
             ):
                 return False
 
+        if web_mode:
+            phase = "task_type_polishing" if task_mode == TaskType.POLISH else "task_type_translation"
+            print(f"[INFO] {i18n.get(phase)} - {i18n.get('msg_task_started')}", flush=True)
+
         opath = calculate_output_path(self.config, target_path)
 
         if not skip_preflight and not non_interactive and not web_mode and not from_queue:
@@ -1632,7 +1636,7 @@ class CLIMenu:
         if isinstance(runtime_overrides, dict) and runtime_overrides:
             self.task_executor.config.load_config_from_dict(runtime_overrides)
 
-        if self.input_listener.disabled and not web_mode and not automation_progress:
+        if not web_mode and not automation_progress and self.input_listener.disabled:
             self.ui.log("[bold yellow]Warning: Keyboard listener failed to initialize (no TTY found). Hotkeys will be disabled.[/bold yellow]")
 
         is_batch_folder_mode = os.path.isdir(target_path)
@@ -1811,7 +1815,8 @@ class CLIMenu:
         # Wrapper to run task logic (so we can use it with or without Live)
         def run_task_logic():
                 nonlocal is_xlsx_converted
-                self.ui.log(f"{i18n.get('msg_task_started')}")
+                if not web_mode:
+                    self.ui.log(i18n.get("msg_task_started"))
 
                 try:
                     current_target_path, conversion = prepare_source(
@@ -2649,9 +2654,12 @@ def main():
     except KeyboardInterrupt:
         exit_code = 130
     except Exception as e:
-        import traceback
-        error_msg = traceback.format_exc()
-        cli.handle_crash(error_msg)
+        if args.web_mode:
+            # A GUI worker has no terminal for the interactive crash menu.
+            print(f"[ERROR] {i18n.get('task_status_error')} ({type(e).__name__})", flush=True)
+        else:
+            import traceback
+            cli.handle_crash(traceback.format_exc())
         exit_code = 1
     finally:
         # Final cleanup for WebServer and its subtasks

@@ -1059,6 +1059,7 @@ class WorkflowRunner:
                 continue_status=step_spec.resume,
                 non_interactive=True,
                 web_mode=bool((task_config or {}).get("web_mode", False)),
+                execution_mode=step_spec.execution_mode if (task_config or {}).get("web_mode") else None,
                 from_queue=True,
                 skip_preflight=True,
                 save_runtime_config=False,

@@ -219,7 +219,12 @@ def apply_runtime_overrides(config: Mapping, overrides: Mapping, step_type: str 
     role = "polish" if step_type == "polish" else "translate"
     platforms = result.setdefault("platforms", {})
     selected = overrides.get("platform") or result.get("api_settings", {}).get(role) or result.get("target_platform")
-    if "platform" in overrides:
+    # 顶层接口参数属于当前平台，切换阶段时不能带入另一接口。
+    role_changed = (
+        step_type in {"translate", "polish"} and selected in platforms
+        and selected != result.get("target_platform") and bool(result.get("target_platform"))
+    )
+    if "platform" in overrides or role_changed:
         if selected not in platforms:
             raise RuntimeOverrideError(f"Unknown configured interface: {selected}")
         result.setdefault("api_settings", {})[role] = selected

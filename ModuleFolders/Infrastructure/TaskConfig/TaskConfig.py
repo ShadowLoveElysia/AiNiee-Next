@@ -89,6 +89,7 @@ class TaskConfig(Base):
         self.dynamic_glossary_series = ""
         self.dynamic_glossary_volume = None
         self.dynamic_glossary_volume_map = {}
+        self.translation_consistency_enhancement = False
         self.character_recall_switch = True
         self.character_recall_context_lines = 50
         self.character_recall_lookahead_lines = 10
@@ -235,7 +236,9 @@ class TaskConfig(Base):
     # 从字典加载配置 (用于从外部传入配置)
     def load_config_from_dict(self, config_dict: dict) -> None:
         explicit_sdk_request_mode = "sdk_request_mode" in config_dict
-        sync_sdk_request_mode_config(config_dict, prefer_sdk_request_mode=explicit_sdk_request_mode)
+        # Partial overrides (e.g. a task key or polish mode) must not reset the transport.
+        if explicit_sdk_request_mode or "use_openai_sdk" in config_dict:
+            sync_sdk_request_mode_config(config_dict, prefer_sdk_request_mode=explicit_sdk_request_mode)
 
         for key, value in config_dict.items():
             if key == "response_check_switch":

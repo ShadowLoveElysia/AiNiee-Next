@@ -1,9 +1,9 @@
 import shutil
+from importlib.util import find_spec
 from pathlib import Path
 
 from ModuleFolders.Infrastructure.Cache.CacheFile import CacheFile
 from ModuleFolders.Infrastructure.Cache.CacheProject import ProjectType
-from ModuleFolders.Domain.FileAccessor.BabeldocPdfAccessor import BabeldocPdfAccessor
 from ModuleFolders.Domain.FileOutputer.BaseWriter import (
     BaseBilingualWriter,
     BaseTranslatedWriter,
@@ -25,7 +25,11 @@ class BabeldocPdfWriter(BaseBilingualWriter, BaseTranslatedWriter):
             
         self.abs_tmp_directory = root_path / self.tmp_directory
         
-        self.file_accessor = BabeldocPdfAccessor(self.abs_tmp_directory, output_config)
+        self.file_accessor = None
+
+    @classmethod
+    def is_environ_supported(cls) -> bool:
+        return find_spec("babeldoc") is not None
 
     def __exit__(self, exc_type, exc, exc_tb):
         if self.abs_tmp_directory.exists():
@@ -57,6 +61,10 @@ class BabeldocPdfWriter(BaseBilingualWriter, BaseTranslatedWriter):
         source_file_path: Path,
         babeldoc_output_attr: str,
     ):
+        # AutoTypeWriter constructs all writers, including for non-PDF books.
+        if self.file_accessor is None:
+            from ModuleFolders.Domain.FileAccessor.BabeldocPdfAccessor import BabeldocPdfAccessor
+            self.file_accessor = BabeldocPdfAccessor(self.abs_tmp_directory, self.output_config)
         result = self.file_accessor.write_content(source_file_path, cache_file.items)
         babeldoc_path_str = getattr(result, babeldoc_output_attr)
         if babeldoc_path_str and (babeldoc_path := Path(babeldoc_path_str)).exists():

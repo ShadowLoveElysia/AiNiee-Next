@@ -238,6 +238,7 @@ class CommandModeRunner:
                 ),
             )
 
+        requested_execution_mode = getattr(args, "execution_mode", None)
         try:
             normalize_cli_task_args(args)
         except TaskContractError as exc:
@@ -257,7 +258,8 @@ class CommandModeRunner:
             return 2
         from ModuleFolders.UserInterface.BatchTaskTerminal import BatchTaskTerminal, batch_requested
         try:
-            use_batch = batch_requested(args, self.host.config)
+            # Web 已在提交时选择单文件或批次，不能再由本机偏好重新分流。
+            use_batch = batch_requested(args, None if getattr(args, "web_mode", False) else self.host.config)
         except TaskContractError as exc:
             console.print(str(exc), style="red", markup=False)
             return 2
@@ -279,13 +281,6 @@ class CommandModeRunner:
             runtime["strict_export"] = args.strict_export
             self.host.runtime_config_overrides = runtime
 
-        if getattr(args, "execution_mode", None) is None:
-            args.execution_mode = str(
-                self.host.config.get("translation_execution_mode", "default_api")
-                or "default_api"
-            )
-            normalize_cli_task_args(args)
-
         self._apply_config_overrides(args)
         self.host.save_config()
 
@@ -303,6 +298,8 @@ class CommandModeRunner:
                 console.print("[red]Error: input_path is required for this task.[/red]")
                 return 2
             if args.task == "all_in_one":
+                if not args.web_mode and requested_execution_mode is None:
+                    args.execution_mode = None  # Preserve the interactive profile's execution mode.
                 started = self._run_all_in_one(args)
             else:
                 started = self.host.run_task(
@@ -374,8 +371,13 @@ class CommandModeRunner:
                 template.pop("workflow_file", None)
                 payload = template
             if not payload.get("workflow_steps"):
-                kinds = ["translate", "polish"] if args.task == "all_in_one" else [args.task]
-                payload["workflow_steps"] = [{"id": kind, "type": kind} for kind in kinds]
+                if args.task == "all_in_one":
+                    payload["workflow_steps"] = [
+                        {"id": "translate", "type": "translate"},
+                        {"id": "polish", "type": "polish", "resume": True},
+                    ]
+                else:
+                    payload["workflow_steps"] = [{"id": args.task, "type": args.task}]
             path = os.environ.pop(RUNTIME_SNAPSHOT_ENV, "")
             if path:
                 try:
@@ -504,35 +506,47 @@ class CommandModeRunner:
             )
         return finish(result)
 
-    def _run_all_in_one(self, args):
-        if args.input_path:
-            if not self.host.prompt_selection_guard.ensure_prompts_selected(
-                TaskType.TRANSLATE_AND_POLISH,
-                interactive=False,
-            ):
-                return
+    def _run_all_in_one(self, args) -> bool:
+        if not self.host.prompt_selection_guard.ensure_prompts_selected(
+            TaskType.TRANSLATE_AND_POLISH, interactive=False,
+        ):
+            return False
 
-            translate_ok = self.host.run_task(
-                TaskType.TRANSLATION,
-                target_path=args.input_path,
-                continue_status=args.resume,
-                non_interactive=True,
-                web_mode=args.web_mode,
-                from_queue=True,
-                skip_prompt_validation=True,
-                output_policy=args.output_policy,
-                output_policy_confirmed=args.output_policy_confirmed,
-            )
-            if translate_ok and Base.work_status != Base.STATUS.STOPING:
-                self.host.run_task(
-                    TaskType.POLISH,
-                    target_path=args.input_path,
-                    continue_status=True,
-                    non_interactive=True,
-                    web_mode=args.web_mode,
-                    skip_prompt_validation=True,
-                    export_format=args.export_format,
-                )
-            return
+        common = dict(
+            target_path=args.input_path,
+            non_interactive=True,
+            web_mode=args.web_mode,
+            execution_mode=args.execution_mode,
+            skip_prompt_validation=True,
+        )
+        if args.web_mode:
+            self._select_web_phase(args, "translate")
+        translate_ok = self.host.run_task(
+            TaskType.TRANSLATION,
+            **common,
+            continue_status=args.resume,
+            from_queue=True,
+            output_policy=args.output_policy,
+            output_policy_confirmed=args.output_policy_confirmed,
+        )
+        if not translate_ok or Base.work_status == Base.STATUS.STOPING:
+            return False
+        if args.web_mode:
+            self._select_web_phase(args, "polish")
+        return bool(self.host.run_task(
+            TaskType.POLISH,
+            **common,
+            continue_status=True,
+            export_format=args.export_format,
+        ))
 
-        self.host.run_all_in_one()
+    def _select_web_phase(self, args, role):
+        from ModuleFolders.Infrastructure.TaskConfig.RuntimeOverrides import apply_runtime_overrides
+
+        overrides = {key: getattr(args, key) for key in ("platform", "model") if getattr(args, key)}
+        config = apply_runtime_overrides(self.host.config, overrides, role)
+        if args.api_url:
+            config["base_url"] = args.api_url
+        if role == "polish" and args.output_path and not config.get("polishing_output_path"):
+            config["polishing_output_path"] = os.path.join(args.output_path, "polished")
+        self.host.config = config
