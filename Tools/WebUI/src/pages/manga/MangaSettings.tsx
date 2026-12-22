@@ -67,8 +67,8 @@ export function RunLimits({ options, suggested }: { options: RunPreferences; sug
   </details>;
 }
 
-export function MangaSettings({ api, active, value = defaultManga, change, disabled }: Omit<Fields, 'value'> & {
-  api: ApiClient; active: boolean; value?: MangaPreferences;
+export function MangaSettings({ api, active, value = defaultManga, change, disabled, searching }: Omit<Fields, 'value'> & {
+  api: ApiClient; active: boolean; value?: MangaPreferences; searching?: boolean;
 }) {
   const fields = { value, change, disabled };
   return <section className="panel settings-panel mg-preferences" aria-label={m('title')}>
@@ -77,6 +77,19 @@ export function MangaSettings({ api, active, value = defaultManga, change, disab
     <div className="setting-row"><OCRField {...fields} hayai={value.preset === 'light' ? false : undefined} /></div>
     <div className="setting-row"><DirectionField {...fields} /></div>
     <div className="setting-row"><LimitField {...fields} /></div>
+    <details className="advanced-settings mg-advanced" open={searching || undefined}>
+      <summary>{m('advanced')}</summary>
+      <div className="schema-field schema-field-toggle">
+        <div className="schema-field-label"><label htmlFor="manga-auto-repair">{m('automation.repair')}</label>
+          <p id="manga-repair-hint">{m('automation.repairHint')}</p>
+        </div>
+        <div className="schema-field-control">
+          <input id="manga-auto-repair" aria-describedby="manga-repair-hint" type="checkbox" role="switch"
+            checked={value.autoRepair !== false} disabled={disabled}
+            onChange={event => change({ ...value, autoRepair: event.target.checked })} />
+        </div>
+      </div>
+    </details>
     {!disabled && <div className="setting-row"><ModelPicker api={api} active={active} value={value} change={change} expanded /></div>}
   </section>;
 }

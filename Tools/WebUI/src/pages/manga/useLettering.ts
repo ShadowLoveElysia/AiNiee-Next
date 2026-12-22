@@ -8,13 +8,14 @@ interface Rendered {
 
 // A cached patch only belongs to the same source, regions and keep-original choices.
 export function useLettering(enabled: boolean, worker: Desk['worker'], project: Project | undefined,
-  page: Page | undefined, items: Item[]) {
+  page: Page | undefined, items: Item[], autoRepair?: boolean) {
   const [render, setRender] = useState<Rendered>();
   const [failure, setFailure] = useState<{ stamp: string; text: string }>();
   const cache = useRef<Rendered | undefined>(undefined);
   const active = enabled && page && project && items.length > 0;
-  const geometry = active ? JSON.stringify([page.id, page.revision, items.map(it =>
-    [it.item_id, it.approx_bbox, it.keep_original, it.is_mark, it.mark_translated, !!it.target_text.trim()])]) : '';
+  const geometry = active ? JSON.stringify([page.id, page.revision, autoRepair, items.map(it =>
+    [it.item_id, it.approx_bbox, it.keep_original, it.is_mark, it.mark_translated, !!it.target_text.trim(),
+      autoRepair && it.locked, autoRepair && !!it.layout])]) : '';
   const stamp = active ? JSON.stringify([geometry, items]) : '';
   const valid = items.every(({ source_text, approx_bbox: [x,y,r,b] }) => source_text.trim() && x < r && y < b);
   useEffect(() => {
@@ -23,7 +24,7 @@ export function useLettering(enabled: boolean, worker: Desk['worker'], project: 
     const timer = window.setTimeout(async () => {
       const prior = cache.current?.geometry === geometry ? cache.current.layers : undefined;
       try {
-        const layers = await worker.preview(project, page, items, prior?.paper_key, ctrl.signal);
+        const layers = await worker.preview(project, page, items, prior?.paper_key, ctrl.signal, autoRepair);
         if (ctrl.signal.aborted) return;
         if (prior?.paper_key === layers.paper_key) layers.patches = prior.patches;
         const lines = new Map(items.map(it => [it.item_id, JSON.stringify(it)]));

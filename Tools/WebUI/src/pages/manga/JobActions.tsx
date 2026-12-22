@@ -74,6 +74,8 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
         value={budget} onChange={e => { setBudget(+e.target.value); approve(false); }} /></label>}
       {images && <label className="mg-consent"><input type="checkbox" checked={allowed} onChange={e => allow(e.target.checked)} />
         {m(ocr === 'cloud_ocr' ? 'traditional.cropConsent' : 'traditional.pageConsent')}</label>}
+      {images && job?.options?.traditional?.visual_check && <p className="mg-warning">{m('automation.visual')}</p>}
+      {text && job?.options?.traditional?.shorten && <p className="mg-warning">{m('automation.shorten')}</p>}
       {text && <label className="mg-consent"><input type="checkbox" checked={approved} onChange={e => approve(e.target.checked)} />{m('consent')}</label>}
       {desk.error && <Feedback message={desk.error} />}
       <div className="mg-row">

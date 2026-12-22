@@ -29,11 +29,12 @@ export function usePinnedRuns(api: ApiClient, desk: Desk, runtime: Runtime | und
   const routes = routeKey(runtime);
   const { ocr, direction, maxCalls } = options.preferences;
   const context = JSON.stringify([project?.id, project?.source_language, project?.target_language,
-    enabled, traditional, routes, options.volumeIndex, ocr, direction, maxCalls, options.preferences.preset, options.preferences.device]);
+    enabled, traditional, routes, options.volumeIndex, ocr, direction, maxCalls, options.preferences.preset, options.preferences.device,
+    options.preferences.workflow, options.preferences.autoRepair, desk.caps?.unattended]);
   useEffect(() => { setPins(new Map()); }, [context]);
   function clear() { setPins(new Map()); }
   function remember(request: Submission, launch: Launch) {
-    if (!enabled || launch.local?.vision?.vision_api_key || launch.local?.vision?.vision === '@input') return;
+    if (!enabled || launch.local?.queue?.length || launch.local?.vision?.vision_api_key || launch.local?.vision?.vision === '@input') return;
     const { budget, local } = launch;
     const entry = { budget, local: local && { ...local, reviewed: undefined } };
     setPins(previous => new Map(previous).set(scopeKey(request), entry));

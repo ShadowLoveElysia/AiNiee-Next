@@ -14,6 +14,7 @@ import { ScriptEditor } from './ScriptEditor';
 import { direction, DirectModeInfo, ModePicker, ProjectDialog, DirectPanel, type Submission } from './DeskDialogs';
 import { ImportArea, useMangaImport } from './MangaImport';
 import { TranslationSetup } from './TranslationSetup';
+import { VolumeReview, needsAttention } from './VolumeReview';
 import { TraditionalPanel } from './TraditionalPanel';
 import { mergeRegion, RegionDialog, type RegionDraft, type Selection } from './RegionDialog';
 import { setBox } from './BoxEditor';
@@ -115,19 +116,22 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const items = draft?.items ?? savedItems;
   const current = items.find(item => item.item_id === selected) ?? items[0];
   const candidates = page?.candidates ?? [];
-  const candidate = candidates.find(c => c.id === candidateId) ?? candidates.find(c => c.id === page?.active_page_final) ?? candidates.at(-1);
+  const delivery = modes.get(desk.id) === 'traditional' && caps?.unattended ? desk.delivery : undefined;
+  const outcomes = new Map(delivery?.pages.map(row => [row.page_id, row]));
+  const outcome = outcomes.get(page?.id);
+  const candidate = candidates.find(c => c.id === candidateId) ?? candidates.find(c => c.id === page?.active_page_final) ?? candidates.find(c => c.id === outcome?.candidate_id) ?? candidates.at(-1);
   const stale = new Set(volume?.stale_pages);
   const outdated = page?.language_stale || stale.has(page?.id);
   const report = candidate && !outdated ? detail?.reports.slice().reverse().find(r => r.candidate_id === candidate.id) : undefined;
-  const issues = report?.issues ?? detail?.results[page?.id]?.issues;
+  const issues = report?.issues ?? detail?.results[page?.id]?.issues ?? outcome?.issues;
   const states = pages.map(p => pageState(p, stale.has(p.id)));
   const ready = (i: number) => ['accepted', 'noText'].includes(states[i]);
   const approved = states.filter((_, i) => ready(i)).length;
-  const problem = (p: Page, i: number) => !ready(i) && (['review', 'outdated'].includes(states[i])
-    || detail?.results[p.id]?.state === 'needs_review' || (detail?.page_id === p.id && !!detail?.error));
-  const alerts = pages.filter((p, i) => !ready(i) && (stale.has(p.id) || p.language_stale || detail?.results[p.id]?.issues?.length));
+  const problem = (p: Page, i: number) => !ready(i) && (outcomes.has(p.id) ? needsAttention(outcomes.get(p.id)!)
+    : ['review', 'outdated'].includes(states[i]) || detail?.results[p.id]?.state === 'needs_review' || (detail?.page_id === p.id && !!detail?.error));
+  const alerts = delivery ? pages.filter(problem) : pages.filter((p, i) => !ready(i) && (stale.has(p.id) || p.language_stale || detail?.results[p.id]?.issues?.length));
   const visible = pages.map((p, i) => ({ p, i })).filter(({ p, i }) => filter === 'all' ||
-    (filter === 'done' ? ready(i) : filter === 'issues' ? problem(p, i) : !ready(i) && !problem(p, i)));
+    (filter === 'done' ? ready(i) || (!!delivery && !problem(p,i)) : filter === 'issues' ? problem(p, i) : !delivery && !ready(i) && !problem(p, i)));
   const cloud = caps?.stages.render.status === 'ready';
   const supportsTraditional = caps?.stages.traditional?.status === 'ready';
   const traditional = modes.get(desk.id) === 'traditional' && supportsTraditional;
@@ -195,8 +199,20 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     setModes(current => new Map(current).set(id, engine));
     setNewVolume(false); choose(); setFilter('all');
   }
+  const launched = useRef('');
+  useEffect(() => {
+    if (!delivery || delivery.job_id !== launched.current || dirty || choosing) return;
+    launched.current = '';
+    const next = delivery.pages.find(row => row.state === 'original') ?? delivery.pages.find(needsAttention);
+    if (next && detail?.workflow === 'smart') {
+      choose(next.page_id); setFilter('issues'); setRail(true);
+    }
+  }, [delivery, dirty, choosing, detail?.workflow]);
   function submitted(submission: Submission, id: string, pin?: Launch) {
     setCandidateId('');
+    if (!submission.page && traditional && caps?.unattended) {
+      launched.current = id; setPanelOpen(false); setFilter('all');
+    }
     if (submission.reviewed) setDraft(prev => prev && { ...prev, submitted: id });
     if (pin) { pins.remember(submission, pin); setPanelOpen(false); }
   }
@@ -216,10 +232,11 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   }, [request]);
   const canSubmit = !blocked && !dirty;
   const layered = traditional && !!caps?.layered_preview;
+  const autoRepair = caps?.unattended ? preferences.autoRepair !== false : undefined;
   const interactive = !!(layered && caps?.region_editing && !focus && !choosing && !request);
   const hiddenOldMark = !candidateId && !page?.active_page_final && page?.script?.items.some(it => !it.is_mark && marks.includes(it.item_id));
   const live = useLettering(!!(active && layered && !choosing && !outdated && !conflict && (!candidateId || candidate || dirty) &&
-    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items);
+    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items, autoRepair);
   const activeCandidate = live ? undefined : candidate;
   const showEditor = !request && proofing && (traditional || !!page?.script || dirty);
   const precise = !!(interactive && caps?.precise_layout && caps.can_edit_layout && current && !current.is_mark);
@@ -231,7 +248,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const compose = async () => {
     if (!project || !page || blocked || conflict || outdated || live?.error || live?.pending) return;
     await desk.perform(async () => {
-      const saved = await worker.compose(project, draft?.page ?? page, items);
+      const saved = await worker.compose(project, draft?.page ?? page, items, autoRepair);
       setSavedLayout(saved);
       setCandidateId(saved.candidate_id);
       setDraft(undefined); setProofing(false);
@@ -249,7 +266,9 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
       ? [{ p, id: latest.id }] : [];
   });
   const canExport = !!pages.length && approved === pages.length;
-  const canRun = pages.some((p, i) => !ready(i) && states[i] !== 'review' && (!layered || !p.script || p.language_stale));
+  const canRun = (layered && caps?.unattended && pages.some((_, i) => !ready(i))) ||
+    pages.some((p, i) => !ready(i) && states[i] !== 'review' && (!layered || !p.script || p.language_stale));
+  const readyCount = delivery ? pages.length - delivery.warnings - delivery.originals : approved + passed.length;
   const isBlank = page?.text_presence === 'none_confirmed';
   const managed = !!runtime.data?.running && !runtime.data.external;
   const options = {
@@ -308,7 +327,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
         <button className="icon-button" aria-label={m('refresh')} disabled={busy} onClick={desk.reload}><RefreshCw size={17} /></button>
         {languages}
         {page && !choosing && <button className="mg-tool" aria-pressed={showStats} onClick={() => setStats(!showStats)}>
-          {m('progress', { n: approved + passed.length, total: pages.length })}</button>}
+          {m('progress', { n: readyCount, total: pages.length })}</button>}
         <span className="mg-spacer" />
         {!newVolume && desk.id && newProject}
         {!choosing && volume && !!pages.length && <>
@@ -318,7 +337,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
             ? <a className="primary-button" href={'/api' + projectPath(volume.project.id) + '/export.cbz'} download="volume.cbz">
               <Download size={15} />{m('export')}</a>
             : <>
-              {!!passed.length && !running && <button className="secondary-button" disabled={!canSubmit}
+              {!!passed.length && !running && (!delivery || showStats) && <button className="secondary-button" disabled={!canSubmit}
                 onClick={() => void desk.perform(async () => {
                   for (const item of passed) await worker.accept(volume.project, item.p, item.id);
                 })}><Check size={16} />{m('acceptPassed', { n: passed.length })}</button>}
@@ -344,6 +363,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     {desk.error && !region && !action && !projectDialog && !side && <Feedback message={desk.error} />}
     {regionConflict && <p className="mg-warning" role="alert">{m('region.conflict')}</p>}
     {desk.loadError && <Feedback message={desk.loadError} retry={desk.reload} />}
+    {traditional && !choosing && desk.deliveryError && <Feedback message={desk.deliveryError} retry={desk.reload} />}
     {runtime.connected && desk.offline && caps && <Feedback message={desk.offline} retry={desk.reload} />}
     {page && importing && <p role="status" className="mg-note">{importing}</p>}
     {runtime.connected && runtime.error && <Feedback message={runtime.error} retry={runtime.retry} />}
@@ -362,11 +382,13 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
       : !volume || !project ? !desk.loadError && <QuietLoading label={m('project')} />
       : !page ? <ImportArea name={project.name} disabled={disableImport} pick={importer.pick} progress={importing} />
       : <>
+        {delivery && <VolumeReview key={delivery.job_id} active={active} disabled={!canSubmit} volume={volume} delivery={delivery}
+          open={(id,item) => { choose(id); setSelected(item ?? ''); setProofing(true); setPanelOpen(false); setFocus(false); }} />}
         {(showStats || regionConflict || !!desk.paused || running || !!detail?.error || detail?.status === 'paused' || detail?.status === 'cancelled') && <div className="mg-progress panel">
           <div className="mg-row">
             <span className="mg-direct-tag">{m(traditional ? 'traditional.title' : 'direct.title')}</span>
-            <progress value={approved + passed.length} max={pages.length} />
-            <strong>{m('progress', { n: approved + passed.length, total: pages.length })}</strong>
+            <progress value={readyCount} max={pages.length} />
+            <strong>{m('progress', { n: readyCount, total: pages.length })}</strong>
             {!running && !canExport && <span>{m(canRun ? traditional ? 'traditional.hint' : cloud ? 'autoHint' : 'configureHint' : passed.length ? 'acceptHint' : 'reviewHint')}</span>}
           </div>
           {(!desk.paused || showStats || detail?.error || detail?.status === 'paused' || regionConflict) &&
@@ -385,7 +407,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
                 ref={p.id === page.id ? selectedPage : undefined} disabled={busy || dirty} onClick={() => choose(p.id)}>
                 <img loading="lazy" alt="" src={imagePath(p.source.id, 'thumbnail')} />
                 <span><strong>{m('page', { n: i + 1 })}</strong><small className={ready(i) ? 'ok' : problem(p, i) ? 'issue' : ''}>
-                  {m(p.language_stale ? 'needsTranslation' : states[i])}</small></span>
+                  {m(p.language_stale ? 'needsTranslation' : outcomes.has(p.id) && !ready(i) ? 'automation.' + outcomes.get(p.id)!.state : states[i])}</small></span>
               </button>)}
               {!visible.length && <p className="mg-note">{m('emptyFilter')}</p>}
             </div>
@@ -410,7 +432,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
               <span className="mg-spacer" />
               {!!alerts.length && <button className="mg-tool mg-alert-link" disabled={busy || dirty} onClick={() => {
                 const next = alerts.find(p => pages.indexOf(p) > index) ?? alerts[0];
-                choose(next.id); setFilter('issues');
+                choose(next.id); setFilter('issues'); setRail(true);
               }}>{m('filter.issues')} {alerts.length}</button>}
               <button className="mg-tool mg-focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}>{m('focus')}</button>
               {activeCandidate && <select aria-label={m('candidate')} value={activeCandidate.id} onChange={e => setCandidateId(e.target.value)}>
@@ -425,7 +447,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
                 onClick={() => void compose()}><Check size={16} />{m('live.save')}</button>}
               {!layered && page.script && <button className="secondary-button" disabled={!canSubmit || outdated}
                 onClick={() => begin({ volume, page, action: 'redraw' })}>{m(traditional ? 'traditional.typeset' : 'redraw')}</button>}
-              {!page.script && (isBlank || detail?.results[page.id]?.issues?.includes('confirm_no_text')) &&
+              {!page.script && (isBlank || outcome?.state === 'blank' || detail?.results[page.id]?.issues?.includes('confirm_no_text')) &&
                 <button className="secondary-button" disabled={!canSubmit}
                   onClick={() => void desk.perform(() => worker.noText(project, page))}>{m(isBlank ? 'restore' : 'confirmEmpty')}</button>}
               {activeCandidate?.status === 'needs_review' && <button className="primary-button" disabled={!canSubmit || outdated}

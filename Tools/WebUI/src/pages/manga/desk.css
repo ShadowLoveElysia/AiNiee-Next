@@ -310,3 +310,22 @@
 .mg-tools .mg-tool[aria-pressed=true] { color: var(--focus); background: var(--green-soft); }
 .mg-region-crop { width: fit-content; height: auto; max-width: 100%; max-height: 22vh; justify-self: center; }
 .mg-tools .mg-tool { white-space: nowrap; }
+
+.mg-advanced { padding-block: 12px; }
+.mg-advanced summary { font-weight: 600; }
+.mg-preferences .mg-advanced .schema-field { display: flex; justify-content: space-between; gap: 16px; border: none; }
+.mg-preferences .mg-advanced .schema-field-control { flex: none; }
+.mg-queue label { padding-top: 8px; overflow-wrap: anywhere; }
+.mg-delivery { padding: 9px 14px; gap: 6px 12px; color: var(--muted); font-size: 13px; }
+.mg-delivery strong { color: var(--focus); }
+.mg-delivery a { text-decoration: none; }
+.mg-delivery .primary-button { min-height: 34px; }
+.mg-focus .mg-delivery { display: none; }
+.mg-review-list { display: grid; gap: 16px; padding: 14px; min-width: 0; overflow: auto; }
+.mg-review-list .mg-index { max-height: 96px; }
+.mg-inspect { overflow-wrap: anywhere; }
+.mg-inspect p { margin: 6px 0; }
+.mg-crops { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.mg-crops figure { flex: 1 1 150px; margin: 0; min-width: 0; }
+.mg-crops svg { width: 100%; height: clamp(150px, 30vh, 320px); background: var(--subtle); border-radius: 8px; margin-top: 6px; }
+@media(max-width:550px){ .mg-crops figure {flex-basis: 85px;} .mg-crops svg {height: 150px;} }

@@ -30,10 +30,22 @@ export interface Candidate {
   id: string; asset_id: string; clean_plate?: string; status: 'stale' | 'accepted' | 'needs_review';
 }
 export type MangaMode = 'direct' | 'traditional';
+export type Workflow = 'auto' | 'smart' | 'manual';
+export interface VolumeResult {
+  inspection_id?: string | null;
+  number: number; filename: string; page_id: string; issues: string[]; candidate_id?: string;
+  state: 'approved' | 'automatic' | 'blank' | 'preserved' | 'warning' | 'original';
+  item_issues: Record<string, string[]>; repairs: Record<string, string[]>; recovered: number;
+}
+export interface Delivery {
+  job_id: string; project_id: string; revision: number; pages: VolumeResult[];
+  warnings: number; originals: number; repaired_items: number;
+}
 export type TextDirection = 'auto' | 'horizontal' | 'vertical';
 export type LocalOCR = 'rapidocr' | 'hayai';
 export type Recognition = LocalOCR | 'cloud_ocr' | 'vision';
 export interface TraditionalRun {
+  workflow?: Workflow; autoRepair?: boolean; visualCheck?: boolean; shorten?: boolean; queue?: { project_id: string; expected_cursor: string }[];
   direction: TextDirection; ocr: Recognition; translate: boolean; revision?: string;
   reviewed?: Item[];
   vision?: { vision: string; vision_url: string; model: string; vision_api_key?: string };
@@ -45,6 +57,7 @@ export interface Page {
   active_page_final: string | null; text_presence: 'unknown' | 'detected' | 'none_confirmed'; language_stale?: boolean;
 }
 export interface Job {
+  workflow?: Workflow; delivery_error?: string;
   id: string; status: string; stage: string; page_id: string | null; total: number;
   finished: number; calls: number; max_calls: number; error: string | null;
 }
@@ -59,7 +72,7 @@ export interface Layers { paper_key: string; patches: Layer[]; letters: Ink[] }
 export interface JobDetail extends Job {
   updated_at: string;
   pause_requested?: boolean; terminate_requested?: boolean; region_text?: string;
-  options?: { traditional?: { ocr: Recognition; direction: TextDirection }; local_only?: boolean; local_model?: string; region_id?: string; region_revision?: number; vision_model: string; mark_id?: string };
+  options?: { traditional?: { ocr: Recognition; direction: TextDirection; auto_repair?: boolean; workflow?: Workflow; visual_check?: boolean; shorten?: boolean }; local_only?: boolean; local_model?: string; region_id?: string; region_revision?: number; vision_model: string; mark_id?: string };
   diagnostic?: { reason: string; request_id?: string; http_status?: number; partial?: boolean };
   devices?: Record<string, string>;
   results: Record<string, { state: string; item_id?: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
@@ -73,6 +86,7 @@ export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
 interface Capabilities {
+  unattended?: boolean;
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   precise_layout?: boolean;
   stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
@@ -144,6 +158,7 @@ export function mangaClient(api: ApiClient) {
       const catalog = await get<Catalog>(base + '/bootstrap', signal);
       return { caps, catalog };
     },
+    snapshot: (id: string) => get<Volume>(projectPath(id) + '/bootstrap'),
     async load(id: string, signal: AbortSignal) {
       const path = projectPath(id);
       const volume = await get<Volume>(path + '/bootstrap', signal);
@@ -152,7 +167,21 @@ export function mangaClient(api: ApiClient) {
       const detail = job && await lookup(job);
       const other = volume.tasks.find(t => t.id !== job?.id && t.status === 'paused');
       const paused = other && detail?.status !== 'running' ? await lookup(other) : undefined;
-      return { volume, detail, paused };
+      const finished = volume.tasks.find(t => t.workflow && t.workflow !== 'manual'
+        && ['completed', 'needs_review'].includes(t.status) && t.total === volume.pages.length);
+      let delivery: Delivery | undefined;
+      let deliveryError = '';
+      if (finished && detail?.status !== 'running') {
+        try {
+          const data = await get<Delivery>(path + '/jobs/' + encodeURIComponent(finished.id) + '/report', signal);
+          if (data.revision === volume.project.revision && data.project_id === id && data.job_id === finished.id)
+            delivery = data;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          deliveryError = problem(error);
+        }
+      }
+      return { volume, detail, paused, delivery, deliveryError };
     },
     create: (name: string, source_language: string, target_language: string) =>
       send<Project>(base + '/projects', { name, source_language, target_language }),
@@ -166,12 +195,12 @@ export function mangaClient(api: ApiClient) {
       }
       await send(projectPath(project.id) + '/pages:batch', { ...edit(project.revision), asset_ids: ids });
     },
-    preview: (project: Project, page: Page, items: Item[], paper_key: string | undefined, signal: AbortSignal) =>
+    preview: (project: Project, page: Page, items: Item[], paper_key: string | undefined, signal: AbortSignal, auto_repair?: boolean) =>
       api.request<Layers>(pagePath(project, page) + '/preview', { method: 'POST', signal, timeout: 180000, observeErrors: false,
-        body: { expected_revision: page.revision, script: draftScript(page, items), paper_key } }),
-    compose(project: Project, page: Page, items: Item[]) {
+        body: { expected_revision: page.revision, script: draftScript(page, items), paper_key, auto_repair } }),
+    compose(project: Project, page: Page, items: Item[], auto_repair?: boolean) {
       return send<{ candidate_id: string; page_revision: number; layout?: Record<string, LayoutRecord> }>(pagePath(project, page) + '/compose', {
-        ...edit(page.revision), script: draftScript(page, items), unlock_item_ids: unlocked(page, items),
+        ...edit(page.revision), script: draftScript(page, items), unlock_item_ids: unlocked(page, items), auto_repair,
       });
     },
     control: (project: Project, job: Job, action: 'pause' | 'terminate') =>
@@ -215,7 +244,8 @@ export function mangaClient(api: ApiClient) {
       send<Job>(projectPath(volume.project.id) + '/jobs', {
         expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action,
         allow_cloud: local ? local.translate : true,
-        traditional: local && { direction: local.direction, ocr: local.ocr }, text_revision: local?.revision,
+        traditional: local && { direction: local.direction, ocr: local.ocr, workflow: local.workflow, auto_repair: local.autoRepair, visual_check: local.visualCheck, shorten: local.shorten },
+        queue: local?.queue, text_revision: local?.revision,
         reviewed: local?.reviewed?.map(({ source_text, approx_bbox, speaker, tone, block_type, is_mark }, i) =>
           ({ source_text, approx_bbox, speaker, tone, block_type, is_mark, reading_order: i + 1 })),
         vision: local?.vision, allow_images: local?.vision ? true : undefined,

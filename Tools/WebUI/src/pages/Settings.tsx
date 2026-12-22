@@ -45,7 +45,7 @@ export function Settings({ api, active = true, preferences, update, storageError
   const showAppearance = search ? appearanceKeywords.includes(search) : category === 'appearance';
   const aboutKeywords = ['about', 'currentVersion', 'updateLevel', 'updateSource', 'source.cnb', 'source.github', 'check', 'automatic'].map((key) => t(`gui.updates.${key}`)).join(' ').toLowerCase();
   const showAbout = search ? aboutKeywords.includes(search) : category === 'about';
-  const showManga = search ? ['title', 'traditional.title', 'traditional.ocr', 'traditional.direction', 'maxCalls', 'models', 'defaultsHint']
+  const showManga = search ? ['title', 'traditional.title', 'traditional.ocr', 'traditional.direction', 'maxCalls', 'models', 'defaultsHint', 'advanced', 'automation.repair', 'automation.repairHint']
     .map(name => m(name)).join(' ').toLowerCase().concat(' manga highres hayai rapidocr ocr').includes(search) : category === 'manga';
   const matchingTool = tools.some(({ title }) => title.toLowerCase().includes(search));
   const filtered = fields.filter((field) => search
@@ -209,7 +209,7 @@ export function Settings({ api, active = true, preferences, update, storageError
     </div>
     {!showRegistered && settings.error && <Feedback message={settings.error} retry={settings.conflict ? refresh : () => void settings.retrySave()} />}
     {showManga && <>
-      <MangaSettings api={api} active={active} disabled={settings.mode !== 'full'} value={preferences.manga}
+      <MangaSettings api={api} active={active} searching={!!search} disabled={settings.mode !== 'full'} value={preferences.manga}
         change={manga => update({ manga })} />
       {storageError && !showAppearance && <Feedback message={t('gui.settings.storageFailed')} />}
     </>}

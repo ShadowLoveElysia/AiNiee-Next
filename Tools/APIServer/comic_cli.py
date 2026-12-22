@@ -41,6 +41,7 @@ def parser():
             p.add_argument("--engine", choices=["traditional", "direct"], default="traditional")
             p.add_argument("--vision-model")
             p.add_argument("--direction", choices=["auto", "vertical", "horizontal"], default="auto")
+            p.add_argument("--no-auto-repair", action="store_true", help="关闭传统漫画的本地自动修复")
             p.add_argument("--dry-run", action="store_true")
             p.add_argument("--local-model", choices=["index-q4", "hymt-q4", "index-q6", "hymt-q6"])
             p.add_argument("--model-root", type=Path)
@@ -160,6 +161,10 @@ def _options(args, project, previous):
             if not args.dry_run and not (args.allow_images and args.allow_cloud and args.vision_model):
                 raise ValueError("图片任务需要 --allow-cloud --allow-images --vision-model")
         cmd = ["run", str(project.root), "--engine", args.engine, "--ocr", ocr, "--direction", args.direction]
+        if getattr(args, "no_auto_repair", False):
+            if args.engine != "traditional":
+                raise ValueError("自动修复仅适用于传统漫画任务。")
+            cmd.append("--no-auto-repair")
         if args.vision_model:
             cmd.extend(["--vision-model", args.vision_model])
         if args.max_calls:

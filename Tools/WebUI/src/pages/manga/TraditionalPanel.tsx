@@ -6,7 +6,7 @@ import { useJob } from '../../api/useJob';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
 import { DirectionField, OCRField, PinField, RunLimits, type RunPreferences } from './MangaSettings';
-import { base, m, type Item, type LocalOCR, type Page, type TraditionalRun } from './api';
+import { base, m, type Item, type LocalOCR, type Page, type TraditionalRun, type Volume, type Workflow } from './api';
 import type { Submitted } from './usePinnedRuns';
 import { direction, type Submission } from './DeskDialogs';
 import { configured, EndpointFields, translationPath, type Endpoint, type Options } from './TranslationSetup';
@@ -18,16 +18,26 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
   preview(original: Page, lines: Item[]): void; submitted: Submitted;
 }) {
   const { volume, page, action, reviewed } = request;
-  const scope = page ? [page] : volume.pages.filter(p => !p.active_page_final && p.text_presence !== 'none_confirmed');
-  const count = scope.filter(p => !p.script || p.language_stale || action === 'replan').length;
+  const { preferences, savePreferences, volumeIndex } = options;
+  const whole = !page && !!desk.caps?.unattended;
+  const workflow = whole ? preferences.workflow : 'manual';
+  const [queue, setQueue] = useState<Volume[]>([]);
+  const volumes = [volume, ...queue];
+  const extra = desk.projects.filter(p => p.id !== volume.project.id && !p.read_only &&
+    p.source_language === volume.project.source_language && p.target_language === volume.project.target_language);
+  const counts = volumes.map(v => (page ? [page] : v.pages.filter(p => !p.active_page_final && p.text_presence !== 'none_confirmed'))
+    .filter(p => !p.script || p.language_stale || action === 'replan').length);
+  const count = counts.reduce((a, b) => a + b, 0);
   const translate = count > 0;
   const { data, error, loading, retry } = useResource<Options>(api, translationPath, active && managed && translate);
-  const { preferences, savePreferences, volumeIndex } = options;
   const hayai = desk.caps?.stages.hayai?.status === 'ready';
   const local = hayai && desk.caps?.layered_preview ? 'hayai' : 'rapidocr';
   const ocr = reviewed || !translate ? local : preferences.ocr === 'auto' ? local : preferences.ocr;
   const [endpoint, setEndpoint] = useState<Endpoint>();
   const [allowImages, setAllowImages] = useState(false);
+  const [visualCheck, setVisualCheck] = useState(false);
+  const [shorten, setShorten] = useState(false);
+  const canShorten = translate && workflow !== 'manual' && preferences.autoRepair && preferences.direction === 'auto';
   const vision = endpoint ?? (data && configured(data, 'vision'));
   const cloud = ocr === 'cloud_ocr' || ocr === 'vision';
   const stages = desk.caps?.stages;
@@ -37,8 +47,8 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
   const remote = managed && stages?.vision_ocr?.status === 'ready';
   const [consent, setConsent] = useState('');
   const [pin, setPin] = useState(false);
-  const canPin = managed && (!cloud || (!!vision && vision.source !== '@input'));
-  const suggested = Math.min(100000, Math.max(1, count * (ocr === 'cloud_ocr' ? 40 : ocr === 'vision' ? 4 : 2)));
+  const canPin = !queue.length && !visualCheck && !shorten && managed && (!cloud || (!!vision && vision.source !== '@input'));
+  const suggested = Math.min(100000, Math.max(1, Math.max(...counts) * (ocr === 'cloud_ocr' ? 40 : ocr === 'vision' ? 4 : 2)));
   const budget = preferences.maxCalls || suggested;
   const stale = desk.volume?.snapshot_cursor !== volume.snapshot_cursor;
   const unavailable = cloud && !remote ? 'error.HOST_REQUIRED'
@@ -47,7 +57,7 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
     : stages?.host_text?.status !== 'ready' ? 'error.HOST_REQUIRED' : '';
   const revision = managed ? data?.revision : 'external';
   const confirm = cloud || !managed || !page || action === 'replan';
-  const blocked = !active || stale || desk.busy || installing || !scope.length || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (translate && (
+  const blocked = !active || stale || desk.busy || installing || (!translate && workflow === 'manual' && !page) || volumeIndex + queue.length > 1000000 || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (translate && (
     !!unavailable || !revision || (confirm && consent !== revision) || (managed && (loading || !!error || !data?.text_model))));
 
   function recognize(original: Page, engine: LocalOCR) {
@@ -65,6 +75,11 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
       const fields = new FormData(event.currentTarget);
       void desk.perform(async () => {
         const local: TraditionalRun = {
+          workflow: whole ? workflow : undefined,
+          autoRepair: whole ? preferences.autoRepair !== false : undefined,
+          visualCheck: workflow !== 'manual' && ocr === 'vision' && visualCheck || undefined,
+          shorten: canShorten && shorten || undefined,
+          queue: whole && queue.length ? queue.map(v => ({ project_id: v.project.id, expected_cursor: v.snapshot_cursor })) : undefined,
           direction: preferences.direction, ocr, translate, reviewed, revision: translate && managed ? revision : undefined,
           vision: cloud && vision ? {
             vision: vision.source, vision_url: vision.url, model: vision.model.trim(),
@@ -76,11 +91,44 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
         close();
       });
     }}>
-      <strong>{volume.project.name} · {page ? m('page', { n: volume.pages.indexOf(page) + 1 }) : m('scope', { n: scope.length })}
+      <strong>{volume.project.name} · {page ? m('page', { n: volume.pages.indexOf(page) + 1 }) : m('scope', { n: volumes.reduce((sum, v) => sum + v.pages.length, 0) })}
         {' · '}{direction(volume.project)}</strong>
+      {whole && <>
+        <label>{m('automation.mode')}
+          <select value={workflow} onChange={e => {
+            setQueue([]); setConsent(''); setAllowImages(false); setVisualCheck(false); setShorten(false); setPin(false);
+            savePreferences({ ...preferences, workflow: e.target.value as Workflow });
+          }}>
+            {(['smart','auto','manual'] as const).map(id => <option key={id} value={id}>{m('automation.' + id)}</option>)}
+          </select>
+        </label>
+        <p className="mg-note">{m('automation.' + workflow + 'Hint')}</p>
+        {workflow !== 'manual' && <>
+          <p className="mg-note">{m('automation.repair')} · {m(preferences.autoRepair === false ? 'automation.off' : 'automation.on')}</p>
+          {!!extra.length && <details className="mg-queue"><summary>{m('automation.queue')} · {volumes.length}</summary>
+            <p className="mg-note">{m('automation.queueHint')}</p>
+            {extra.map(p => {
+              const index = queue.findIndex(v => v.project.id === p.id);
+              return <label className="mg-consent" key={p.id}><input type="checkbox" checked={index >= 0}
+                disabled={desk.busy || (index < 0 && queue.length >= 19)} onChange={() => {
+                  setConsent(''); setAllowImages(false); setVisualCheck(false); setShorten(false); setPin(false);
+                  if (index >= 0) return setQueue(prev => prev.filter(v => v.project.id !== p.id));
+                  void desk.perform(async () => {
+                    const next = await desk.worker.snapshot(p.id);
+                    if (next.project.source_language !== volume.project.source_language ||
+                        next.project.target_language !== volume.project.target_language || next.project.read_only || !next.pages.length)
+                      throw new Error(m('error.EDIT_CONFLICT'));
+                    if (next.tasks.some(t => ['running','outcome_unknown'].includes(t.status))) throw new Error(m('error.PROJECT_BUSY'));
+                    setQueue(prev => [...prev,next]);
+                  });
+                }} />{index >= 0 ? (volumeIndex + index + 1) + ' · ' : ''}{p.name}</label>;
+            })}
+          </details>}
+        </>}
+      </>}
       {translate && !reviewed && <>
         <OCRField value={preferences} hayai={hayai} remote={remote} disabled={desk.busy || installing}
-          change={next => { savePreferences(next); setAllowImages(false); setConsent(''); desk.clearError(); }} />
+          change={next => { savePreferences(next); setAllowImages(false); setVisualCheck(false); setConsent(''); desk.clearError(); }} />
         {managed && localReady && !hayai && !cloud && preferences.preset !== 'light' && <div className="mg-row">
           {installing ? <>
             <progress value={install.job?.progress?.completed ?? 0} max={install.job?.progress?.total || 1} />
@@ -93,7 +141,7 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
         </div>}
         {cloud && data && vision && <fieldset className="mg-keys" disabled={desk.busy}>
           <EndpointFields data={data} role="vision" value={vision} change={next => {
-            setEndpoint(next); setAllowImages(false); setConsent(''); setPin(false);
+            setEndpoint(next); setAllowImages(false); setVisualCheck(false); setConsent(''); setPin(false);
           }} />
           <p className="mg-note">{m('traditional.endpointHint')}</p>
         </fieldset>}
@@ -116,13 +164,17 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
             : ocr === 'hayai' ? 'traditional.hayaiNotice' : 'traditional.notice', { n: count })}</p>
           {cloud && <label className="mg-consent"><input type="checkbox" checked={allowImages}
             onChange={event => setAllowImages(event.target.checked)} />{m(ocr === 'vision' ? 'traditional.pageConsent' : 'traditional.cropConsent')}</label>}
+          {ocr === 'vision' && workflow !== 'manual' && <label className="mg-consent"><input type="checkbox" checked={visualCheck}
+            onChange={e => { setVisualCheck(e.target.checked); setPin(false); }} />{m('automation.visual')}</label>}
+          {canShorten && <label className="mg-consent"><input type="checkbox" checked={shorten}
+            onChange={e => { setShorten(e.target.checked); setPin(false); }} />{m('automation.shorten')}</label>}
           {confirm && <label className="mg-consent"><input type="checkbox" checked={!!consent && consent === revision}
             onChange={event => setConsent(event.target.checked ? revision ?? '' : '')} />{m('consent')}</label>}
         </>}
       {canPin && <PinField value={pin} change={setPin} />}
       {stale && <p className="mg-warning">{m('error.EDIT_CONFLICT')}</p>}
       {desk.error && <Feedback message={desk.error} />}
-      <button className="primary-button" type="submit" disabled={blocked}>{m(!translate ? 'traditional.typeset'
+      <button className="primary-button" type="submit" disabled={blocked}>{m(workflow !== 'manual' ? 'automation.start' : !translate ? 'traditional.typeset'
         : !confirm ? 'confirmPage' : 'submit')}</button>
     </form>;
 }

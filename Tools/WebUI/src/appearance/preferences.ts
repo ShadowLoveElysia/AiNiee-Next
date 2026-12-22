@@ -1,15 +1,16 @@
 import { browserPlatform, type PreferenceStorage } from '../platform/adapter';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n';
-import type { Recognition, TextDirection } from '../pages/manga/api';
+import type { Recognition, TextDirection, Workflow } from '../pages/manga/api';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type SidebarMode = 'auto' | 'fixed';
 export type MangaPreset = 'light' | 'recommended' | 'quality' | 'highres';
 export interface MangaPreferences {
+  autoRepair: boolean; workflow: Workflow;
   ocr: 'auto' | Recognition; direction: TextDirection; maxCalls: number;
   preset: MangaPreset; device: 'auto' | 'cpu';
 }
-export const defaultManga: MangaPreferences = { ocr: 'auto', direction: 'auto', maxCalls: 0, preset: 'recommended', device: 'auto' };
+export const defaultManga: MangaPreferences = { ocr: 'auto', direction: 'auto', maxCalls: 0, preset: 'recommended', device: 'auto', autoRepair: true, workflow: 'smart' };
 export interface Preferences { theme: Theme; sidebar: SidebarMode; uiAnimations: boolean; language: Locale; manga?: MangaPreferences }
 export const PREFERENCES_KEY = 'ainiee.webui.appearance.v1';
 const defaults: Preferences = { theme: 'system', sidebar: 'auto', uiAnimations: true, language: DEFAULT_LOCALE };
@@ -26,6 +27,8 @@ export function readPreferences(storage: PreferenceStorage = browserPlatform.pre
       uiAnimations: item.uiAnimations !== false,
       language: isLocale(item.language) ? item.language : DEFAULT_LOCALE,
       ...(manga && typeof manga === 'object' && { manga: {
+        autoRepair: manga.autoRepair !== false,
+        workflow: manga.workflow === 'auto' || manga.workflow === 'manual' ? manga.workflow : defaultManga.workflow,
         preset: ['light', 'recommended', 'quality', 'highres'].includes(manga.preset) ? manga.preset : defaultManga.preset,
         device: manga.device === 'cpu' ? 'cpu' : 'auto',
         ocr: ['rapidocr', 'hayai', 'cloud_ocr', 'vision'].includes(manga.ocr) ? manga.ocr : defaultManga.ocr,

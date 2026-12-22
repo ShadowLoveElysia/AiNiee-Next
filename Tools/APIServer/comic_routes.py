@@ -30,7 +30,7 @@ _IMAGE_LIMIT = 64 * 1024**2
 _ROUTES = {
     "GET": re.compile(
         rf"health|capabilities|bootstrap|events|assets/{_ID}/(?:working|thumbnail)|"
-        rf"{_PROJECT}/(?:bootstrap|events|export\.cbz|jobs/{_ID})"
+        rf"{_PROJECT}/(?:bootstrap|events|export\.cbz|jobs/{_ID}(?:/report|/reading\.cbz)?)"
     ),
     "POST": re.compile(
         rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs:resume|jobs/{_ID}:(?:cancel|pause|terminate))|"
@@ -323,14 +323,15 @@ async def _forward(request: Request, path: str, image: bytes | None = None):
             error = response.json()
             return JSONResponse({"detail": {"code": error["code"], "message": error["message"]}},
                                 status_code=response.status_code, headers=safe)
-        if events or path.endswith(("/working", "/thumbnail", "/export.cbz")):
+        if events or path.endswith(("/working", "/thumbnail", "/export.cbz", "/reading.cbz")):
             if events:
                 safe.update({"Content-Type": "text/event-stream", "X-Accel-Buffering": "no"})
             elif path.endswith(("/working", "/thumbnail")):
                 safe["Content-Type"] = "image/png"
             else:
+                filename = "reading.cbz" if path.endswith("/reading.cbz") else "volume.cbz"
                 safe.update({"Content-Type": "application/vnd.comicbook+zip",
-                             "Content-Disposition": 'attachment; filename="volume.cbz"'})
+                             "Content-Disposition": f'attachment; filename="{filename}"'})
             result = _ForwardStream(client, response, safe)
             streaming = True
             return result
