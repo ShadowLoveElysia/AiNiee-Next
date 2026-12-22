@@ -17,6 +17,7 @@ from zipfile import BadZipFile, ZipFile
 import requests
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
+from ModuleFolders.Infrastructure.MangaModelCatalog import DEFAULT_PRESET, model_environment
 from ModuleFolders.Infrastructure.Update.GuiUpdateArchive import iter_member_paths
 from ModuleFolders.Service.TaskRuntime.activities import register_activity
 from ModuleFolders.Service.TaskRuntime.GuiUpdateService import (
@@ -81,6 +82,8 @@ class MangaRuntime:
         self._cloud = False
         self._profile = ""
         self._installing = False
+        self._preset = DEFAULT_PRESET
+        self._device = "auto"
 
     @staticmethod
     def external():
@@ -124,6 +127,7 @@ class MangaRuntime:
             return {
                 "installed": bool(installed), "version": installed[1].get("version", "") if installed else "",
                 "external": self.external(), "running": running and bool(self._connection),
+                "preset": self._preset, "device": self._device,
                 "routing": self._routing,
                 "stopping": running and not self._connection, "installing": self._installing,
                 "channel": prefs["channel"], "source": prefs["source"], "directory": str(self.data),
@@ -187,10 +191,10 @@ class MangaRuntime:
                     raise JobFailure("MANGA_SAVE", "无法写入当前配置文件。") from None
             if not self.stop():
                 raise JobFailure("MANGA_BUSY", "请等待漫画扩展停止后重试。")
-            self.start(translation=translation)
+            self.start(translation=translation, preset=self._preset, device=self._device)
             self._profile = settings.profile
 
-    def start(self, *, translation=None):
+    def start(self, *, translation=None, preset=DEFAULT_PRESET, device="auto"):
         with self._lock:
             self._ensure_idle()
             path = verified_package(self)
@@ -200,6 +204,7 @@ class MangaRuntime:
                 "APPDATA", "LANG", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
             }}
             env["AINIEE_MANGA_TOKEN"] = token
+            env.update(model_environment(preset, device))
             if translation is None:
                 translation = environment_settings(os.environ)
             if translation:
@@ -229,6 +234,7 @@ class MangaRuntime:
                 process.stdout.close()
                 raise JobFailure("MANGA_START", "扩展未能启动，请检查主程序依赖和工程目录权限。") from None
             self._process = process
+            self._preset, self._device = preset, device
             self._connection = token, str(port)
             self._routing = {role.lower(): {"url": env[f"AINIEE_MANGA_{role}_URL"],
                                             "model": env[f"AINIEE_MANGA_{role}_MODEL"]}

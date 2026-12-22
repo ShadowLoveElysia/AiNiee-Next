@@ -15,15 +15,17 @@ import requests
 from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
 from ModuleFolders.Media.modelscope_download import verified
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, CommittedResult, JobFailure
-from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, WEIGHTS
+from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, WEIGHTS, _PYPI, manifest, weight_url
 from . import comic_hayai
 
 
 _LOCK = Lock()
-_SOURCE = ContextVar("manga_source", default="upstream")
+_SOURCE = ContextVar("manga_source", default="mirror")
+_DISPLAY_NAMES = {"koharu_layout_highres": "HighRes"}
 
 
 def inventory(home):
+    catalog = manifest()
     models = []
     for key, w in WEIGHTS.items():
         root = home / "models" / key
@@ -35,10 +37,14 @@ def inventory(home):
             and path.stat().st_size == w.size
             and active.read_bytes() == _receipt(w)
         )
-        models.append(dict(name=key, size=w.size, installed=installed))
+        item = dict(name=key, size=w.size, installed=installed, files=[catalog["models"][key]])
+        if key in _DISPLAY_NAMES:
+            item["display_name"] = _DISPLAY_NAMES[key]
+        models.append(item)
     models.append(
         dict(
             name="hayai",
+            files=catalog["hayai"]["files"],
             size=sum(n for _, n, _ in comic_hayai._WHEELS + comic_hayai._WEIGHTS),
             installed=comic_hayai.present(home),
         )
@@ -46,14 +52,17 @@ def inventory(home):
     from .comic_cuda import compatible, CUDA_WHEELS
 
     if compatible():
+        wheel, size, digest = CUDA_WHEELS[sys.platform]
         models.append(
             dict(
                 name="cuda",
-                size=CUDA_WHEELS[sys.platform][1],
+                size=size,
+                files=[dict(name=Path(wheel).name, size=size, sha256=digest, url=_PYPI + wheel)],
                 installed=(home / "runtimes/cuda-1.21.0/onnxruntime").is_dir(),
             )
         )
-    return {"models": models, "bundles": BUNDLES}
+    return dict(models=models, bundles=BUNDLES, resources=catalog["resources"],
+                default_preset=DEFAULT_PRESET, offline_dir=str(home / "offline"))
 
 
 def _receipt(w):
@@ -118,6 +127,8 @@ def transfer(home, url, filename, size, digest, cancel, emit, offline=None):
         raise CancelledJob()
     if offline:
         path = offline / filename
+        if offline.is_symlink() or offline.is_junction() or path.is_symlink() or not path.is_file():
+            raise ValueError("Missing or invalid offline file")
     else:
         cache = home / "downloads"
         cache.mkdir(parents=True, exist_ok=True)
@@ -127,7 +138,8 @@ def transfer(home, url, filename, size, digest, cancel, emit, offline=None):
         if not verified(path, size, digest):
             with requests.Session() as session:
                 session.trust_env = False
-                mirror = url.replace("https://huggingface.co/", "https://hf-mirror.com/").replace(
+                url = url.replace("https://huggingface.co/", "https://hf-mirror.com/", 1)
+                mirror = url.replace(
                     "https://files.pythonhosted.org/", "https://mirrors.cloud.tencent.com/pypi/"
                 )
                 for attempt in range(3):
@@ -176,7 +188,7 @@ def _activate(home, key, cancel, report, offline, check):
             return
     else:
         root.mkdir(parents=True, exist_ok=True)
-        url = f"https://huggingface.co/{w.repo}/resolve/{w.revision}/{w.name}"
+        url = weight_url(w)
         part = transfer(home, url, w.name, w.size, w.sha256, cancel, report, offline)
         if cancel.is_set():
             raise CancelledJob()
@@ -199,9 +211,11 @@ def _activate(home, key, cancel, report, offline, check):
         current.replace(root / "active.json")
 
 
-def install(home, name, cancel, report, *, offline=None, check=False, source="upstream"):
+def install(home, name, cancel, report, *, offline=None, check=False, source="mirror"):
     from ModuleFolders.Service.Agent.ExternalAgentWriterLease import _interprocess_lock
 
+    if source == "offline":
+        offline = home / "offline"
     token = _SOURCE.set(source)
     try:
         with _interprocess_lock(home / "models"):
@@ -249,7 +263,7 @@ def _install(home, name, cancel, report, *, offline=None, check=False):
                 lambda event: report(
                     {
                         "stage": event.get("stage", "downloading"),
-                        "message": key,
+                        "message": _DISPLAY_NAMES.get(key, key),
                         "completed": event.get("downloaded_bytes", 0),
                         "total": WEIGHTS[key].size,
                     }
@@ -269,31 +283,35 @@ def _install(home, name, cancel, report, *, offline=None, check=False):
         _LOCK.release()
 
 
+def hardware(home):
+    from ModuleFolders.Media.compute import detect_adapters
+    from importlib.util import find_spec
+    import platform
+    import psutil
+
+    adapters = detect_adapters()
+    memory = psutil.virtual_memory()
+    free = shutil.disk_usage(home if home.exists() else Path.home()).free
+    recommend = "light" if free < 1_500_000_000 or memory.available < 3 * 1024**3 else DEFAULT_PRESET
+    return dict(
+        platform=platform.platform(),
+        adapters=adapters,
+        free=free,
+        available_memory=memory.available,
+        total_memory=memory.total,
+        recommended=recommend,
+        cuda_candidate=any(a.get("vendor") == "nvidia" for a in adapters),
+        dependencies={
+            n: find_spec(n) is not None
+            for n in ("numpy", "cv2", "rapidocr_onnxruntime", "onnxruntime", "tokenizers")
+        },
+    )
+
+
 def manage(args, runtime, cancel):
     if args.command == "doctor":
-        from ModuleFolders.Media.compute import detect_adapters
-        from importlib.util import find_spec
-        import platform
-        import psutil
-
-        root = runtime.home if runtime.home.exists() else Path.home()
-        adapters = detect_adapters()
-        memory = psutil.virtual_memory().available
-        free = shutil.disk_usage(root).free
-        recommend = "light" if free < 1_500_000_000 or memory < 2_000_000_000 else "recommended"
-        data = dict(
-            platform=platform.platform(),
-            adapters=adapters,
-            free=free,
-            available_memory=memory,
-            recommended=recommend,
-            cuda_candidate=any(a.get("vendor") == "nvidia" for a in adapters),
-            extension=(runtime._installed() or (None, {}))[1].get("version"),
-            dependencies={
-                n: find_spec(n) is not None
-                for n in ("numpy", "cv2", "rapidocr_onnxruntime", "onnxruntime", "tokenizers")
-            },
-        )
+        data = hardware(runtime.home)
+        data["extension"] = (runtime._installed() or (None, {}))[1].get("version")
         print(json.dumps({**data, **inventory(runtime.home)}, ensure_ascii=False, default=str))
     elif args.action == "list":
         print(json.dumps(inventory(runtime.home), ensure_ascii=False))

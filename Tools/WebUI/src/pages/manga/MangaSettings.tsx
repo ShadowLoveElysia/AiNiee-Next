@@ -1,0 +1,82 @@
+import type { ApiClient } from '../../api/client';
+import { defaultManga, type MangaPreferences } from '../../appearance/preferences';
+import { t } from '../../i18n';
+import { m, type TextDirection } from './api';
+import { ModelPicker } from './ModelPicker';
+
+export interface RunPreferences {
+  preferences: MangaPreferences;
+  savePreferences(value: MangaPreferences): void;
+  volumeIndex: number;
+  setVolumeIndex(value: number): void;
+}
+
+interface Fields {
+  value: MangaPreferences;
+  change(value: MangaPreferences): void;
+  disabled?: boolean;
+}
+
+export function PinField({ value, change }: { value: boolean; change(value: boolean): void }) {
+  return <div className="mg-pin">
+    <label className="mg-consent"><input type="checkbox" checked={value}
+      onChange={e => change(e.target.checked)} />{m('pin')}</label>
+    {value && <p className="mg-note">{m('pinHint')}</p>}
+  </div>;
+}
+
+export function OCRField({ value, change, disabled, hayai, remote = true }: Fields & { hayai?: boolean; remote?: boolean }) {
+  return <label>{m('traditional.ocr')}
+    <select disabled={disabled} value={value.ocr} onChange={e => change({ ...value, ocr: e.target.value as MangaPreferences['ocr'] })}>
+      <option value="auto">{t('gui.common.automatic')} · {hayai === undefined ? 'Hayai / RapidOCR' : hayai ? 'Hayai' : 'RapidOCR'}</option>
+      <option value="rapidocr">{m('traditional.rapidocr')}</option>
+      <option value="hayai" disabled={hayai === false}>{m('traditional.hayai')}{hayai === false && ' · ' + m('runtime.missing')}</option>
+      {(['cloud_ocr', 'vision'] as const).map(id => (remote || value.ocr === id) &&
+        <option key={id} disabled={!remote} value={id}>{m('traditional.' + id)}</option>)}
+    </select>
+  </label>;
+}
+
+export function DirectionField({ value, change, disabled }: Fields) {
+  return <label>{m('traditional.direction')}
+    <select disabled={disabled} value={value.direction} onChange={e => change({ ...value, direction: e.target.value as TextDirection })}>
+      {['auto', 'horizontal', 'vertical'].map(id => <option key={id} value={id}>{m('traditional.' + id)}</option>)}
+    </select>
+  </label>;
+}
+
+function LimitField({ value, change, disabled, suggested }: Fields & { suggested?: number }) {
+  return <label>{m('maxCalls')}
+    <input type="number" min="1" max="100000" step="1" disabled={disabled} value={value.maxCalls || ''}
+      placeholder={[t('gui.common.automatic'), suggested].filter(Boolean).join(' · ')}
+      onChange={e => {
+        const n = Number(e.target.value);
+        if (Number.isInteger(n) && n >= 0 && n <= 100000) change({ ...value, maxCalls: n });
+      }} />
+  </label>;
+}
+
+export function RunLimits({ options, suggested }: { options: RunPreferences; suggested: number }) {
+  return <details><summary>{m('advanced')} · {m('volume')} {options.volumeIndex} · {options.preferences.maxCalls || suggested}</summary>
+    <div className="mg-pair">
+      <label>{m('volume')}<input required type="number" min="1" max="1000000" value={options.volumeIndex || ''}
+        onChange={e => options.setVolumeIndex(Number(e.target.value))} /></label>
+      <LimitField value={options.preferences} change={options.savePreferences} suggested={suggested} />
+    </div>
+    <p className="mg-note">{m('budgetHint')}</p>
+  </details>;
+}
+
+export function MangaSettings({ api, active, value = defaultManga, change, disabled }: Omit<Fields, 'value'> & {
+  api: ApiClient; active: boolean; value?: MangaPreferences;
+}) {
+  const fields = { value, change, disabled };
+  return <section className="panel settings-panel mg-preferences" aria-label={m('title')}>
+    <h2>{m('title')}</h2>
+    <p className="muted">{m('defaultsHint')}</p>
+    <div className="setting-row"><OCRField {...fields} hayai={value.preset === 'light' ? false : undefined} /></div>
+    <div className="setting-row"><DirectionField {...fields} /></div>
+    <div className="setting-row"><LimitField {...fields} /></div>
+    {!disabled && <div className="setting-row"><ModelPicker api={api} active={active} value={value} change={change} expanded /></div>}
+  </section>;
+}

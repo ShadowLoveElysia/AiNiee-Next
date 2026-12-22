@@ -166,7 +166,7 @@ Ejecuta `uv run ainiee_cli.py --help` para ver todos los parámetros de línea d
 
 - [AiNiee](https://github.com/NEKOparapa/AiNiee): este proyecto se ha desarrollado a partir de su lógica central de traducción. Gracias al autor original NEKOparapa y a sus colaboradores.
 - [manga-translator-ui](https://github.com/hgmzhn/manga-translator-ui) ([copia en Gitee](https://gitee.com/hgmzhn/manga-translator-ui)): referencia para el flujo automático de manga, la separación de etapas y la organización de recursos de ejecución.
-- [Koharu](https://github.com/mayocream/koharu): referencia para proyectos de manga, capas, edición de bloques de texto y procesos de retoque manual.
+- [Koharu](https://github.com/koharu-rs/koharu) aporta el modelo HighRes para detectar la estructura de las páginas y sirvió de referencia para los proyectos de manga, las capas, la edición de bloques de texto y el retoque manual.
 
 Se conservarán las atribuciones de las fuentes y los agradecimientos. Las referencias y la reutilización respetan las licencias de código abierto de cada proyecto.
 

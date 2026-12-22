@@ -166,7 +166,7 @@ python Tools/Skills/cli.py list
 
 - [AiNiee](https://github.com/NEKOparapa/AiNiee)：本專案基於其核心翻譯邏輯開發，感謝原作者 NEKOparapa 及貢獻者。
 - [manga-translator-ui](https://github.com/hgmzhn/manga-translator-ui)（[Gitee 備份](https://gitee.com/hgmzhn/manga-translator-ui)）：漫畫自動處理流程、階段拆分與執行時資產組織參考。
-- [Koharu](https://github.com/mayocream/koharu)：漫畫專案、圖層、文字區塊編輯和人工精修流程參考。
+- [Koharu](https://github.com/koharu-rs/koharu) 提供了 HighRes 版面偵測模型，其漫畫專案、圖層、文字區塊編輯和人工精修流程也為本專案提供了參考。
 
 相關來源說明與鳴謝會持續保留，引用與重用遵循各專案的開源授權條款。
 

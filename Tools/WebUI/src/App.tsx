@@ -125,7 +125,8 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
         live: <LiveTranslation api={api} active={page === 'live'} />,
-        manga: <MangaDesk api={api} active={page === 'manga'} />,
+        manga: <MangaDesk api={api} active={page === 'manga'} preferences={preferences.manga}
+          savePreferences={manga => update({ manga })} storageError={storageError} />,
         glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
         prompts: <Prompts api={api} active={page === 'prompts'} />,
         proofread: <ProofreadDesk api={api} active={page === 'proofread'} taskId={cacheId} location={proofreadLocation} registerNavigationGuard={registerCacheNavigationGuard} />,

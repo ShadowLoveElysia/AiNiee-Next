@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
+from ModuleFolders.Infrastructure.MangaModelCatalog import Preset, DEFAULT_PRESET
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Service.TaskRuntime.jobs import (
     JobConflict,
@@ -33,7 +34,7 @@ _ROUTES = {
     ),
     "POST": re.compile(
         rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs:resume|jobs/{_ID}:(?:cancel|pause|terminate))|"
-        rf"{_PAGE}/(?:candidates(?::accept)?|ocr|region-ocr|preview|compose)"
+        rf"{_PAGE}/(?:candidates(?::accept)?|ocr|region-ocr|preview|compose|detect|mask|inpaint)"
     ),
     "PUT": re.compile(rf"{_PAGE}/script"),
     "PATCH": re.compile(rf"{_PROJECT}/languages|{_PAGE}/text-presence"),
@@ -97,6 +98,8 @@ class RuntimeRequest(BaseModel):
     confirmed: StrictBool
     channel: Literal["stable", "beta", "dev"]
     source: Literal["github", "cnb"]
+    preset: Preset = DEFAULT_PRESET
+    device: Literal["auto", "cpu"] = "auto"
 
 
 @router.get("/runtime")
@@ -141,15 +144,31 @@ class HayaiInstall(BaseModel):
 
 
 class ModelInstall(HayaiInstall):
-    source: Literal["upstream", "mirror"] = "upstream"
-    name: Literal["light", "recommended", "quality", "hayai", "ctd", "bubble-seg", "lama", "cuda"]
+    source: Literal["upstream", "mirror", "offline"] = "mirror"
+    name: Literal[
+        "light", "recommended", "quality", "highres", "hayai", "ctd", "bubble-seg", "lama", "cuda", "koharu_layout_highres"
+    ]
 
 
 @router.get("/runtime/models")
 def model_inventory(request: Request):
     from .comic_models import inventory
     _local_session(request)
-    return inventory(runtime.home)
+    state = runtime.status()
+    return {
+        **inventory(runtime.home),
+        "active_preset": state["preset"] if state["running"] else None,
+        "active_device": state["device"] if state["running"] else None,
+        "external": state["external"],
+    }
+
+
+@router.get("/runtime/hardware")
+def model_hardware(request: Request):
+    from .comic_models import hardware
+
+    _local_session(request)
+    return hardware(runtime.home)
 
 
 @router.post("/runtime/models")
@@ -196,7 +215,7 @@ def runtime_action(request: Request, action: Literal["install", "start", "stop"]
         if runtime.external():
             raise _unavailable("MANGA_EXTERNAL", 409)
         if action == "start":
-            runtime.start()
+            runtime.start(preset=body.preset, device=body.device)
         else:
             runtime.stop()
         return runtime.status()

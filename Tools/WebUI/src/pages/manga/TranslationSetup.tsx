@@ -3,7 +3,6 @@ import { ExternalLink } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
-import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { base, m } from './api';
 import type { Desk } from './useManga';
 
@@ -61,12 +60,12 @@ export function TranslationSetup({ api, desk, active, managed, close, refresh }:
   api: ApiClient; desk: Desk; active: boolean; managed: boolean; close(): void; refresh(): void;
 }) {
   const { data, error, loading, retry } = useResource<Options>(api, translationPath, active && managed);
-  return <GlossaryDialog title={m('configure')} onClose={close} busy={desk.busy} active={active} wide>
+  return <>
     {!managed ? <p className="mg-note">{m('localHint')}</p>
       : error ? <Feedback message={error} retry={retry} />
       : loading || !data ? <QuietLoading label={m('configure')} />
       : <SetupForm key={data.revision} {...{ api, desk, data, close, refresh, retry }} />}
-  </GlossaryDialog>;
+  </>;
 }
 
 function SetupForm({ api, desk, data, close, refresh, retry }: {

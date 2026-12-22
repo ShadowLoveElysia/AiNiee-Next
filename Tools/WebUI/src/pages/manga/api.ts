@@ -33,7 +33,7 @@ export type MangaMode = 'direct' | 'traditional';
 export type TextDirection = 'auto' | 'horizontal' | 'vertical';
 export type LocalOCR = 'rapidocr' | 'hayai';
 export type Recognition = LocalOCR | 'cloud_ocr' | 'vision';
-interface TraditionalRun {
+export interface TraditionalRun {
   direction: TextDirection; ocr: Recognition; translate: boolean; revision?: string;
   reviewed?: Item[];
   vision?: { vision: string; vision_url: string; model: string; vision_api_key?: string };

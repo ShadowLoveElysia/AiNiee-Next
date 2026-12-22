@@ -15,6 +15,8 @@ import '../components/management.css';
 import type { SettingDescription } from '../api/settingsContracts';
 import { LOCALES, t, type Locale } from '../i18n';
 import { AboutSettings } from '../components/AboutSettings';
+import { MangaSettings } from './manga/MangaSettings';
+import { m } from './manga/api';
 
 export function Settings({ api, active = true, preferences, update, storageError }: {
   api: ApiClient; active?: boolean; preferences: Preferences; update: (value: Partial<Preferences>) => void; storageError: boolean;
@@ -43,6 +45,8 @@ export function Settings({ api, active = true, preferences, update, storageError
   const showAppearance = search ? appearanceKeywords.includes(search) : category === 'appearance';
   const aboutKeywords = ['about', 'currentVersion', 'updateLevel', 'updateSource', 'source.cnb', 'source.github', 'check', 'automatic'].map((key) => t(`gui.updates.${key}`)).join(' ').toLowerCase();
   const showAbout = search ? aboutKeywords.includes(search) : category === 'about';
+  const showManga = search ? ['title', 'traditional.title', 'traditional.ocr', 'traditional.direction', 'maxCalls', 'models', 'defaultsHint']
+    .map(name => m(name)).join(' ').toLowerCase().concat(' manga highres hayai rapidocr ocr').includes(search) : category === 'manga';
   const matchingTool = tools.some(({ title }) => title.toLowerCase().includes(search));
   const filtered = fields.filter((field) => search
     ? `${settingLabel(field)} ${settingDescription(field)} ${field.key}`.toLowerCase().includes(search)
@@ -111,6 +115,7 @@ export function Settings({ api, active = true, preferences, update, storageError
       <div className="settings-nav-divider" />
       {categories.map((name) => categoryButton(name, settingCategory(name), fields.some((field) => field.category === name && (field.key in settings.changes || !!invalid[field.key]))))}
       <div className="settings-nav-divider" />
+      {categoryButton('manga', m('title'))}
       {tools.map(({ id, title }) => categoryButton(id, title))}
       {categoryButton('about', t('gui.updates.about'))}
     </nav>
@@ -172,7 +177,7 @@ export function Settings({ api, active = true, preferences, update, storageError
           {settings.undoCount > 0 && <button type="button" className="text-button" disabled={!settings.canUndo} onClick={() => void settings.undo()}><Undo2 size={15} />{t('gui.settings.undoLast')}<span className="muted">{t('gui.settings.undoCount', { count: settings.undoCount })}</span></button>}
           {(dirty > 0 || Object.values(invalid).some(Boolean)) && <button className="text-button" disabled={settings.saving} onClick={() => { settings.discard(); setInvalid({}); setEditorRevision((value) => value + 1); }}>{t('gui.settings.discardChanges')}</button>}
         </div>
-        {filtered.length === 0 && !showAppearance && !matchingTool && !showAbout && <p className="settings-no-results muted">{t('gui.settings.noResults')}</p>}
+        {filtered.length === 0 && !showAppearance && !matchingTool && !showAbout && !showManga && <p className="settings-no-results muted">{t('gui.settings.noResults')}</p>}
         {categories.map((name) => <section className="settings-category" key={name} aria-label={settingCategory(name)} hidden={!filtered.some((field) => field.category === name)}>
           {search && <h3>{settingCategory(name)}</h3>}
           {fields.some((field) => field.category === name && platformSettings.has(field.key)) && <div className="field">
@@ -203,6 +208,11 @@ export function Settings({ api, active = true, preferences, update, storageError
     </section>
     </div>
     {!showRegistered && settings.error && <Feedback message={settings.error} retry={settings.conflict ? refresh : () => void settings.retrySave()} />}
+    {showManga && <>
+      <MangaSettings api={api} active={active} disabled={settings.mode !== 'full'} value={preferences.manga}
+        change={manga => update({ manga })} />
+      {storageError && !showAppearance && <Feedback message={t('gui.settings.storageFailed')} />}
+    </>}
     <div hidden={!showAbout}><AboutSettings active={active && showAbout} disabled={settings.mode !== 'full'} /></div>
     <SettingsTools selected={category} search={search} api={api} active={active} disabled={settingsLocked} onConfigurationChanged={settings.refreshIfClean} />
     </div>

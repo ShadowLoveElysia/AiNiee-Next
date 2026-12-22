@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Download, Layers, Play, RefreshCw } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
+import type { MangaPreferences, MangaPreset } from '../../appearance/preferences';
+import { ModelPicker } from './ModelPicker';
 import { useJob } from '../../api/useJob';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
@@ -8,15 +10,17 @@ import { base, m, problem } from './api';
 
 export type Routing = Partial<Record<'vision' | 'edit', { url: string; model: string }>>;
 
-interface Runtime {
+export interface Runtime {
+  preset?: MangaPreset; device?: MangaPreferences['device'];
   channel: 'stable' | 'beta' | 'dev'; source: 'github' | 'cnb';
   installed: boolean; running: boolean; stopping: boolean; installing: boolean; external: boolean;
   version: string; directory: string; routing?: Routing;
 }
 
-const path = base + '/runtime';
+export const runtimePath = base + '/runtime';
 
-export function useMangaRuntime(api: ApiClient, active: boolean) {
+export function useMangaRuntime(api: ApiClient, active: boolean, preferences: MangaPreferences) {
+  const path = runtimePath;
   const { data, error, retry, setData, loading } = useResource<Runtime>(api, path, active);
   const install = useJob<{version: string}>(api, path, active, { stopOnDispose: false });
   const [pending, setPending] = useState(false);
@@ -32,7 +36,8 @@ export function useMangaRuntime(api: ApiClient, active: boolean) {
 
   async function perform(action: 'install' | 'start' | 'stop') {
     if (!data || data.external || busy) return;
-    const body = { confirmed: true, channel: data.channel, source: data.source };
+    const body = { confirmed: true, channel: data.channel, source: data.source,
+      ...(action === 'start' && data.preset && { preset: preferences.preset, device: preferences.device }) };
     setFailure('');
     setPending(true);
     try {
@@ -52,7 +57,10 @@ export function useMangaRuntime(api: ApiClient, active: boolean) {
   return { data, busy, connected, perform, retry, error: failure || error || (!connected && install.error) || '', install, loading };
 }
 
-export function MangaSetup({ runtime, readOnly }: { runtime: ReturnType<typeof useMangaRuntime>; readOnly: boolean }) {
+export function MangaSetup({ runtime, readOnly, api, active, preferences, change }: {
+  runtime: ReturnType<typeof useMangaRuntime>; readOnly: boolean; api: ApiClient;
+  active: boolean; preferences: MangaPreferences; change(value: MangaPreferences): void;
+}) {
   const { data, perform, busy, retry, install, loading } = runtime;
   if (!data) return runtime.error ? <Feedback message={runtime.error} retry={retry} /> : <QuietLoading label={m('runtime.check')} />;
   const disabled = readOnly || busy || loading;
@@ -75,6 +83,7 @@ export function MangaSetup({ runtime, readOnly }: { runtime: ReturnType<typeof u
         <dt>{m('runtime.folder')}</dt><dd>{data.directory}</dd>
       </dl>
       <span className="mg-note">{m('runtime.settings')}</span>
+      {!readOnly && <ModelPicker api={api} active={active} value={preferences} change={change} />}
       {runtime.error && <Feedback message={runtime.error} />}
       {(install.busy || data.installing) && <div className="mg-row" role="status">
         {m('runtime.installing')}

@@ -46,7 +46,8 @@ function overlap([l,t,r,b]: Box, box: Box) {
   return width * height / ((r-l) * (b-t));
 }
 
-export function RegionDialog({ api, active, desk, managed, selection, close, apply }: {
+export function RegionDialog({ api, active, desk, managed, selection, close, apply, preferRapid }: {
+  preferRapid?: boolean;
   api: ApiClient; active: boolean; desk: Desk; managed: boolean; selection: Selection;
   close(): void; apply(draft: RegionDraft): void;
 }) {
@@ -54,7 +55,7 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
   const [x,y,r,b] = box;
   const { data, loading, error, retry } = useResource<Options>(api, translationPath, active && managed);
   const hayai = desk.caps?.stages.hayai?.status === 'ready';
-  const [ocr, choose] = useState<LocalOCR>(hayai ? 'hayai' : 'rapidocr');
+  const [ocr, choose] = useState<LocalOCR>(hayai && !preferRapid ? 'hayai' : 'rapidocr');
   const [text, write] = useState(current?.source_text ?? '');
   const [reading, setReading] = useState(!current);
   const [attempt, setAttempt] = useState(current ? 0 : 1);

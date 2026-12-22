@@ -75,7 +75,7 @@ def unpack_worker(archive, data, device="auto"):
 
 def main():
     archive, data = map(Path, sys.argv[1:])
-    with unpack_worker(archive, data) as directory:
+    with unpack_worker(archive, data, os.environ.get("AINIEE_MANGA_DEVICE", "auto")) as directory:
         sys.path.insert(0, directory)
         from ainiee_manga import __version__, providers
 

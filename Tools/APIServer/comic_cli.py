@@ -9,6 +9,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
+from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, model_environment
 
 from .comic_runtime import runtime, verified_package
 from .comic_worker import unpack_worker
@@ -27,7 +28,7 @@ def parser():
     models.add_argument("action", choices=["list", "install", "verify"])
     models.add_argument("name", nargs="?")
     models.add_argument("--offline", type=Path)
-    models.add_argument("--source", choices=["upstream", "mirror"], default="upstream")
+    models.add_argument("--source", choices=["upstream", "mirror"], default="mirror")
     for name in ("run", "batch", "resume", "report", "status", "cancel", "pause", "terminate"):
         p = commands.add_parser(name)
         p.add_argument("--json", action="store_true")
@@ -49,6 +50,7 @@ def parser():
         if name in {"run", "batch", "resume"}:
             p.add_argument("-o", "--output", type=Path, help="parent directory for new delivery folders")
             p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+            p.add_argument("--preset", choices=tuple(BUNDLES), default=DEFAULT_PRESET)
             p.add_argument(
                 "--allow-cloud", action="store_true", help="authorize sending text to the active API"
             )
@@ -63,8 +65,9 @@ def parser():
 
 
 @contextmanager
-def _extension(device):
-    os.environ["AINIEE_MANGA_DEVICE"] = device
+def _extension(device, preset=DEFAULT_PRESET):
+    os.environ.update(model_environment(preset, device))
+    device = os.environ["AINIEE_MANGA_DEVICE"]
     with unpack_worker(verified_package(runtime), runtime.data, device) as directory:
         os.environ["AINIEE_MANGA_MANAGED_ROOT"] = str(ROOT)
         sys.path.insert(0, directory)
@@ -379,7 +382,7 @@ def main(argv):
             from .comic_models import manage
 
             return manage(args, runtime, Event())
-        with _extension(getattr(args, "device", "auto")):
+        with _extension(getattr(args, "device", "auto"), getattr(args, "preset", DEFAULT_PRESET)):
             from ainiee_manga.errors import DomainError
 
             try:

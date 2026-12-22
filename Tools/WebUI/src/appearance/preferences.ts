@@ -1,9 +1,16 @@
 import { browserPlatform, type PreferenceStorage } from '../platform/adapter';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n';
+import type { Recognition, TextDirection } from '../pages/manga/api';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type SidebarMode = 'auto' | 'fixed';
-export interface Preferences { theme: Theme; sidebar: SidebarMode; uiAnimations: boolean; language: Locale }
+export type MangaPreset = 'light' | 'recommended' | 'quality' | 'highres';
+export interface MangaPreferences {
+  ocr: 'auto' | Recognition; direction: TextDirection; maxCalls: number;
+  preset: MangaPreset; device: 'auto' | 'cpu';
+}
+export const defaultManga: MangaPreferences = { ocr: 'auto', direction: 'auto', maxCalls: 0, preset: 'recommended', device: 'auto' };
+export interface Preferences { theme: Theme; sidebar: SidebarMode; uiAnimations: boolean; language: Locale; manga?: MangaPreferences }
 export const PREFERENCES_KEY = 'ainiee.webui.appearance.v1';
 const defaults: Preferences = { theme: 'system', sidebar: 'auto', uiAnimations: true, language: DEFAULT_LOCALE };
 
@@ -11,12 +18,20 @@ export function readPreferences(storage: PreferenceStorage = browserPlatform.pre
   try {
     const data: unknown = JSON.parse(storage.getItem(PREFERENCES_KEY) || 'null');
     if (!data || typeof data !== 'object') return defaults;
-    const item = data as { theme?: unknown; sidebar?: unknown; uiAnimations?: unknown; language?: unknown };
+    const item = data as { theme?: unknown; sidebar?: unknown; uiAnimations?: unknown; language?: unknown; manga?: MangaPreferences };
+    const manga = item.manga;
     return {
       theme: item.theme === 'light' || item.theme === 'dark' ? item.theme : defaults.theme,
       sidebar: item.sidebar === 'fixed' || item.sidebar === 'pinned-open' ? 'fixed' : 'auto',
       uiAnimations: item.uiAnimations !== false,
       language: isLocale(item.language) ? item.language : DEFAULT_LOCALE,
+      ...(manga && typeof manga === 'object' && { manga: {
+        preset: ['light', 'recommended', 'quality', 'highres'].includes(manga.preset) ? manga.preset : defaultManga.preset,
+        device: manga.device === 'cpu' ? 'cpu' : 'auto',
+        ocr: ['rapidocr', 'hayai', 'cloud_ocr', 'vision'].includes(manga.ocr) ? manga.ocr : defaultManga.ocr,
+        direction: manga.direction === 'horizontal' || manga.direction === 'vertical' ? manga.direction : 'auto',
+        maxCalls: Number.isInteger(manga.maxCalls) && manga.maxCalls > 0 && manga.maxCalls <= 100000 ? manga.maxCalls : 0,
+      } }),
     };
   } catch {
     return defaults;

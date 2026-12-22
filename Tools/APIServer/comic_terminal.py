@@ -8,6 +8,7 @@ from rich.prompt import Confirm, IntPrompt, Prompt
 
 
 def interactive():
+    from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, RESOURCES
     from .comic_cli import ROOT
 
     def start(*args):
@@ -23,9 +24,11 @@ def interactive():
             start("doctor")
             continue
         if action == "8":
-            start("models", "list")
+            for preset, keys in BUNDLES.items():
+                ram, gpu = RESOURCES[preset]
+                print(f"{preset} · RapidOCR {' '.join(keys)} · 建议内存 {ram} GiB · 可选显存 {gpu} GiB")
             name = Prompt.ask(
-                "模型组合", choices=["light", "recommended", "quality", "cuda"], default="recommended"
+                "模型组合", choices=[*BUNDLES, "cuda"], default=DEFAULT_PRESET
             )
             if Confirm.ask("下载并校验缺少的模型？", default=False):
                 start("models", "install", name)
@@ -62,6 +65,8 @@ def interactive():
                 if not Confirm.ask(f"允许向识别服务发送{scope}并产生费用？", default=False):
                     continue
                 args += ["--allow-images", "--vision-model", Prompt.ask("视觉模型")]
+        args += ["--preset", Prompt.ask("模型预设", choices=list(BUNDLES), default=DEFAULT_PRESET)]
+        args += ["--device", Prompt.ask("设备", choices=["auto", "cpu", "cuda"], default="auto")]
         if "--allow-images" in args or Confirm.ask(
             "使用当前 API 翻译文本和上下文，可能产生费用？", default=False
         ):

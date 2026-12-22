@@ -166,7 +166,7 @@ Run `uv run ainiee_cli.py --help` to view all command-line options.
 
 - [AiNiee](https://github.com/NEKOparapa/AiNiee): This project is built on its core translation logic. Thanks to the original author NEKOparapa and all contributors.
 - [manga-translator-ui](https://github.com/hgmzhn/manga-translator-ui) ([Gitee mirror](https://gitee.com/hgmzhn/manga-translator-ui)): A reference for the automated manga pipeline, stage separation, and runtime asset organization.
-- [Koharu](https://github.com/mayocream/koharu): A reference for manga projects, layers, text block editing, and manual refinement workflows.
+- [Koharu](https://github.com/koharu-rs/koharu) provides the HighRes layout detection model and inspired our manga project, layer, text block editing, and manual refinement workflows.
 
 Source attribution and acknowledgments will continue to be retained. References and reuse follow the respective projects' open-source licenses.
 

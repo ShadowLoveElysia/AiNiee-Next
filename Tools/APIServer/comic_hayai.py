@@ -26,7 +26,7 @@ def _download(session, url, destination, size, digest, cancel, progress):
         parsed = urlsplit(url)
         host = parsed.hostname or ""
         if (parsed.scheme != "https" or parsed.username or parsed.password or parsed.port not in (443, None)
-                or not (host in {"huggingface.co", "files.pythonhosted.org"} or host.endswith((".hf.co", ".huggingface.co")))):
+                or not (host in {"huggingface.co", "hf-mirror.com", "files.pythonhosted.org"} or host.endswith((".hf.co", ".huggingface.co")))):
             raise ValueError("Invalid model download location")
         with session.get(url, stream=True, timeout=(15, 60), allow_redirects=False) as response:
             if response.is_redirect:

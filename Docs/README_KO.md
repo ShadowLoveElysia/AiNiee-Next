@@ -166,7 +166,7 @@ python Tools/Skills/cli.py list
 
 - [AiNiee](https://github.com/NEKOparapa/AiNiee): 이 프로젝트는 AiNiee의 핵심 번역 로직을 기반으로 개발했습니다. 원작자 NEKOparapa와 기여자 여러분께 감사드립니다.
 - [manga-translator-ui](https://github.com/hgmzhn/manga-translator-ui)([Gitee 미러](https://gitee.com/hgmzhn/manga-translator-ui)): 만화 자동 처리 흐름, 단계 분리, 런타임 리소스 구성을 참고했습니다.
-- [Koharu](https://github.com/mayocream/koharu): 만화 프로젝트, 레이어, 텍스트 블록 편집 및 수동 보정 흐름을 참고했습니다.
+- [Koharu](https://github.com/koharu-rs/koharu)의 HighRes 레이아웃 감지 모델을 사용하며, 만화 프로젝트, 레이어, 텍스트 블록 편집 및 수동 보정 흐름을 참고했습니다.
 
 관련 출처 설명과 감사 표기는 계속 유지하며, 인용과 재사용은 각 프로젝트의 오픈 소스 라이선스를 따릅니다.
 

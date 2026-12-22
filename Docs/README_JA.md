@@ -166,7 +166,7 @@ python Tools/Skills/cli.py list
 
 - [AiNiee](https://github.com/NEKOparapa/AiNiee)：本プロジェクトはその中核となる翻訳ロジックを基に開発しました。原作者 NEKOparapa と貢献者の皆様に感謝します。
 - [manga-translator-ui](https://github.com/hgmzhn/manga-translator-ui)（[Gitee ミラー](https://gitee.com/hgmzhn/manga-translator-ui)）：漫画の自動処理フロー、段階の分離、実行時アセットの構成を参考にしました。
-- [Koharu](https://github.com/mayocream/koharu)：漫画プロジェクト、レイヤー、テキストブロックの編集、手動での仕上げフローを参考にしました。
+- [Koharu](https://github.com/koharu-rs/koharu) のレイアウト検出モデル HighRes を採用し、漫画プロジェクト、レイヤー、テキストブロックの編集、手動での仕上げフローを参考にしました。
 
 出典の説明と謝辞は引き続き保持し、参照・再利用にあたっては各プロジェクトのオープンソースライセンスに従います。
 

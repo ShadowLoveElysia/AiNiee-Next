@@ -2,9 +2,10 @@
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Literal, get_args
 
 _HF = (
-    "https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx/"
+    "https://hf-mirror.com/JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx/"
     "resolve/22f62c732573c18a5d8cc4c19fd6caab8e93178b/"
 )
 _PYPI = "https://files.pythonhosted.org/packages/"
@@ -55,6 +56,14 @@ class Weight:
 
 
 WEIGHTS = {
+    "koharu_layout_highres": Weight(
+        "erdeneetemp/koharu-layout-highres-onnx",
+        "a5818861f184f496c2e45063c9542ffb7abccd37",
+        "model.onnx",
+        174648069,
+        "b2f8807dfd00adc82233f4456e79a32fdc32d658ddb2a7a0182c523c638e52ea",
+        "apache-2.0",
+    ),
     "ctd": Weight(
         "mayocream/comic-text-detector-onnx",
         "a5d67ec772adef819ef5b0e7aa701fcf4c8bf74a",
@@ -80,11 +89,36 @@ WEIGHTS = {
         "apache-2.0",
     ),
 }
+Preset = Literal["light", "recommended", "quality", "highres"]
+DEFAULT_PRESET: Preset = "recommended"
 BUNDLES = {
     "light": (),
     "recommended": ("ctd", "bubble-seg", "hayai"),
     "quality": ("ctd", "bubble-seg", "hayai", "lama"),
+    "highres": ("koharu_layout_highres", "hayai", "lama"),
 }
+# Suggested total RAM and optional dedicated VRAM in GiB for serial page processing.
+RESOURCES = {
+    "light": (4, 0),
+    "recommended": (8, 4),
+    "quality": (12, 6),
+    "highres": (24, 16),
+}
+
+
+def weight_url(weight: Weight) -> str:
+    return f"https://hf-mirror.com/{weight.repo}/resolve/{weight.revision}/{weight.name}"
+
+
+def model_environment(preset: Preset, device: str) -> dict[str, str]:
+    if preset not in BUNDLES or device not in ("auto", "cpu", "cuda"):
+        raise ValueError("Invalid manga preset or device")
+    models = BUNDLES[preset]
+    return {
+        "AINIEE_MANGA_ENABLED_MODELS": ",".join(models),
+        "AINIEE_MANGA_HIGHRES": "1" if "koharu_layout_highres" in models else "0",
+        "AINIEE_MANGA_DEVICE": "cpu" if not models else device,
+    }
 
 
 CUDA_WHEELS = {
@@ -109,13 +143,16 @@ def manifest():
         "minimum_extension": "0.6.0",
         "runtime": "onnxruntime",
         "bundles": BUNDLES,
+        "default_preset": DEFAULT_PRESET,
+        "resources": {key: {"ram_gib": RESOURCES[key][0], "vram_gib": RESOURCES[key][1]} for key in get_args(Preset)},
         "cuda": CUDA_WHEELS,
-        "models": {key: asdict(weight) for key, weight in WEIGHTS.items()},
+        "models": {key: {**asdict(weight), "url": weight_url(weight)} for key, weight in WEIGHTS.items()},
         "hayai": {
             "revision": _HF,
             "license": "check-upstream",
             "files": [
-                {"name": Path(n).name, "size": size, "sha256": sha} for n, size, sha in _WHEELS + _WEIGHTS
+                {"name": Path(n).name, "size": size, "sha256": sha,
+                 "url": (_PYPI if n.endswith(".whl") else _HF) + n} for n, size, sha in _WHEELS + _WEIGHTS
             ],
         },
     }

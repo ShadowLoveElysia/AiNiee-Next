@@ -7,6 +7,8 @@ import { t } from '../../i18n';
 import { m, type Item, type MangaMode, type Page, type Project, type Volume } from './api';
 import type { Desk } from './useManga';
 import type { Routing } from './MangaSetup';
+import { PinField, RunLimits, type RunPreferences } from './MangaSettings';
+import type { Submitted } from './usePinnedRuns';
 
 interface DialogProps { desk: Desk; close(): void; active: boolean }
 export type Submission = { volume: Volume; page?: Page; action: 'run' | 'redraw' | 'replan'; reviewed?: Item[] };
@@ -127,20 +129,26 @@ export function ProjectDialog({ desk, close, active, created, project, disabled 
   </GlossaryDialog>;
 }
 
-export function RunDialog({ desk, close, active, request, routing }: DialogProps & { request: Submission; routing?: Routing }) {
+export function DirectPanel({ desk, close, active, request, routing, options, submitted }: DialogProps & {
+  request: Submission; routing?: Routing; options: RunPreferences; submitted: Submitted;
+}) {
   const { volume, page, action } = request;
   const scope = page ? [page] : volume.pages.filter(p => p.text_presence !== 'none_confirmed' && !p.active_page_final);
-  const [budget, setBudget] = useState(Math.min(100000, scope.length * 4));
-  const [index, setIndex] = useState(1);
+  const suggested = Math.min(100000, scope.length * 4);
+  const budget = options.preferences.maxCalls || suggested;
   const [consent, setConsent] = useState(false);
+  const [pin, setPin] = useState(false);
   const stale = desk.volume?.snapshot_cursor !== volume.snapshot_cursor;
   const outdated = new Set(volume.stale_pages);
   const repeat = !page && scope.filter(p => !outdated.has(p.id) && p.candidates.some(c => c.status === 'needs_review')).length;
-  return <GlossaryDialog title={m(page && action === 'run' ? 'one' : action)} onClose={close} busy={desk.busy} active={active} wide>
-    <form className="mg-form mg-run" onSubmit={event => {
+  return <form className="mg-form mg-run" onSubmit={event => {
       event.preventDefault();
-      if (!consent || stale || !scope.length) return;
-      void desk.perform(async () => { await desk.worker.run(volume, action, budget, index, page?.id); close(); });
+      if (!active || !consent || stale || !scope.length || desk.busy) return;
+      void desk.perform(async () => {
+        const job = await desk.worker.run(volume, action, budget, options.volumeIndex, page?.id);
+        submitted(job.id, pin && routing?.edit ? { budget } : undefined);
+        close();
+      });
     }}>
       <div className="mg-row"><strong>{volume.project.name} · {page ? m('page', { n: volume.pages.indexOf(page) + 1 }) : m('scope', { n: scope.length })}</strong>
         <span className="mg-direct-tag">{m('direct.title')}</span></div>
@@ -157,15 +165,11 @@ export function RunDialog({ desk, close, active, request, routing }: DialogProps
       {!page && scope.some(p => p.language_stale) && <p className="mg-warning">{m('languageRerun')}</p>}
       <details><summary>{m('direct.guide')}</summary><DirectModeInfo redraw={action === 'redraw'} /></details>
       {action === 'replan' && <p className="mg-warning">{m('replanHint')}</p>}
-      <details><summary>{m('advanced')}</summary><div className="mg-pair">
-        <label>{m('volume')}<input required type="number" min="1" max="1000000" value={index} onChange={e => setIndex(Number(e.target.value))} /></label>
-        <label>{m('maxCalls')}<input required type="number" min="1" max="100000" value={budget} onChange={e => setBudget(Number(e.target.value))} /></label>
-      </div>
-      <p className="mg-note">{m('budgetHint')}</p></details>
+      <RunLimits options={options} suggested={suggested} />
       <label className="mg-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />{m('consent')}</label>
+      {routing?.edit && <PinField value={pin} change={setPin} />}
       {stale && <p className="mg-warning">{m('error.EDIT_CONFLICT')}</p>}
       {desk.error && <Feedback message={desk.error} />}
       <button className="primary-button" disabled={!consent || !scope.length || stale || desk.busy}>{m('submit')}</button>
-    </form>
-  </GlossaryDialog>;
+    </form>;
 }
