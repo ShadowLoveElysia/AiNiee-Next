@@ -3,10 +3,10 @@ set -eu
 
 case "${AINIEE_SERVICE:-cli}" in
   cli)
-    exec uv run ainiee_cli.py "$@"
+    exec uv run --no-sync ainiee_cli.py "$@"
     ;;
   skills)
-    exec uv run python Tools/Skills/server.py \
+    exec uv run --no-sync python Tools/Skills/server.py \
       --host "${AINIEE_SKILLS_HOST:-0.0.0.0}" \
       --port "${AINIEE_SKILLS_PORT:-8766}" \
       --allow-remote-access \

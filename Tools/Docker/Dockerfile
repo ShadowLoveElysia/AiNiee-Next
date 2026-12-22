@@ -39,12 +39,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install uv package manager
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# Copy project definition and metadata required for build/sync
+# Resolve only the Linux runtime dependencies, independently of local uv mirrors.
+ARG UV_DEFAULT_INDEX=https://pypi.org/simple
 COPY pyproject.toml README.md LICENSE ./
+RUN uv venv /app/.venv && \
+    uv pip install --python /app/.venv/bin/python --no-config --no-sources \
+        --default-index "$UV_DEFAULT_INDEX" -r pyproject.toml
+
 COPY Tools/Docker/docker-entrypoint.sh ./docker-entrypoint.sh
-# Using 'uv sync' will install dependencies from pyproject.toml. 
-# We use --no-install-project because the source code is not yet copied.
-RUN uv sync --no-install-project
 
 # Copy project source code
 COPY ainiee_cli.py ./
