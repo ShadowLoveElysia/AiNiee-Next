@@ -42,9 +42,16 @@ export interface Delivery {
   warnings: number; originals: number; repaired_items: number;
 }
 export type TextDirection = 'auto' | 'horizontal' | 'vertical';
+export const fontPresets = ['auto', 'rounded', 'sans', 'serif', 'handwriting', 'pop'] as const;
+export const punctuationModes = ['breaks', 'original', 'compact'] as const;
+export interface LetteringOptions {
+  font: typeof fontPresets[number];
+  punctuation: typeof punctuationModes[number];
+}
 export type LocalOCR = 'rapidocr' | 'hayai';
 export type Recognition = LocalOCR | 'cloud_ocr' | 'vision';
 export interface TraditionalRun {
+  lettering?: LetteringOptions;
   workflow?: Workflow; autoRepair?: boolean; visualCheck?: boolean; shorten?: boolean; queue?: { project_id: string; expected_cursor: string }[];
   direction: TextDirection; ocr: Recognition; translate: boolean; revision?: string;
   reviewed?: Item[];
@@ -86,6 +93,7 @@ export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
 interface Capabilities {
+  lettering_options?: boolean;
   unattended?: boolean;
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   precise_layout?: boolean;
@@ -195,12 +203,12 @@ export function mangaClient(api: ApiClient) {
       }
       await send(projectPath(project.id) + '/pages:batch', { ...edit(project.revision), asset_ids: ids });
     },
-    preview: (project: Project, page: Page, items: Item[], paper_key: string | undefined, signal: AbortSignal, auto_repair?: boolean) =>
+    preview: (project: Project, page: Page, items: Item[], paper_key: string | undefined, signal: AbortSignal, auto_repair?: boolean, lettering?: LetteringOptions) =>
       api.request<Layers>(pagePath(project, page) + '/preview', { method: 'POST', signal, timeout: 180000, observeErrors: false,
-        body: { expected_revision: page.revision, script: draftScript(page, items), paper_key, auto_repair } }),
-    compose(project: Project, page: Page, items: Item[], auto_repair?: boolean) {
+        body: { expected_revision: page.revision, script: draftScript(page, items), paper_key, auto_repair, lettering } }),
+    compose(project: Project, page: Page, items: Item[], auto_repair?: boolean, lettering?: LetteringOptions) {
       return send<{ candidate_id: string; page_revision: number; layout?: Record<string, LayoutRecord> }>(pagePath(project, page) + '/compose', {
-        ...edit(page.revision), script: draftScript(page, items), unlock_item_ids: unlocked(page, items), auto_repair,
+        ...edit(page.revision), script: draftScript(page, items), unlock_item_ids: unlocked(page, items), auto_repair, lettering,
       });
     },
     control: (project: Project, job: Job, action: 'pause' | 'terminate') =>
@@ -244,7 +252,7 @@ export function mangaClient(api: ApiClient) {
       send<Job>(projectPath(volume.project.id) + '/jobs', {
         expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action,
         allow_cloud: local ? local.translate : true,
-        traditional: local && { direction: local.direction, ocr: local.ocr, workflow: local.workflow, auto_repair: local.autoRepair, visual_check: local.visualCheck, shorten: local.shorten },
+        traditional: local && { direction: local.direction, ocr: local.ocr, workflow: local.workflow, auto_repair: local.autoRepair, visual_check: local.visualCheck, shorten: local.shorten, lettering: local.lettering },
         queue: local?.queue, text_revision: local?.revision,
         reviewed: local?.reviewed?.map(({ source_text, approx_bbox, speaker, tone, block_type, is_mark }, i) =>
           ({ source_text, approx_bbox, speaker, tone, block_type, is_mark, reading_order: i + 1 })),

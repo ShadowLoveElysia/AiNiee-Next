@@ -5,7 +5,7 @@ import type { ApiClient } from '../../api/client';
 import { useJob } from '../../api/useJob';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
-import { DirectionField, OCRField, PinField, RunLimits, type RunPreferences } from './MangaSettings';
+import { DirectionField, LetteringFields, OCRField, PinField, RunLimits, type RunPreferences } from './MangaSettings';
 import { base, m, type Item, type LocalOCR, type Page, type TraditionalRun, type Volume, type Workflow } from './api';
 import type { Submitted } from './usePinnedRuns';
 import { direction, type Submission } from './DeskDialogs';
@@ -76,6 +76,7 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
       void desk.perform(async () => {
         const local: TraditionalRun = {
           workflow: whole ? workflow : undefined,
+          lettering: desk.caps?.lettering_options ? preferences.lettering : undefined,
           autoRepair: whole ? preferences.autoRepair !== false : undefined,
           visualCheck: workflow !== 'manual' && ocr === 'vision' && visualCheck || undefined,
           shorten: canShorten && shorten || undefined,
@@ -149,6 +150,7 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
           disabled={desk.busy || stale || installing} onClick={() => recognize(page, ocr)}>{m('traditional.preview')}</button>}
       </>}
       <DirectionField value={preferences} change={savePreferences} disabled={desk.busy} />
+      {desk.caps?.lettering_options && <LetteringFields value={preferences} change={savePreferences} disabled={desk.busy} />}
       {managed && desk.caps?.can_edit_layout && <ModelPicker api={api} active={active} value={preferences} change={savePreferences} refresh={desk.refreshCatalog} />}
       {translate && <RunLimits options={options} suggested={suggested} />}
       {action === 'replan' && <p className="mg-warning">{m('replanHint')}</p>}

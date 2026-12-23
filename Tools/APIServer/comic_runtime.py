@@ -31,8 +31,11 @@ from ModuleFolders.Service.TaskRuntime.jobs import (
 )
 from ModuleFolders.Service.TaskRuntime.processes import launch_options
 from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, environment_settings
+from Tools.APIServer.comic_worker import FONT_FILES, FONT_RESOURCES
 
-_MAX_PACKAGE = 16 * 1024**2
+_MAX_CODE = 16 * 1024**2
+_MAX_FONTS = 80 * 1024**2
+_MAX_PACKAGE = _MAX_CODE + _MAX_FONTS
 _ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -41,10 +44,21 @@ def _inspect(path: Path) -> str:
         versions = []
         modules = set()
         total = 0
+        fonts = set()
+        font_size = 0
         for entry, parts in iter_member_paths(archive.infolist()):
-            total += entry.file_size
-            if total > _MAX_PACKAGE or entry.flag_bits & 1 or entry.external_attr >> 28 == 10:
+            if entry.flag_bits & 1 or entry.external_attr >> 28 == 10:
                 raise ValueError("Unsafe module archive")
+            if entry.filename in FONT_RESOURCES:
+                font_size += entry.file_size
+                cap = 32 * 1024**2 if parts[-1] in FONT_FILES else 64 * 1024
+                if not 0 < entry.file_size <= cap or font_size > _MAX_FONTS:
+                    raise ValueError("Invalid font resource size")
+                fonts.add(parts[-1])
+                continue
+            total += entry.file_size
+            if total > _MAX_CODE:
+                raise ValueError("Oversized module archive")
             if parts[0] == "ainiee_manga" and entry.filename.endswith(".py"):
                 modules.add(entry.filename)
             elif re.fullmatch(r"ainiee_manga-\d+\.\d+\.\d+\.dist-info", parts[0]):
@@ -52,6 +66,9 @@ def _inspect(path: Path) -> str:
                     versions.append(parts[0].removeprefix("ainiee_manga-").removesuffix(".dist-info"))
             elif not entry.is_dir():
                 raise ValueError("Unexpected module archive member")
+        if fonts and ("NOTICE.md" not in fonts or any(license_file not in fonts
+                      for font, license_file in FONT_FILES.items() if font in fonts)):
+            raise ValueError("Missing bundled font notice")
         if len(versions) != 1 or not {"ainiee_manga/__init__.py", "ainiee_manga/api.py",
                                      "ainiee_manga/cli.py"}.issubset(modules) or archive.testzip():
             raise ValueError("Incomplete module archive")

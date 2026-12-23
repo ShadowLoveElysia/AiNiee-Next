@@ -1,7 +1,7 @@
 import type { ApiClient } from '../../api/client';
 import { defaultManga, type MangaPreferences } from '../../appearance/preferences';
 import { t } from '../../i18n';
-import { m, type TextDirection } from './api';
+import { fontPresets, m, punctuationModes, type TextDirection } from './api';
 import { ModelPicker } from './ModelPicker';
 
 export interface RunPreferences {
@@ -45,6 +45,28 @@ export function DirectionField({ value, change, disabled }: Fields) {
   </label>;
 }
 
+export function LetteringFields({ value, change, disabled }: Fields) {
+  const lettering = value.lettering ?? defaultManga.lettering;
+  return <>
+    <label>{m('lettering.font')}
+      <select value={lettering.font} disabled={disabled} onChange={e => {
+        const font = fontPresets.find(id => id === e.target.value);
+        if (font) change({ ...value, lettering: { ...lettering, font } });
+      }}>
+        {fontPresets.map(id => <option key={id} value={id}>{m('lettering.' + id)}</option>)}
+      </select>
+    </label>
+    <label>{m('lettering.punctuation')}
+      <select value={lettering.punctuation} disabled={disabled} onChange={e => {
+        const punctuation = punctuationModes.find(id => id === e.target.value);
+        if (punctuation) change({ ...value, lettering: { ...lettering, punctuation } });
+      }}>
+        {punctuationModes.map(id => <option key={id} value={id}>{m('lettering.' + id)}</option>)}
+      </select>
+    </label>
+  </>;
+}
+
 function LimitField({ value, change, disabled, suggested }: Fields & { suggested?: number }) {
   return <label>{m('maxCalls')}
     <input type="number" min="1" max="100000" step="1" disabled={disabled} value={value.maxCalls || ''}
@@ -76,6 +98,8 @@ export function MangaSettings({ api, active, value = defaultManga, change, disab
     <p className="muted">{m('defaultsHint')}</p>
     <div className="setting-row"><OCRField {...fields} hayai={value.preset === 'light' ? false : undefined} /></div>
     <div className="setting-row"><DirectionField {...fields} /></div>
+    <div className="setting-row"><LetteringFields {...fields} /></div>
+    <p className="muted">{m('lettering.hint')}</p>
     <div className="setting-row"><LimitField {...fields} /></div>
     <details className="advanced-settings mg-advanced" open={searching || undefined}>
       <summary>{m('advanced')}</summary>

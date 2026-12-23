@@ -233,10 +233,11 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const canSubmit = !blocked && !dirty;
   const layered = traditional && !!caps?.layered_preview;
   const autoRepair = caps?.unattended ? preferences.autoRepair !== false : undefined;
+  const lettering = caps?.lettering_options ? preferences.lettering : undefined;
   const interactive = !!(layered && caps?.region_editing && !focus && !choosing && !request);
   const hiddenOldMark = !candidateId && !page?.active_page_final && page?.script?.items.some(it => !it.is_mark && marks.includes(it.item_id));
   const live = useLettering(!!(active && layered && !choosing && !outdated && !conflict && (!candidateId || candidate || dirty) &&
-    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items, autoRepair);
+    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items, autoRepair, lettering);
   const activeCandidate = live ? undefined : candidate;
   const showEditor = !request && proofing && (traditional || !!page?.script || dirty);
   const precise = !!(interactive && caps?.precise_layout && caps.can_edit_layout && current && !current.is_mark);
@@ -248,7 +249,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const compose = async () => {
     if (!project || !page || blocked || conflict || outdated || live?.error || live?.pending) return;
     await desk.perform(async () => {
-      const saved = await worker.compose(project, draft?.page ?? page, items, autoRepair);
+      const saved = await worker.compose(project, draft?.page ?? page, items, autoRepair, lettering);
       setSavedLayout(saved);
       setCandidateId(saved.candidate_id);
       setDraft(undefined); setProofing(false);

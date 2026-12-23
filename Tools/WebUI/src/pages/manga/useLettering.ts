@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { problem, type Item, type Layers, type Page, type Project } from './api';
+import { problem, type Item, type Layers, type LetteringOptions, type Page, type Project } from './api';
 import type { Desk } from './useManga';
 
 interface Rendered {
@@ -8,7 +8,7 @@ interface Rendered {
 
 // A cached patch only belongs to the same source, regions and keep-original choices.
 export function useLettering(enabled: boolean, worker: Desk['worker'], project: Project | undefined,
-  page: Page | undefined, items: Item[], autoRepair?: boolean) {
+  page: Page | undefined, items: Item[], autoRepair?: boolean, lettering?: LetteringOptions) {
   const [render, setRender] = useState<Rendered>();
   const [failure, setFailure] = useState<{ stamp: string; text: string }>();
   const cache = useRef<Rendered | undefined>(undefined);
@@ -16,7 +16,7 @@ export function useLettering(enabled: boolean, worker: Desk['worker'], project: 
   const geometry = active ? JSON.stringify([page.id, page.revision, autoRepair, items.map(it =>
     [it.item_id, it.approx_bbox, it.keep_original, it.is_mark, it.mark_translated, !!it.target_text.trim(),
       autoRepair && it.locked, autoRepair && !!it.layout])]) : '';
-  const stamp = active ? JSON.stringify([geometry, items]) : '';
+  const stamp = active ? JSON.stringify([geometry, items, lettering]) : '';
   const valid = items.every(({ source_text, approx_bbox: [x,y,r,b] }) => source_text.trim() && x < r && y < b);
   useEffect(() => {
     if (!stamp || !valid || !page || !project) return;
@@ -24,7 +24,7 @@ export function useLettering(enabled: boolean, worker: Desk['worker'], project: 
     const timer = window.setTimeout(async () => {
       const prior = cache.current?.geometry === geometry ? cache.current.layers : undefined;
       try {
-        const layers = await worker.preview(project, page, items, prior?.paper_key, ctrl.signal, autoRepair);
+        const layers = await worker.preview(project, page, items, prior?.paper_key, ctrl.signal, autoRepair, lettering);
         if (ctrl.signal.aborted) return;
         if (prior?.paper_key === layers.paper_key) layers.patches = prior.patches;
         const lines = new Map(items.map(it => [it.item_id, JSON.stringify(it)]));

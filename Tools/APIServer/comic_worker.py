@@ -14,6 +14,16 @@ from zipfile import ZipFile
 
 import uvicorn
 
+FONT_FILES = {
+    "ResourceHanRoundedCN-Medium.ttf": "RHR-LICENSE.txt",
+    "ResourceHanRoundedCN-Bold.ttf": "RHR-LICENSE.txt",
+    "LXGWWenKai-Regular.ttf": "WenKai-OFL.txt",
+    "SourceHanSerifCN-Medium.otf": "Serif-LICENSE.txt",
+    "SourceHanSansCN-Medium.otf": "Sans-LICENSE.txt",
+}
+FONT_RESOURCES = frozenset("ainiee_manga/fonts/" + name for name in
+                           (*FONT_FILES, *FONT_FILES.values(), "NOTICE.md"))
+
 
 def _configure_provider(providers, version):
     vision = os.environ["AINIEE_MANGA_VISION_URL"]
@@ -51,7 +61,7 @@ def unpack_worker(archive, data, device="auto"):
     with TemporaryDirectory(dir=archive.parent) as directory:
         with ZipFile(archive) as package:
             for name in package.namelist():
-                if name.startswith("ainiee_manga/") and name.endswith(".py"):
+                if name in FONT_RESOURCES or (name.startswith("ainiee_manga/") and name.endswith(".py")):
                     package.extract(name, directory)
         os.environ["AINIEE_MANGA_HAYAI_HOME"] = str(archive.parent / "hayai" / "v2.7-int8")
         os.environ["AINIEE_MANGA_HOME"] = str(archive.parent)
