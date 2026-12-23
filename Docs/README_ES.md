@@ -1,12 +1,45 @@
-# AiNiee-Next
+<h1 align="center">
+  <img src="../Tools/WebUI/public/logo.jpg" alt="" width="112" height="112"><br>
+  AiNiee-Next
+</h1>
+
+<div align="center">
 
 [简体中文](../README.md) | [English](README_EN.md) | [繁體中文](README_zh_CNTW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md)
+
+</div>
 
 AiNiee-Next es una herramienta de traducción por lotes basada en grandes modelos de lenguaje. Permite procesar novelas, libros electrónicos, documentos, subtítulos, textos de juegos y subtítulos de audio y vídeo en tiempo real.
 
 Su núcleo funciona mediante la línea de comandos y menús interactivos de terminal (CLI/TUI). También ofrece un panel web e interfaces MCP y Skills para clientes de IA externos. Sirve tanto para traducir rápidamente un solo archivo como para procesar series extensas y tareas por lotes de forma continuada.
 
 [Descargar el ZIP con el código fuente más reciente](https://github.com/ShadowLoveElysia/AiNiee-Next/archive/HEAD.zip) — Descarga una copia completa del código fuente del último commit de la rama predeterminada. Descomprime el archivo primero; en Windows, abre la carpeta del proyecto extraído y ejecuta `Windows prepare.bat` y después `Windows launch.bat`.
+
+## Seguimiento de la traducción en la aplicación de escritorio
+
+Despliega una tarea para ver el progreso y la velocidad de traducción y comparar el original con la traducción. El ejemplo de [Re：ゼロから始める異世界生活 43](https://www.kadokawa.co.jp/product/322508001000/) usa DeepSeek con 80 solicitudes simultáneas. Los datos de ejecución son simulados.
+
+[![Vista de tareas en español con el progreso, las RPM, los TPM, la traducción del título y el control de concurrencia](Images/tasks-gui-es.png)](Images/tasks-gui-es.png)
+
+## Ejemplos de traducción de manga
+
+**[Cómo configurar la traducción de manga →](#traducción-de-manga)**
+
+**Las imágenes comparativas muestran cómo queda rotulado el manga.** La calidad de la traducción depende del modelo de lenguaje de gran tamaño (LLM) que utilices.
+
+A la izquierda se ve el original japonés y a la derecha la traducción al chino simplificado. En los dos ejemplos se usó la traducción clásica, con HighRes para detectar los bocadillos y Resource Han Rounded para rotularlos. Haz clic en una imagen para verla a tamaño completo.
+
+[![Doble página de manga antes y después de la traducción](Images/manga-before-after-695.png)](Images/manga-before-after-695.png)
+
+[![Manga de cuatro viñetas antes y después de la traducción](Images/manga-before-after-225.png)](Images/manga-before-after-225.png)
+
+Los derechos de las obras pertenecen a sus autores y demás titulares.
+
+**Aplicación de escritorio con la navegación, las miniaturas y los ajustes de traducción de manga desplegados**
+
+[![Aplicación de escritorio con la navegación, las miniaturas y los ajustes de traducción de manga desplegados](Images/manga-gui-es.png)](Images/manga-gui-es.png)
+
+[Cómo configurar la traducción de manga →](#traducción-de-manga)
 
 ---
 
@@ -54,9 +87,7 @@ Si prefieres trabajar en el navegador, especialmente para consultar gráficos es
 
 ### 5. Usar manga, interpretación en tiempo real y vídeo sin conexión
 
-Estos tres módulos tienen dependencias de inferencia y modelos de mayor tamaño. Antes de utilizarlos por primera vez, ejecuta el script de preparación de la extensión correspondiente:
-
-- **Retirada de la función de manga**：El motor y el editor de manga integrados se han retirado. La extensión independiente `ainiee-manga` todavía no está conectada, por lo que esta versión no ejecuta tareas de manga. Se conservan los proyectos, resultados, modelos del usuario y perfiles. Abre los proyectos antiguos con la versión anterior a la retirada. [Recuperación](MANGA_RETIREMENT.md).
+- Abre **Traducción de manga** en la aplicación de escritorio o en la nueva WebUI, descarga la extensión y actívala. [Cómo configurar la traducción de manga](#traducción-de-manga)
 
 - **Interpretación en tiempo real y vídeo sin conexión**:
 
@@ -94,9 +125,13 @@ Estos tres módulos tienen dependencias de inferencia y modelos de mayor tamaño
 - **Pulido y revisión de correcciones**: admite un flujo independiente de pulido, comprobaciones de símbolos y marcadores de posición basadas en reglas y sugerencias de corrección con IA. Las sugerencias registran una huella del texto original y pueden aceptarse, rechazarse o deshacerse individualmente desde la terminal o la web, evitando sobrescribir por error traducciones editadas a mano.
 - **Herramientas para libros electrónicos**: lectura conservadora de EPUB irregulares (con filtrado de ruido del texto y anotaciones ruby japonesas), extracción de texto anidado y escritura de las traducciones en la estructura original del libro, sincronización de codificación y declaraciones, sincronización del índice y los títulos de capítulos traducidos, cambio entre disposición horizontal y vertical, eliminación de fuentes y tamaños forzados, preajustes de párrafos, reparación de enlaces locales, compresión de imágenes y conversión a WebP con actualización de referencias, EPUB bilingüe, gestión de metadatos de idioma y título, reconocimiento de números de volumen y nombres uniformes, metadatos de series y creación automática de recopilaciones por lotes, división automática de TXT en capítulos y conversión a EPUB, y normalización de comillas al traducir del japonés al chino. También permite cambiar los ajustes de exportación y volver a exportar desde la caché de traducción. Incluye un script para combinar series de libros electrónicos por lotes (`Tools/Ebook/批量电子书整合.py`) y herramientas de extracción de textos de juegos (`Tools/StevExtraction`).
 
-### Retirada de la función de manga
+### Traducción de manga
 
-El motor y el editor de manga integrados se han retirado. La extensión independiente `ainiee-manga` todavía no está conectada, por lo que esta versión no ejecuta tareas de manga. Se conservan los proyectos, resultados, modelos del usuario y perfiles. Abre los proyectos antiguos con la versión anterior a la retirada. [Recuperación](MANGA_RETIREMENT.md).
+1. En **Traducción de manga**, descarga `ainiee-manga` y pulsa **Activar extensión**. Crea un tomo, elige los idiomas de origen y destino y añade las páginas.
+2. Elige **Traducción clásica** para reconocer el texto, revisar los diálogos y adaptarlos a los bocadillos. Alterna entre el original, el fondo sin texto y la traducción. Haz doble clic en un cuadro de texto para editarlo.
+3. Guarda los cambios, genera la página y revisa el resultado. Pulsa **Aceptar imagen**. Cuando hayas aprobado todas las páginas o confirmado que no contienen texto, selecciona **Exportar CBZ**.
+
+La extensión usa proyectos `.amproj` independientes. Abre los proyectos del antiguo editor integrado con una versión que aún lo incluya.
 
 ### Interpretación en tiempo real y vídeo sin conexión
 
@@ -157,7 +192,7 @@ Ejecuta `uv run ainiee_cli.py --help` para ver todos los parámetros de línea d
 ## Notas
 
 1. **Alcance de la traducción de vídeo**: el flujo de vídeo sin conexión solo procesa actualmente el habla de la pista de audio; no reconoce texto incrustado en los fotogramas. Además, la extracción automática de términos para vídeos largos envía ahora toda la transcripción al modelo en una sola solicitud (la división según el presupuesto aún no está implementada). Para vídeos muy largos, introduce el glosario manualmente o utiliza un modelo con una ventana de contexto larga.
-2. **Dependencias de herramientas externas**: exportar manga a PSD con capas requiere Photoshop instalado localmente; de lo contrario, solo se pueden exportar scripts JSX. Comprimir y extraer archivos RAR/CBR requiere las herramientas externas de línea de comandos correspondientes en el sistema.
+2. **Privacidad del manga.** El OCR local, la limpieza y la rotulación se realizan en tu dispositivo. Si usas un servicio de traducción remoto, se enviarán los diálogos y el contexto que autorices. El procesamiento de imágenes en la nube también puede enviar páginas completas.
 3. **Seguridad del acceso remoto**: el panel web escucha por defecto solo en la dirección de bucle local. La validación de sesión integrada sirve principalmente para evitar el uso indebido entre sitios de los endpoints locales; no es un sistema multiusuario de cuentas y permisos. Para el acceso remoto, utiliza una red privada de confianza o un proxy inverso con autenticación de acceso delante del servicio.
 
 ---

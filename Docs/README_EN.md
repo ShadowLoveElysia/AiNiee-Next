@@ -1,12 +1,45 @@
-# AiNiee-Next
+<h1 align="center">
+  <img src="../Tools/WebUI/public/logo.jpg" alt="" width="112" height="112"><br>
+  AiNiee-Next
+</h1>
+
+<div align="center">
 
 [简体中文](../README.md) | [English](README_EN.md) | [繁體中文](README_zh_CNTW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md)
+
+</div>
 
 AiNiee-Next is a large language model–based batch translation tool for novels, ebooks, documents, subtitles, game text, and real-time audio and video subtitles.
 
 Its core runs through the command line and interactive terminal menus (CLI/TUI). It also provides a web dashboard and MCP and Skills interfaces for external AI clients. It works for quickly translating a single file as well as ongoing work on long series and batch tasks.
 
 [Download the latest source ZIP](https://github.com/ShadowLoveElysia/AiNiee-Next/archive/HEAD.zip) — Download a complete source snapshot of the default branch's latest commit. Extract it first; Windows users should open the extracted project folder and run `Windows prepare.bat`, followed by `Windows launch.bat`.
+
+## Monitor a translation on desktop
+
+Expand a task to see progress, throughput and the latest source and translation side by side. This demo uses [Re：ゼロから始める異世界生活 43](https://www.kadokawa.co.jp/product/322508001000/) with DeepSeek and a concurrency limit of 80. All run data is simulated.
+
+[![English task view showing translation progress, RPM, TPM, the translated title and concurrency controls](Images/tasks-gui-en.png)](Images/tasks-gui-en.png)
+
+## Manga translation examples
+
+**[Set up and use manga translation →](#manga-translation-workspace)**
+
+**The comparisons below show how the translated text is lettered on the page.** Translation quality depends on the large language model (LLM) you use.
+
+The Japanese originals are on the left and the Simplified Chinese translations on the right. Both examples use the traditional workflow with HighRes balloon detection and Resource Han Rounded lettering. Click an image to view it at full size.
+
+[![Double-page spread in Japanese and Simplified Chinese](Images/manga-before-after-695.png)](Images/manga-before-after-695.png)
+
+[![Four-panel comic in Japanese and Simplified Chinese](Images/manga-before-after-225.png)](Images/manga-before-after-225.png)
+
+All rights to the manga belong to the respective creators and rights holders.
+
+**Desktop manga workspace with navigation, page thumbnails and translation settings expanded**
+
+[![Desktop manga workspace with navigation, page thumbnails and translation settings expanded](Images/manga-gui-en.png)](Images/manga-gui-en.png)
+
+[Set up and use manga translation →](#manga-translation-workspace)
 
 ---
 
@@ -54,9 +87,7 @@ If you prefer working in a browser—especially for viewing statistics, editing 
 
 ### 5. Use Manga, Live Translation, and Offline Video Features
 
-The live translation and video modules have larger inference dependencies and models. Before first use, run the corresponding extension setup script:
-
-- **Manga feature retired**：The built-in manga engine and editor have been retired. The independent `ainiee-manga` extension is not connected yet, so this version cannot run manga tasks. Existing projects, output, user models and profiles are preserved. Open legacy projects with the pre-retirement version. See [retirement and recovery](MANGA_RETIREMENT.md).
+- Open **Manga** in the desktop app or the new WebUI to download and enable the extension. [Set up and use manga translation](#manga-translation-workspace)
 
 - **Live Translation and Offline Video**:
 
@@ -94,9 +125,13 @@ The live translation and video modules have larger inference dependencies and mo
 - **Polishing and proofreading review**: Supports a standalone polishing workflow, rule-based punctuation/placeholder checks, and AI proofreading suggestions. Suggestions record fingerprints of the original text and can be accepted, rejected, or undone individually in the terminal or web dashboard, protecting translations you have edited manually from being overwritten.
 - **Ebook utilities**: Supports conservative reading of irregular EPUBs (including filtering text noise and Japanese ruby annotations), nested text extraction and writing translations back into the original book structure, synchronization of encodings and declarations, translated table-of-contents and chapter-title synchronization, horizontal/vertical layout switching, removal of forced fonts and font sizes, body paragraph presets, local link repair, image compression and WebP conversion with reference updates, bilingual EPUBs, language and book-title metadata management, series volume recognition and consistent naming, series metadata and automatic batch compilation, automatic TXT chapter detection and EPUB conversion, and Japanese-to-Chinese quotation mark normalization. Export settings can be adjusted and the book re-exported from the translation cache. Also included are a batch ebook series compilation script (`Tools/Ebook/批量电子书整合.py`) and game text extraction tools (`Tools/StevExtraction`).
 
-### Manga feature retired
+### Manga translation workspace
 
-The built-in manga engine and editor have been retired. The independent `ainiee-manga` extension is not connected yet, so this version cannot run manga tasks. Existing projects, output, user models and profiles are preserved. Open legacy projects with the pre-retirement version. See [retirement and recovery](MANGA_RETIREMENT.md).
+1. Open **Manga**, download the `ainiee-manga` extension and select **Enable extension**. Create a volume, choose the source and target languages and add your pages.
+2. Choose **Traditional translation** to recognize text, review the dialogue and fit the lettering to each balloon. Compare the original, clean plate and translated page side by side. Double-click a text box to edit it.
+3. Save and compose the page, then accept the candidate after review. Once every page has been accepted or marked as text-free, select **Export CBZ**.
+
+The extension uses separate `.amproj` projects. Open projects from the former built-in editor in a version that still includes it.
 
 ### Live Translation and Offline Video
 
@@ -157,7 +192,7 @@ Run `uv run ainiee_cli.py --help` to view all command-line options.
 ## Notes
 
 1. **Video translation scope**: The offline video workflow currently processes speech in the audio track only; it does not recognize text embedded in video frames. Automatic term extraction for long videos currently sends the entire transcript to the model in one request (budget-based splitting has not yet been implemented). For very long videos, supply a glossary manually or use a model with a long context window.
-2. **External tool dependencies**: Exporting layered PSD files from manga requires Photoshop installed locally; otherwise, only JSX scripts can be exported. Compressing and extracting RAR/CBR files requires the corresponding external command-line tools on the system.
+2. **Manga privacy.** Local OCR, cleanup and lettering run on your device. A remote translation service receives the dialogue and context you authorize. Cloud image processing may also send page images.
 3. **Remote access security**: The web dashboard listens on the local loopback address by default. Its built-in session checks mainly prevent cross-site misuse of local endpoints; they are not a multi-user account and permissions system. For remote access, use a trusted private network or place a reverse proxy with access authentication in front of it.
 
 ---

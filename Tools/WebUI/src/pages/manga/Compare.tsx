@@ -27,6 +27,9 @@ export function Compare({ interactive, update, retranslate, live, layoutBox, lay
   const ink = new Map(live?.letters.map(layer => [layer.id, layer]));
   const [zoom, setZoom] = useState(100);
   const { width, height } = page.size;
+  const sheets = mode === 'both' ? 2 : 1;
+  const fitRatio = width / height * sheets * zoom / 100;
+  const gutters = sheets === 2 ? '2 * var(--sheet-padding) + var(--sheet-gap)' : '2 * var(--sheet-padding)';
   const outline = ink.get(selected)?.outline;
   const { tool, drawing, switchTool, paperEvents, boxEditor } = useBoxes({
     page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate, layoutBox,
@@ -55,7 +58,7 @@ export function Compare({ interactive, update, retranslate, live, layoutBox, lay
     </div>
     <div className="mg-scroll">
       <div className="mg-sheets" style={{ width: zoom + '%',
-        maxWidth: mode === 'both' ? undefined : `calc((100cqh - 66px) * ${width / height * zoom / 100} + 32px)` }}>
+        maxWidth: `calc((100cqh - var(--sheet-chrome)) * ${fitRatio} + ${gutters})` }}>
         {mode !== 'result' && !plate && <div className="mg-sheet">
           <div className="mg-caption"><span>{m('source')}</span><span>{width} × {height}</span></div>
           <div className={surface} style={{ aspectRatio: width + '/' + height }} {...paperEvents}>

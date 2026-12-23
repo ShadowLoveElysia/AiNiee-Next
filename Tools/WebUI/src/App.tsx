@@ -61,6 +61,14 @@ function DiagnosticHost({ api, children }: { api: ApiClient; children: ReactNode
 
 export function App({ platform = browserPlatform }: { platform?: PlatformAdapter }) {
   useSyncExternalStore(subscribeLanguage, getLanguageRevision);
+  const [compactNav, setCompactNav] = useState(false);
+  useLayoutEffect(() => {
+    const media = window.matchMedia('(max-width: 740px)');
+    const resize = () => setCompactNav(media.matches);
+    resize();
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
   const [api] = useState(() => new ApiClient(platform.transport));
   const [page, setPage] = useState<Route>(route);
   useProofreadPolling(api, page !== 'live-prompter');
@@ -116,12 +124,13 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
     setPreferences(next); setStorageError(!savePreferences(next, platform.preferences));
   };
   if (page === 'live-prompter') return <LivePrompter api={api} />;
-  return <ApiContext.Provider value={api}><UpdateProvider api={api} platform={platform}><DiagnosticHost api={api}><DiagnosticBoundary scope="application"><DiagnosticObserver api={api} /><Notifications><div className={`app-shell${preferences.sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
+  const sidebar = compactNav ? 'auto' : preferences.sidebar;
+  return <ApiContext.Provider value={api}><UpdateProvider api={api} platform={platform}><DiagnosticHost api={api}><DiagnosticBoundary scope="application"><DiagnosticObserver api={api} /><Notifications><div className={`app-shell${sidebar === 'fixed' ? ' has-fixed-sidebar' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('gui.common.skipContent')}</a>
     {languageError && <div className="language-error"><Feedback message={t('gui.common.languageLoadFailed')} retry={() => {
       void setLocale(preferences.language).then(() => setLanguageError(false)).catch(() => setLanguageError(true));
     }} /></div>}
-    <NavigationLayout page={page} mode={preferences.sidebar} animations={preferences.uiAnimations}>{ {
+    <NavigationLayout page={page} mode={sidebar} animations={preferences.uiAnimations}>{ {
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
         live: <LiveTranslation api={api} active={page === 'live'} />,

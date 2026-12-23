@@ -329,24 +329,25 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
         {languages}
         {page && !choosing && <button className="mg-tool" aria-pressed={showStats} onClick={() => setStats(!showStats)}>
           {m('progress', { n: readyCount, total: pages.length })}</button>}
-        <span className="mg-spacer" />
-        {!newVolume && desk.id && newProject}
-        {!choosing && volume && !!pages.length && <>
-          <button className="secondary-button mg-pick" disabled={disableImport} onClick={importer.pick}>
-            <ImagePlus size={17} strokeWidth={1.75} />{m('import')}</button>
-          {canExport && canSubmit
-            ? <a className="primary-button" href={'/api' + projectPath(volume.project.id) + '/export.cbz'} download="volume.cbz">
-              <Download size={15} />{m('export')}</a>
-            : <>
-              {!!passed.length && !running && (!delivery || showStats) && <button className="secondary-button" disabled={!canSubmit}
-                onClick={() => void desk.perform(async () => {
-                  for (const item of passed) await worker.accept(volume.project, item.p, item.id);
-                })}><Check size={16} />{m('acceptPassed', { n: passed.length })}</button>}
-              {(canRun || running) && <button className="primary-button" disabled={!canSubmit}
-                onClick={() => begin({ action: 'run', volume })}>
-                <Play size={15} />{m(running ? 'job.running' : 'run')}</button>}
-            </>}
-        </>}
+        <div className="mg-row mg-volume-actions">
+          {!newVolume && desk.id && newProject}
+          {!choosing && volume && !!pages.length && <>
+            <button className="secondary-button mg-pick" disabled={disableImport} onClick={importer.pick}>
+              <ImagePlus size={17} strokeWidth={1.75} />{m('import')}</button>
+            {canExport && canSubmit
+              ? <a className="primary-button" href={'/api' + projectPath(volume.project.id) + '/export.cbz'} download="volume.cbz">
+                <Download size={15} />{m('export')}</a>
+              : <>
+                {!!passed.length && !running && (!delivery || showStats) && <button className="secondary-button" disabled={!canSubmit}
+                  onClick={() => void desk.perform(async () => {
+                    for (const item of passed) await worker.accept(volume.project, item.p, item.id);
+                  })}><Check size={16} />{m('acceptPassed', { n: passed.length })}</button>}
+                {(canRun || running) && <button className="primary-button" disabled={!canSubmit}
+                  onClick={() => begin({ action: 'run', volume })}>
+                  <Play size={15} />{m(running ? 'job.running' : 'run')}</button>}
+              </>}
+          </>}
+        </div>
       </>}
     </header>
     {importer.picker}
