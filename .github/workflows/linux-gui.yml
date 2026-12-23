@@ -1,0 +1,39 @@
+name: Linux GUI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - '.github/workflows/cnb-sync.yml'
+      - '.github/scripts/cnb_release.py'
+  pull_request:
+    paths:
+      - '.github/workflows/linux-gui.yml'
+      - '.github/workflows/desktop-unix.yml'
+      - '.github/workflows/gui-publish.yml'
+      - 'Tools/TauriShell/**'
+      - 'Tools/WebUI/**'
+      - 'Tools/APIServer/**'
+      - 'ModuleFolders/**'
+      - 'PluginScripts/**'
+      - 'Resource/**'
+      - 'I18N/**'
+      - 'ainiee_cli.py'
+      - 'pyproject.toml'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop-unix.yml
+    with:
+      runner: ubuntu-22.04
+      platform: linux
+      arch: x64
+      bundles: appimage,deb

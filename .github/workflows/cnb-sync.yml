@@ -7,7 +7,7 @@ on:
       - '.github/workflows/cnb-sync.yml'
       - '.github/scripts/cnb_release.py'
   workflow_run:
-    workflows: [Windows GUI, macOS and Linux GUI, Web Build and Release, Docker]
+    workflows: [Windows GUI, macOS GUI, Linux GUI, Web Build and Release, Docker]
     types: [completed]
   workflow_dispatch:
     inputs:

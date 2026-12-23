@@ -15,7 +15,9 @@ Windows、macOS 和 Linux 桌面版复用 `Tools/WebUI` 的 React 界面和 `Too
 | `SHA256SUMS.txt` | 下载文件的 SHA-256 校验值 |
 | `gui-update-manifest.json` | GUI 更新器使用的版本、commit、文件大小与 SHA-256 清单 |
 
-macOS 和 Linux 使用 **macOS and Linux GUI** 工作流自动构建，推送 `main` / `master`、拉取请求、发布 Release 或手动运行均可触发。当前提供以下完整功能包：
+**macOS GUI** 和 **Linux GUI** 分别构建和发布各自的平台包。推送到 `main` / `master`、相关拉取请求、发布 Release 或手动运行均可触发构建。拉取请求只构建，不发布。
+
+若某个平台排队或失败，其他平台仍可更新 GitHub Release。需要补发时，在 Actions 中单独运行受影响平台的工作流。CNB 镜像会等 Windows、WebUI、macOS 和 Linux 四份清单的提交一致后再同步。
 
 | 平台 | 系统要求 | 文件 |
 | --- | --- | --- |

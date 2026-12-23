@@ -12,6 +12,10 @@ on:
       commit:
         required: true
         type: string
+      artifact_name:
+        description: Select one native package or leave empty for the Windows and WebUI pair
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -24,11 +28,13 @@ jobs:
       contents: write
     concurrency:
       group: gui-publish-${{ inputs.tag }}
-      cancel-in-progress: false
+      # Windows, Linux and macOS can all finish while the same release is being updated.
+      queue: max
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: AiNiee-Next-*
+          name: ${{ inputs.artifact_name }}
+          pattern: ${{ inputs.artifact_name == '' && 'AiNiee-Next-*' || '' }}
           merge-multiple: true
           path: gui-assets
       - uses: actions/checkout@v4
