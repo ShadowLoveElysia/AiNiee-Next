@@ -27,7 +27,7 @@ Despliega una tarea para ver el progreso y la velocidad de traducción y compara
 
 **Las imágenes comparativas muestran cómo queda rotulado el manga.** La calidad de la traducción depende del modelo de lenguaje de gran tamaño (LLM) que utilices.
 
-A la izquierda se ve el original japonés y a la derecha la traducción al chino simplificado. En los dos ejemplos se usó la traducción clásica, con HighRes para detectar los bocadillos y Resource Han Rounded para rotularlos. Haz clic en una imagen para verla a tamaño completo.
+A la izquierda se ve el original japonés y a la derecha la traducción revisada al chino simplificado. En ambos ejemplos se usó el modo de traducción clásica. HighRes detectó los bocadillos y la extensión de manga 0.11.0 seleccionó las fuentes y distribuyó el texto de forma automática. Haz clic en una imagen para verla a tamaño completo.
 
 [![Doble página de manga antes y después de la traducción](Images/manga-before-after-695.png)](Images/manga-before-after-695.png)
 

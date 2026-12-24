@@ -18,6 +18,7 @@ FONT_FILES = {
     "ResourceHanRoundedCN-Medium.ttf": "RHR-LICENSE.txt",
     "ResourceHanRoundedCN-Bold.ttf": "RHR-LICENSE.txt",
     "LXGWWenKai-Regular.ttf": "WenKai-OFL.txt",
+    "Xiaolai-Regular.ttf": "Xiaolai-OFL.txt",
     "SourceHanSerifCN-Medium.otf": "Serif-LICENSE.txt",
     "SourceHanSansCN-Medium.otf": "Sans-LICENSE.txt",
 }

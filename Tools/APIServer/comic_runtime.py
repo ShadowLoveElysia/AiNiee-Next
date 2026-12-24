@@ -37,7 +37,7 @@ from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, envi
 from Tools.APIServer.comic_worker import FONT_FILES, FONT_RESOURCES
 
 _MAX_CODE = 16 * 1024**2
-_MAX_FONTS = 80 * 1024**2
+_MAX_FONTS = 96 * 1024**2
 _MAX_PACKAGE = _MAX_CODE + _MAX_FONTS
 _ROOT = Path(__file__).resolve().parents[2]
 

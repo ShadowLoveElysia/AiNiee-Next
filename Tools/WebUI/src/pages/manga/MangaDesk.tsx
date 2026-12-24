@@ -6,7 +6,7 @@ import type { ApiClient } from '../../api/client';
 import { useTasks } from '../../api/useTasks';
 import { Feedback, QuietLoading } from '../../components/Feedback';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
-import { imagePath, key, m, mangaMessage, pageState, projectPath, type Item, type JobDetail, type MangaMode, type Page, type Project, type Volume } from './api';
+import { imagePath, key, letteringFor, m, mangaMessage, pageState, projectPath, type Item, type JobDetail, type MangaMode, type Page, type Project, type Volume } from './api';
 import { useManga, type Desk } from './useManga';
 import { MangaSetup, useMangaRuntime } from './MangaSetup';
 import { Compare } from './Compare';
@@ -237,7 +237,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const canSubmit = !blocked && !dirty;
   const layered = traditional && !!caps?.layered_preview;
   const autoRepair = caps?.unattended ? preferences.autoRepair !== false : undefined;
-  const lettering = caps?.lettering_options ? preferences.lettering : undefined;
+  const lettering = letteringFor(caps, preferences.lettering);
   const interactive = !!(layered && caps?.region_editing && !focus && !choosing && !request);
   const hiddenOldMark = !candidateId && !page?.active_page_final && page?.script?.items.some(it => !it.is_mark && marks.includes(it.item_id));
   const live = useLettering(!!(active && layered && !choosing && !outdated && !conflict && (!candidateId || candidate || dirty) &&

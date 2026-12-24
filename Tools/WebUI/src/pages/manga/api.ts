@@ -49,7 +49,7 @@ export interface Delivery {
   warnings: number; originals: number; repaired_items: number;
 }
 export type TextDirection = 'auto' | 'horizontal' | 'vertical';
-export const fontPresets = ['auto', 'rounded', 'sans', 'serif', 'handwriting', 'pop'] as const;
+export const fontPresets = ['auto', 'rounded', 'sans', 'serif', 'handwriting', 'xiaolai', 'pop'] as const;
 export const punctuationModes = ['breaks', 'original', 'compact'] as const;
 export interface LetteringOptions {
   font: typeof fontPresets[number];
@@ -122,14 +122,28 @@ export interface Volume {
 export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
-interface Capabilities {
+export interface Capabilities {
   saved_layers?: boolean; language_stages?: boolean;
   lettering_options?: boolean;
+  font_presets?: string[];
   unattended?: boolean;
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   precise_layout?: boolean;
   stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
+}
+
+export function availableFonts(caps?: Capabilities) {
+  if (!caps) return fontPresets;
+  return fontPresets.filter(id => caps.font_presets?.includes(id) ?? id !== 'xiaolai');
+}
+
+export function letteringFor(caps: Capabilities | undefined, saved?: LetteringOptions): LetteringOptions | undefined {
+  if (!caps?.lettering_options || !saved) return undefined;
+  const fonts = availableFonts(caps);
+  if (fonts.includes(saved.font)) return saved;
+  const font = saved.font === 'xiaolai' && fonts.includes('handwriting') ? 'handwriting' : 'auto';
+  return { ...saved, font };
 }
 
 export function mangaMessage(code: string, fallback = m('unknownIssue')) {

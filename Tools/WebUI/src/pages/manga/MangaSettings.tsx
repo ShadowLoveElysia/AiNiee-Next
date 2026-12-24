@@ -1,7 +1,7 @@
 import type { ApiClient } from '../../api/client';
 import { defaultManga, type MangaPreferences } from '../../appearance/preferences';
 import { t } from '../../i18n';
-import { fontPresets, m, punctuationModes, type TextDirection } from './api';
+import { availableFonts, letteringFor, m, punctuationModes, type Capabilities, type TextDirection } from './api';
 import { ModelPicker } from './ModelPicker';
 
 export interface RunPreferences {
@@ -45,16 +45,19 @@ export function DirectionField({ value, change, disabled }: Fields) {
   </label>;
 }
 
-export function LetteringFields({ value, change, disabled }: Fields) {
+export function LetteringFields({ value, change, disabled, caps }: Fields & { caps?: Capabilities }) {
   const lettering = value.lettering ?? defaultManga.lettering;
+  const fonts = availableFonts(caps);
+  const selected = letteringFor(caps, lettering)?.font ?? lettering.font;
   return <>
     <label>{m('lettering.font')}
-      <select value={lettering.font} disabled={disabled} onChange={e => {
-        const font = fontPresets.find(id => id === e.target.value);
+      <select value={selected} disabled={disabled} onChange={e => {
+        const font = fonts.find(id => id === e.target.value);
         if (font) change({ ...value, lettering: { ...lettering, font } });
       }}>
-        {fontPresets.map(id => <option key={id} value={id}>{m('lettering.' + id)}</option>)}
+        {fonts.map(id => <option key={id} value={id}>{m('lettering.' + id)}</option>)}
       </select>
+      {selected !== lettering.font && <small>{m('lettering.' + lettering.font)} → {m('lettering.' + selected)}</small>}
     </label>
     <label>{m('lettering.punctuation')}
       <select value={lettering.punctuation} disabled={disabled} onChange={e => {

@@ -27,7 +27,7 @@ Expand a task to see progress, throughput and the latest source and translation 
 
 **The comparisons below show how the translated text is lettered on the page.** Translation quality depends on the large language model (LLM) you use.
 
-The Japanese originals are on the left and the Simplified Chinese translations on the right. Both examples use the traditional workflow with HighRes balloon detection and Resource Han Rounded lettering. Click an image to view it at full size.
+The Japanese originals are on the left and the proofread Simplified Chinese translations on the right. Both examples use the traditional workflow. HighRes detected the speech balloons, and version 0.11.0 of the manga extension automatically selected the fonts and laid out the text. Click an image to view it at full size.
 
 [![Double-page spread in Japanese and Simplified Chinese](Images/manga-before-after-695.png)](Images/manga-before-after-695.png)
 

@@ -3,7 +3,7 @@ import { Play } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
-import { base, languageStages, m, type Item, type LanguagePlan, type LanguageStage, type Page, type Recognition, type RoleSlot, type Volume } from './api';
+import { base, languageStages, letteringFor, m, type Item, type LanguagePlan, type LanguageStage, type Page, type Recognition, type RoleSlot, type Volume } from './api';
 import { translationPath, type Options } from './TranslationSetup';
 import { LanguageResults } from './LanguageResults';
 import type { RunPreferences } from './MangaSettings';
@@ -120,7 +120,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
       }
       await desk.worker.run(volume,'run',budget,options.volumeIndex,single ? page.id : undefined,{
         language,translate:remote,allowImages:images || proof,revision:remote ? data.revision : undefined,
-        ocr:mode, direction:preferences.direction,lettering:preferences.lettering,autoRepair:preferences.autoRepair,
+        ocr:mode, direction:preferences.direction,lettering:letteringFor(desk.caps, preferences.lettering),autoRepair:preferences.autoRepair,
         workflow:renders ? 'smart' : 'manual',visualCheck:proof,
       });
     });

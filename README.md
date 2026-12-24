@@ -29,7 +29,7 @@ AiNiee-Next 是一个基于大语言模型的批量翻译工具，支持小说�
 
 **以下对照图展示的是漫画嵌字效果。** 漫画文本的翻译质量取决于所调用的大语言模型（LLM）。
 
-左侧是日文原图，右侧是简体中文译图。两页均采用传统翻译流程，以 HighRes 检测气泡，用资源圆体重新嵌字。点击图片可查看原尺寸。
+左侧是日文原稿，右侧是校对后的简体中文译图。两页均采用传统翻译流程，由 HighRes 检测气泡，漫画扩展 0.11.0 自动匹配字体并排版。点击图片可查看原尺寸。
 
 [![跨页对白，日文原图与简体中文译图](Docs/Images/manga-before-after-695.png)](Docs/Images/manga-before-after-695.png)
 
@@ -147,7 +147,9 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 
 支持字体选项的扩展可在「设置 → 漫画翻译」或传统翻译侧栏选择中文对白字体与标点风格。默认隐藏换行、换列处的逗号，行内逗号照常显示。可选择保留原标点，或进一步精简句末标点。
 
-随附字体包括[资源圆体](https://github.com/CyanoHao/Resource-Han-Rounded)、[思源黑体](https://github.com/adobe-fonts/source-han-sans)、[思源宋体](https://github.com/adobe-fonts/source-han-serif)和[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)。自带字体由 Cyano Hao、Adobe、LXGW 与 Klee 项目作者提供，采用 SIL OFL 1.1。版权声明和许可全文随扩展收录在 `ainiee_manga/fonts/`。
+漫画扩展 0.11.0 起，自动匹配会参考同页相近字号的对白选择字重。识别出的泡外手写批注优先选用[小赖字体 Xiaolai](https://github.com/lxgw/kose-font/releases/tag/v3.126)，遇到复杂底色时按字形周围的对比度调整描边。也可在「中文对白字体」中单独选择小赖或霞鹜文楷。使用旧版扩展时，已选的小赖暂用文楷，保留原偏好。
+
+随附字体还包括[资源圆体](https://github.com/CyanoHao/Resource-Han-Rounded)、[思源黑体](https://github.com/adobe-fonts/source-han-sans)、[思源宋体](https://github.com/adobe-fonts/source-han-serif)和[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)。字体由 Cyano Hao、Adobe、LXGW、Nozomi Seto 和 Klee 项目作者提供，采用 SIL OFL 1.1 许可。小赖字体由 LXGW 基于 Nozomi Seto 的濑户字体改造。各字体的版权声明和许可全文随扩展收录在 `ainiee_manga/fonts/`。
 
 支持整卷自动处理的扩展会在「翻译整卷」侧栏提供三种工作流。默认「智能审校」完成后定位到问题页。「全自动」直接提供阅读稿和报告。「专业精修」停在台词稿。可以勾选同一语言方向的其他工程，按选择顺序连续处理，卷号递增，每卷分别限制调用次数。离开工作台后仍由扩展运行，请保持主程序和扩展开启。旧扩展沿用原有流程。
 
