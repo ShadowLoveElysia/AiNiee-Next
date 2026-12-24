@@ -19,13 +19,15 @@ def selections(config):
         "glossary": bool(config.get("prompt_dictionary_switch")),
         "consistency": bool(config.get("translation_consistency_enhancement")),
         "rag": bool(config.get("rag_enabled")),
-        "text_api": config.get("api_settings", {}).get("translate"),
+        "text_api": config.get("api_settings", {}).get("translate") or config.get("target_platform"),
+        "review_api": config.get("api_settings", {}).get("polish"),
         "presets": [
             {
                 "id": key,
                 "name": p.get("name") or key,
                 "model": p["model"],
                 "format": p.get("api_format", ""),
+                "configured": bool(p.get("api_key") or p.get("access_key") or p.get("secret_key")),
             }
             for key, p in config.get("platforms", {}).items()
             if isinstance(p, dict) and p.get("model")

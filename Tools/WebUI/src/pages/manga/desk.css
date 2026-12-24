@@ -337,21 +337,30 @@
 .mg-studio label { display: grid; gap: 6px; font-size: 13px; }
 .mg-studio input { max-width: 92px; }
 .mg-head .mg-studio select { width: 100%; min-width: 0; }
-.mg-language { padding: 16px 20px 22px; display: grid; gap: 14px; min-width: 0; overflow: auto; text-align: start; font-size: 14px; white-space: normal; }
+.mg-language { padding-top: 12px; display: grid; gap: 12px; min-width: 0; text-align: start; font-size: 13px; white-space: normal; }
+.mg-language-mode { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 10px; background: var(--subtle); }
+.mg-language-mode button { padding: 8px 4px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font: inherit; }
+.mg-language-mode button[aria-pressed=true] { background: var(--panel); border-color: var(--border); color: var(--focus); font-weight: 600; }
+.mg-language summary { cursor: pointer; padding-block: 6px; }
+.mg-language details[open] .mg-language-grid { margin-block: 10px; }
+.mg-language .mg-note, .mg-language small { color:var(--muted); line-height:1.55; }
+.mg-language .mg-consent { font-size: 12px; }
+.mg-language .mg-form > .primary-button { width:100%; min-height:38px; }
+.mg-language .mg-language-extra { padding-block: 4px; border-block: 1px solid var(--border); }
 .mg-language .mg-form { padding: 0; max-height: none; overflow: visible; }
 .mg-language .mg-row { flex-wrap: wrap; }
 .mg-language-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); gap: 12px 16px; }
 .mg-language-grid label { display: grid; gap: 6px; font-size: 13px; min-width: 0; }
-.mg-head .mg-language select, .mg-language input:not([type=checkbox]) { width: 100%; min-width: 0; max-width: 100%; }
+.mg-sidebar .mg-language select, .mg-language input:not([type=checkbox]) { width: 100%; min-width: 0; max-width: 100%; }
 .mg-language-checks { display:flex; flex-wrap: wrap; gap: 10px 16px; }
 .mg-language .mg-language-checks label, .mg-language-terms label { display:flex; gap: 6px; align-items:center; font-size:13px; }
 .mg-language .mg-tool, .mg-language small, .mg-language-result { white-space: normal; overflow-wrap:anywhere; }
 .mg-language-result { border-top: 1px solid var(--line); padding-top: 10px; display:grid; gap: 8px; }
-.mg-language-pair { display:grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 12px; align-items: start; padding: 10px; border-radius: 8px; background: var(--subtle); }
+.mg-language-pair { display:grid; grid-template-columns: auto minmax(0,1fr); gap: 12px; align-items: start; padding: 10px; border-radius: 8px; background: var(--subtle); }
 .mg-language-terms { max-height: 255px; overflow: auto; display: grid; gap: 7px; margin: 12px 0; }
 .mg-language-original summary { cursor: pointer; color: var(--focus); }
 .mg-language-original p { white-space: pre-wrap; overflow-wrap:anywhere; }
-@media (max-width:560px) { .mg-language-pair {grid-template-columns:auto 1fr} .mg-language-pair :nth-child(n+3) {grid-column:2} }
+.mg-language-pair :nth-child(n+3) { grid-column: 2; }
 .mg-studio p { margin: 0; line-height: 1.6; white-space: normal; }
 .mg-studio .mg-row, .mg-maintenance { flex-wrap: wrap; gap: 8px; }
 .mg-maintenance .mg-tool { min-height: 34px; }

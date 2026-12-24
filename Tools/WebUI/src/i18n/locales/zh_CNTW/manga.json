@@ -1,4 +1,13 @@
 {
+  "gui.manga.lang.local": "本機優先",
+  "gui.manga.lang.cloud": "雲端進階",
+  "gui.manga.lang.localNote": "辨識、術語檢查和排版在本機完成。翻譯或視覺增強可依需要啟用雲端。",
+  "gui.manga.lang.cloudNote": "沿用主程式的 API 預設，雲端呼叫可能產生費用。",
+  "gui.manga.lang.autoLocal": "自動",
+  "gui.manga.lang.inheritReview": "沿用主程式潤色",
+  "gui.manga.lang.manage": "管理 API 預設",
+  "gui.manga.lang.unavailable": "預設無法使用，請重選",
+  "gui.manga.lang.saveError": "無法儲存，請檢查目錄權限。",
   "gui.manga.studio.title": "分層匯出",
   "gui.manga.studio.format": "匯出內容",
   "gui.manga.studio.package": "完整素材包 · PSD + JSX + PNG",

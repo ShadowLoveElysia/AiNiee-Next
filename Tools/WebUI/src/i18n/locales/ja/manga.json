@@ -1,4 +1,13 @@
 {
+  "gui.manga.lang.local": "ローカル優先",
+  "gui.manga.lang.cloud": "クラウド設定",
+  "gui.manga.lang.localNote": "認識・用語チェック・組版はローカルで行います。翻訳や画像解析にはクラウドを選べます。",
+  "gui.manga.lang.cloudNote": "既存の API プリセットを使用します。クラウド利用は有料の場合があります。",
+  "gui.manga.lang.autoLocal": "自動",
+  "gui.manga.lang.inheritReview": "校正設定を使用",
+  "gui.manga.lang.manage": "API 設定へ",
+  "gui.manga.lang.unavailable": "再選択してください",
+  "gui.manga.lang.saveError": "設定を保存できません。",
   "gui.manga.studio.title": "レイヤー書き出し",
   "gui.manga.studio.format": "出力内容",
   "gui.manga.studio.package": "一式 · PSD + JSX + PNG",

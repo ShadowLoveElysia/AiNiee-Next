@@ -1,4 +1,13 @@
 {
+  "gui.manga.lang.local": "Локально",
+  "gui.manga.lang.cloud": "Облако",
+  "gui.manga.lang.localNote": "Распознавание, проверка терминов и вёрстка выполняются локально. Для перевода и анализа изображений выберите облако.",
+  "gui.manga.lang.cloudNote": "Используются готовые настройки API. Облачные вызовы могут быть платными.",
+  "gui.manga.lang.autoLocal": "Авто",
+  "gui.manga.lang.inheritReview": "Как для редактуры",
+  "gui.manga.lang.manage": "Настройки API",
+  "gui.manga.lang.unavailable": "Выберите другой вариант",
+  "gui.manga.lang.saveError": "Не удалось сохранить настройки.",
   "gui.manga.studio.title": "Экспорт слоёв",
   "gui.manga.studio.format": "Содержимое",
   "gui.manga.studio.package": "Все файлы · PSD + JSX + PNG",

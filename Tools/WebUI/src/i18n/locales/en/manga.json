@@ -1,4 +1,13 @@
 {
+  "gui.manga.lang.local": "Local first",
+  "gui.manga.lang.cloud": "Cloud options",
+  "gui.manga.lang.localNote": "OCR, term checks and typesetting run locally. Use cloud options for translation or vision.",
+  "gui.manga.lang.cloudNote": "Uses your existing API presets. Optional cloud calls may incur charges.",
+  "gui.manga.lang.autoLocal": "Automatic",
+  "gui.manga.lang.inheritReview": "Use host proofreading preset",
+  "gui.manga.lang.manage": "Manage API presets",
+  "gui.manga.lang.unavailable": "Preset unavailable. Choose another.",
+  "gui.manga.lang.saveError": "Could not save preferences. Check folder permissions.",
   "gui.manga.lang.editApi": "Image editing",
   "gui.manga.error.TRANSCRIPT_NOT_FOUND": "Recognize this page before reusing its text.",
   "gui.manga.error.TRANSCRIPT_INVALID": "Saved text no longer matches the page. Recognize it again.",

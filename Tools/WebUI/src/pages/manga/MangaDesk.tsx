@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, ArrowLeftRight, BookPlus, Check, ChevronLeft, ChevronRight, CircleHelp, Download, ImagePlus, Images, Pencil, Play, RefreshCw, SlidersHorizontal, Square, X } from 'lucide-react';
+import { BookOpenText, Pause, ArrowLeftRight, BookPlus, Check, ChevronLeft, ChevronRight, CircleHelp, Download, ImagePlus, Images, Pencil, Play, RefreshCw, SlidersHorizontal, Square, X } from 'lucide-react';
 import { defaultManga, type MangaPreferences } from '../../appearance/preferences';
 import { t } from '../../i18n';
 import type { ApiClient } from '../../api/client';
@@ -90,6 +90,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const [proofing, setProofing] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [request, setRequest] = useState<Submission>();
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [indices, setIndices] = useState<Record<string, number>>({});
   const panel = useRef<HTMLElement>(null);
@@ -219,6 +220,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     if (pin) { pins.remember(submission, pin); setPanelOpen(false); }
   }
   function begin(submission: Submission, configure = false) {
+    setLanguageOpen(false);
     desk.clearError(); setFocus(false);
     if (blocked || importing || conflict || detail?.status === 'outcome_unknown') return;
     const open = () => { setRequest(submission); runtime.retry(); };
@@ -281,7 +283,8 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const pins = usePinnedRuns(api, desk, runtime.data, options, traditional, managed && !choosing && !readOnly);
   const currentRun: Submission | undefined = request ?? (traditional && panelOpen && volume && page && !isBlank && !dirty && !showEditor
     ? { volume, page, action: page.script ? 'replan' : 'run' } : undefined);
-  const side = !choosing && !focus && !readOnly && !running && !conflict && currentRun?.volume.project.id === project?.id
+  const languageSide = languageOpen && !choosing && !focus && !showEditor && !request && managed && !!caps?.language_stages && !readOnly;
+  const side = !languageSide && !choosing && !focus && !readOnly && !running && !conflict && currentRun?.volume.project.id === project?.id
     && (!currentRun?.page || currentRun.page.id === page?.id) && (!dirty || currentRun?.reviewed) ? currentRun : undefined;
   const target = side?.page ? side.action === 'run' ? 'one' : side.action : 'run';
   const hidePanel = () => { if (!request) setPanelOpen(false); close(); };
@@ -290,6 +293,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (focus) setFocus(false);
+        else if (languageSide) setLanguageOpen(false);
         else if (request) close();
         else if (!dirty && showEditor) setProofing(false);
         else setRail(false);
@@ -297,7 +301,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [active, choosing, page, request, projectDialog, showGuide, dirty, focus, showEditor, action, region]);
+  }, [active, choosing, page, request, projectDialog, showGuide, dirty, focus, showEditor, action, region, languageSide]);
   const newProject = <button className="secondary-button" disabled={busy || dirty || mode !== 'full' || !!desk.offline}
     onClick={() => { desk.clearError(); setNewVolume(true); }}><BookPlus size={16} />{m('new')}</button>;
   return <div className={'mg-desk' + (focus && !choosing && page && !running && runtime.connected ? ' mg-focus' : '') + (importer.dragging ? ' is-dragging' : '')} {...importer.drop}>
@@ -318,10 +322,9 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
             else { setProofing(false); setPanelOpen(true); begin({ volume, page, action: page.script ? 'replan' : 'run' }, true); }
           }}><SlidersHorizontal size={14} />{m('panel')}</button>}
         {!choosing && managed && caps?.language_stages && volume && page &&
-          <LanguagePanel direct={!traditional} key={volume.project.id+String(traditional)} active={active} api={api} volume={volume} page={page} desk={desk}
-            options={options} selected={current} disabled={!canSubmit || !!importing || !!request}
-            locate={(p,id)=>{choose(p.id);setFilter('all');setSelected(id||'');setProofing(!!id);}}
-            preview={(p,lines)=>{choose(p.id);setProofing(true);setDraft({page:p,items:lines});setSelected(lines[0]?.item_id||'');}}/>}
+          <button className="mg-tool" aria-pressed={languageSide} disabled={busy || dirty || !!importing}
+            onClick={() => { close(); setFocus(false); setProofing(false); setPanelOpen(false); setLanguageOpen(!languageSide); }}>
+            <BookOpenText size={15}/>{m('lang.title')}</button>}
         {pins.pinned && <button className="mg-tool mg-unpin" disabled={busy}
           onClick={() => { pins.clear(); setPanelOpen(true); }}>{m('unpin')}</button>}
       </div>
@@ -371,7 +374,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     {projectDialog && <ProjectDialog active={active} desk={desk} close={close} created={id => remember(id, newMode)}
       project={projectDialog === 'new' ? undefined : projectDialog}
       disabled={projectDialog === 'new' ? busy || mode !== 'full' || !!desk.offline : !canSubmit} />}
-    {desk.error && !region && !action && !projectDialog && !side && <Feedback message={desk.error} />}
+    {desk.error && !region && !action && !projectDialog && !side && !languageSide && <Feedback message={desk.error} />}
     {regionConflict && <p className="mg-warning" role="alert">{m('region.conflict')}</p>}
     {desk.loadError && <Feedback message={desk.loadError} retry={desk.reload} />}
     {traditional && !choosing && desk.deliveryError && <Feedback message={desk.deliveryError} retry={desk.reload} />}
@@ -408,7 +411,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
           <JobBar desk={desk} job={desk.paused} volume={volume}
             disabled={readOnly || busy || dirty || running || detail?.status === 'outcome_unknown'} act={setAction} />
         </div>}
-        <div className={'mg-main panel' + (rail && !focus ? '' : ' no-rail') + ((showEditor || side) && !focus ? ' is-proofing' : '')}>
+        <div className={'mg-main panel' + (rail && !focus ? '' : ' no-rail') + ((showEditor || side || languageSide) && !focus ? ' is-proofing' : '')}>
           {rail && !focus && <aside className="mg-pages">
             <select aria-label={m('filter')} value={filter} onChange={e => setFilter(e.target.value as Filter)}>
               {['all', 'issues', 'pending', 'done'].map(id => <option key={id} value={id}>{m('filter.' + id)}</option>)}
@@ -481,6 +484,16 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
                 </p>}
             </div> : null}
           </div>
+          {languageSide && <aside className="mg-review mg-sidebar" ref={panel} tabIndex={-1} aria-label={m('lang.title')}>
+            <div className="mg-row mg-sidebar-heading">
+              <BookOpenText size={16}/><h2>{m('lang.title')}</h2>
+              <button className="icon-button" aria-label={m('back')} onClick={()=>setLanguageOpen(false)}><X size={15}/></button>
+            </div>
+            <LanguagePanel direct={!traditional} key={volume.project.id+String(traditional)} active={active} api={api} volume={volume} page={page} desk={desk}
+              options={options} selected={current} disabled={!canSubmit || !!importing}
+              locate={(p,id)=>{setLanguageOpen(false);choose(p.id);setFilter('all');setSelected(id||'');setProofing(!!id);}}
+              preview={(p,lines)=>{setLanguageOpen(false);choose(p.id);setProofing(true);setDraft({page:p,items:lines});setSelected(lines[0]?.item_id||'');}}/>
+          </aside>}
           {side && <aside className="mg-review mg-sidebar" ref={panel} tabIndex={-1} aria-label={m('panel')}>
             <div className="mg-row mg-sidebar-heading">
               <SlidersHorizontal size={16} /><h2>{m(!traditional && !cloud ? 'configure' : side.reviewed ? 'traditional.translateDraft' : target)}</h2>

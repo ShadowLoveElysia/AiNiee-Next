@@ -1,4 +1,13 @@
 {
+  "gui.manga.lang.local": "Local",
+  "gui.manga.lang.cloud": "Nube",
+  "gui.manga.lang.localNote": "El OCR, la verificación de términos y la composición son locales. Activa la nube para traducir o analizar imágenes.",
+  "gui.manga.lang.cloudNote": "Se usan los ajustes de API existentes. Las llamadas en la nube pueden tener coste.",
+  "gui.manga.lang.autoLocal": "Automático",
+  "gui.manga.lang.inheritReview": "Usar el ajuste de revisión",
+  "gui.manga.lang.manage": "Configurar API",
+  "gui.manga.lang.unavailable": "Elige otro ajuste",
+  "gui.manga.lang.saveError": "No se guardaron las preferencias.",
   "gui.manga.studio.title": "Exportar capas",
   "gui.manga.studio.format": "Contenido",
   "gui.manga.studio.package": "Paquete completo · PSD + JSX + PNG",

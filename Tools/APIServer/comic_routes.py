@@ -93,6 +93,49 @@ def _local_session(request: Request):
             raise HTTPException(403, "Expected a same-origin operation")
 
 
+class LanguagePreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    cloud: bool = False
+    stage: Literal["run", "ocr", "translate", "bilingual", "review", "compare", "audit", "fix", "extract", "render"] = "ocr"
+    ocr: Literal["auto", "rapidocr", "hayai", "cloud_ocr", "vision"] = "auto"
+    ocr_api: str | None = Field(default=None, max_length=200)
+    text_api: str | None = Field(default=None, max_length=200)
+    review_api: str | None = Field(default=None, max_length=200)
+    visual_api: str | None = Field(default=None, max_length=200)
+    rules_profile: str | None = Field(default=None, max_length=200)
+    glossary: bool | None = None
+    consistency: bool = True
+    rag: bool | None = None
+    tools: bool | None = None
+    budget: int = Field(default=0, ge=0, le=100000)
+    review: bool = False
+    visual: bool = False
+
+
+@router.get("/runtime/language-preferences")
+def language_preferences(request: Request):
+    _local_session(request)
+    path = runtime.home / "language-preferences.json"
+    try:
+        if not path.is_file():
+            return {}
+        return LanguagePreferences.model_validate(profiles.load_json_file(str(path))).model_dump(exclude_none=True)
+    except (OSError, ValueError):
+        raise _unavailable("MANGA_PREFERENCES", 500) from None
+
+
+@router.put("/runtime/language-preferences")
+def save_language_preferences(request: Request, body: LanguagePreferences):
+    _local_session(request)
+    path = runtime.home / "language-preferences.json"
+    try:
+        with profiles.config_transaction():
+            profiles.atomic_write_json(str(path), body.model_dump(exclude_none=True))
+    except OSError:
+        raise _unavailable("MANGA_PREFERENCES", 500) from None
+    return {"saved": True}
+
+
 class RuntimeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirmed: StrictBool

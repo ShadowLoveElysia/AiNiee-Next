@@ -1,4 +1,13 @@
 {
+  "gui.manga.lang.local": "本地优先",
+  "gui.manga.lang.cloud": "云端进阶",
+  "gui.manga.lang.localNote": "识别、术语检查和排版在本机完成。需要翻译或视觉增强时，可按需开启云端。",
+  "gui.manga.lang.cloudNote": "复用主程序的 API 预设。按需选择云端服务，调用可能产生费用。",
+  "gui.manga.lang.autoLocal": "自动",
+  "gui.manga.lang.inheritReview": "跟随主程序润色",
+  "gui.manga.lang.manage": "前往 API 设置配置预设",
+  "gui.manga.lang.unavailable": "预设不可用，请重新选择",
+  "gui.manga.lang.saveError": "常用选择未保存，请检查配置目录权限。",
   "gui.manga.lang.editApi": "图像编辑",
   "gui.manga.error.TRANSCRIPT_NOT_FOUND": "此页没有可复用原文，请先执行识别。",
   "gui.manga.error.TRANSCRIPT_INVALID": "原稿与当前页面不符，请重新识别。",
