@@ -334,18 +334,16 @@ class TranslationChecker(Base):
         prepared_data: 包含预编译正则或字符串信息的列表
         """
         errs = []
-        for term_item in prepared_data:
-            # 检测原文中是否存在该术语
-            match_found = PromptBuilder.glossary_term_exists(src, term_item["src"])
-
-            # 如果原文中存在术语，则检查译文中是否包含对应的译名
-            if match_found:
-                dst_term = term_item["dst"]
-                if dst_term not in dst:
-                    err_msg = self.tra("术语缺失: {}").format(dst_term)
-                    if err_msg not in errs:
-                        errs.append(err_msg)
+        for term in self.missing_terms(src, dst, prepared_data):
+            message = self.tra("术语缺失: {}").format(term["dst"])
+            if message not in errs:
+                errs.append(message)
         return errs
+
+    @staticmethod
+    def missing_terms(src, dst, prepared_data):
+        return [term for term in prepared_data
+                if term["dst"] not in dst and PromptBuilder.glossary_term_exists(src, term["src"])]
 
     def _prepare_regex_patterns(self, include_exclusion: bool):
         patterns = []

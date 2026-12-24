@@ -25,7 +25,8 @@ export type JobAction = { volume: Volume } & (
   { kind: 'mark'; page: Page; item: Item } | { kind: 'retry' | 'skip' | 'resume'; job: JobDetail }
 );
 
-export function JobDialog({ api, active, action, desk, managed, close }: {
+export function JobDialog({ api, active, action, desk, managed, close, volumeIndex }: {
+  volumeIndex?: number;
   api: ApiClient; active: boolean; action: JobAction; desk: Desk; managed: boolean; close(): void;
 }) {
   const { volume, kind } = action;
@@ -33,9 +34,10 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
   const resolving = kind === 'skip' && !!job?.terminate_requested;
   const text = !resolving && !job?.options?.local_only;
   const ocr = job?.options?.traditional?.ocr;
-  const remote = !resolving && (ocr === 'cloud_ocr' || ocr === 'vision');
-  const images = !resolving && !!job && (!job.options?.traditional || remote);
+  const remote = !resolving && !job?.options?.language?.ocr_api && (ocr === 'cloud_ocr' || ocr === 'vision');
+  const images = !resolving && !!job && (!job.options?.traditional || remote || !!job.options.language?.ocr_api || !!job.options.language?.visual_api);
   const { data, loading, error, retry } = useResource<Options>(api, translationPath, active && text && managed);
+  const preset=data?.presets?.find(p=>p.id===(job?.options?.language?.text_api??volume.language?.language?.text_api));
   const [selected, select] = useState<Endpoint>();
   const endpoint = selected ?? (data && configured(data, 'vision'));
   const [approved, approve] = useState(false);
@@ -44,7 +46,7 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
   const exhausted = job && job.calls >= job.max_calls;
   const actionLabel = m(resolving ? 'region.resolve' : 'live.' + kind + 'Action');
   const disabled = desk.busy || volume.snapshot_cursor !== desk.volume?.snapshot_cursor ||
-    (text && (!approved || (managed && (!data?.text_model || loading || !!error)))) ||
+    (text && (!approved || (managed && ((!data?.text_model && !preset && !job?.options?.language) || loading || !!error)))) ||
     (images && !allowed) || (remote && managed && !endpoint) ||
     (exhausted && (kind === 'retry' || job.error === 'BUDGET_EXHAUSTED' || !desk.caps?.job_control) &&
       kind !== 'skip' && budget <= job.max_calls);
@@ -54,7 +56,7 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
       if (disabled) return;
       const fields = new FormData(e.currentTarget);
       void desk.perform(async () => {
-        if (action.kind === 'mark') await desk.worker.translateMark(volume, action.page, action.item, data?.revision);
+        if (action.kind === 'mark') await desk.worker.translateMark(volume, action.page, action.item, data?.revision, volumeIndex);
         else await desk.worker.recover(volume, action.job, action.kind, budget > action.job.max_calls ? budget : undefined,
           data?.revision, remote && endpoint ? { vision: endpoint.source, vision_url: endpoint.url, model: endpoint.model,
             vision_api_key: endpoint.source === '@input' ? String(fields.get('vision_api_key') ?? '') : undefined } : undefined);
@@ -67,7 +69,7 @@ export function JobDialog({ api, active, action, desk, managed, close }: {
         <><p>{action.job.id} · {m('live.calls', { n: action.job.calls, total: action.job.max_calls })}</p>
           <p className="mg-warning">{m(resolving ? 'region.resolveHint' : 'live.' + kind + 'Hint')}</p></>}
       {managed && text && error && <Feedback message={error} retry={retry} />}
-      {data && <p>{m('textService')} · {data.profile} · {data.text_name} · {data.text_model}</p>}
+      {data && <p>{m('textService')} · {data.profile} · {preset?.name??data.text_name} · {preset?.model??data.text_model}</p>}
       {remote && managed && data && endpoint && <EndpointFields data={data} role="vision" value={endpoint}
         change={v => { select(v); approve(false); allow(false); }} />}
       {exhausted && job && !resolving && <label>{m('maxCalls')}<input type="number" min={job.max_calls} max={100000} required

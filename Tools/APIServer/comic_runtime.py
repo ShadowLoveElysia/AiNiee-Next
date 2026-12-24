@@ -1,12 +1,15 @@
 """On-demand installation and supervision of the optional local manga worker."""
 
 import atexit
+import ast
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
 import queue
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,7 +20,7 @@ from zipfile import BadZipFile, ZipFile
 import requests
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
-from ModuleFolders.Infrastructure.MangaModelCatalog import DEFAULT_PRESET, model_environment
+from ModuleFolders.Infrastructure.MangaModelCatalog import DEFAULT_PRESET, MINIMUM_EXTENSION, model_environment
 from ModuleFolders.Infrastructure.Update.GuiUpdateArchive import iter_member_paths
 from ModuleFolders.Service.TaskRuntime.activities import register_activity
 from ModuleFolders.Service.TaskRuntime.GuiUpdateService import (
@@ -72,7 +75,22 @@ def _inspect(path: Path) -> str:
         if len(versions) != 1 or not {"ainiee_manga/__init__.py", "ainiee_manga/api.py",
                                      "ainiee_manga/cli.py"}.issubset(modules) or archive.testzip():
             raise ValueError("Incomplete module archive")
+        init = ast.parse(archive.read("ainiee_manga/__init__.py"))
+        declared = [node.value.value for node in init.body if isinstance(node, ast.Assign)
+                    and isinstance(node.value, ast.Constant) and any(isinstance(t, ast.Name)
+                    and t.id == "__version__" for t in node.targets)]
+        if declared != versions:
+            raise ValueError("Inconsistent module version")
+        if not compatible(versions[0]) or not {"ainiee_manga/highres.py", "ainiee_manga/layers.py",
+                "ainiee_manga/preview.py", "ainiee_manga/delivery.py", "ainiee_manga/language_session.py",
+                "ainiee_manga/bridge/translator.py", "ainiee_manga/language.py","ainiee_manga/bilingual.py"}.issubset(modules):
+            raise JobFailure("MANGA_VERSION", f"请安装 {MINIMUM_EXTENSION} 或更高版本的漫画扩展。")
         return versions[0]
+
+
+def compatible(version):
+    return (isinstance(version, str) and bool(re.fullmatch(r"\d{1,5}\.\d{1,5}\.\d{1,5}", version))
+            and tuple(map(int, version.split("."))) >= tuple(map(int, MINIMUM_EXTENSION.split("."))))
 
 
 def verified_package(manager):
@@ -83,7 +101,14 @@ def verified_package(manager):
     with path.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != receipt["sha256"]:
             raise JobFailure("MANGA_ARCHIVE", "漫画扩展校验失败，请重新下载。")
-    _inspect(path)
+    try:
+        version = _inspect(path)
+    except JobFailure:
+        raise
+    except (OSError, ValueError, BadZipFile, RuntimeError, SyntaxError):
+        raise JobFailure("MANGA_ARCHIVE", "漫画扩展损坏，请修复。") from None
+    if version != receipt.get("version"):
+        raise JobFailure("MANGA_VERSION", "扩展版本与安装记录不一致，请修复。")
     return path
 
 
@@ -143,6 +168,9 @@ class MangaRuntime:
             running = self._running()
             return {
                 "installed": bool(installed), "version": installed[1].get("version", "") if installed else "",
+                "minimum_version": MINIMUM_EXTENSION,
+                "compatible": bool(installed and compatible(installed[1].get("version"))),
+                "build": installed[1]["sha256"][:12] if installed else "",
                 "external": self.external(), "running": running and bool(self._connection),
                 "preset": self._preset, "device": self._device,
                 "routing": self._routing,
@@ -154,10 +182,76 @@ class MangaRuntime:
         if self.external() or self._running() or self._installing:
             raise JobFailure("MANGA_BUSY", "请先停止运行中的漫画扩展或等待安装完成。")
 
-    def install(self, channel, source, cancel, report):
+    @contextmanager
+    def maintenance(self):
         with self._lock:
             self._ensure_idle()
             self._installing = True
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._installing = False
+
+    def manage_models(self, body, cancel, report):
+        from .comic_models import install
+
+        idle = body.action in {"repair", "remove"} or body.name in {"gpu", "dependencies", "cuda"}
+        with self.maintenance() if idle and body.action != "verify" else nullcontext():
+            return install(self.home, body.name, cancel, report, source=body.source, action=body.action)
+
+    def verify(self):
+        with self._lock:
+            path = verified_package(self)
+            installed = self._installed()
+            if not installed or path != installed[0]:
+                raise JobFailure("MANGA_BUSY", "扩展已变更，请重新校验。")
+            return CommittedResult({"version": installed[1]["version"]})
+
+    def install_local(self, wheel, digest):
+        digest = (digest or "").lower()
+        if not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("本地扩展包需通过 --sha256 指定可信的 SHA-256。")
+        if wheel.suffix.lower() not in {".whl", ".zip"} or not wheel.is_file() or wheel.stat().st_size > _MAX_PACKAGE:
+            raise ValueError("请选择合法的漫画扩展安装包。")
+        with self.maintenance():
+            self.home.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=self.home) as directory:
+                staged = Path(directory) / "local.whl"
+                shutil.copyfile(wheel, staged)
+                with staged.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                        raise JobFailure("MANGA_ARCHIVE", "本地扩展校验失败，原版本已保留。")
+                try:
+                    return self._publish(staged, dict(sha256=digest, source="local", channel="dev"), threading.Event())
+                except JobFailure:
+                    raise
+                except (BadZipFile, ValueError, SyntaxError, RuntimeError) as exc:
+                    raise JobFailure("MANGA_ARCHIVE", "本地扩展格式或版本无效。") from exc
+
+    def _publish(self, path, metadata, cancel):
+        from ModuleFolders.Service.Agent.ExternalAgentWriterLease import _interprocess_lock
+
+        version = _inspect(path)
+        receipt = path.parent / self.receipt.name
+        receipt.write_text(json.dumps({**metadata, "version": version}), encoding="utf-8")
+        with self._lock, _interprocess_lock(self.receipt):
+            if cancel.is_set():
+                raise CancelledJob()
+            previous = self._installed()
+            if previous and previous[1]["sha256"] != metadata["sha256"]:
+                prior = path.parent / "previous.json"
+                prior.write_text(json.dumps(previous[1]), encoding="utf-8")
+                prior.replace(self.home / "previous.json")
+            path.replace(self.home / (metadata["sha256"] + ".zip"))
+            receipt.replace(self.receipt)
+        return CommittedResult({"version": version})
+
+    def install(self, channel, source, cancel, report):
+        with self.maintenance():
+            return self._download(channel, source, cancel, report)
+
+    def _download(self, channel, source, cancel, report):
         try:
             updater = get_gui_update_service()
             prefs = updater.preferences()
@@ -171,24 +265,14 @@ class MangaRuntime:
             with tempfile.TemporaryDirectory(dir=self.home) as directory:
                 stage = Path(directory)
                 path = updater.download_verified(package, source, stage, cancel, report)
-                version = _inspect(path)
                 metadata = {key: package[key] for key in ("sha256", "commit")}
-                metadata.update(version=version, channel=channel, source=source)
-                receipt = stage / self.receipt.name
-                receipt.write_text(json.dumps(metadata), encoding="utf-8")
-                if cancel.is_set():
-                    raise CancelledJob()
-                with self._lock:
-                    path.replace(self.home / (package["sha256"] + ".zip"))
-                    receipt.replace(self.receipt)
-                return CommittedResult({"version": version})
+                return self._publish(path, dict(metadata, channel=channel, source=source), cancel)
+        except (JobFailure, CancelledJob):
+            raise
         except GuiUpdateError as exc:
             raise JobFailure("MANGA_RELEASE", str(exc)) from None
-        except (requests.RequestException, OSError, ValueError, BadZipFile, RuntimeError):
+        except (requests.RequestException, OSError, ValueError, BadZipFile, RuntimeError, SyntaxError):
             raise JobFailure("MANGA_INSTALL", "漫画扩展下载或校验失败，请检查下载源和目录权限。") from None
-        finally:
-            with self._lock:
-                self._installing = False
 
     def matches_profile(self):
         with self._lock:

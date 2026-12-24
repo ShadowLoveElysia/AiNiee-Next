@@ -6,6 +6,7 @@ export interface RequestDiagnosticContext { taskId?: string; stage?: string; blo
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal; timeout?: number;
   diagnostic?: RequestDiagnosticContext;
+  responseType?: 'blob';
   observeErrors?: boolean;
 }
 export interface ApiFailure { error: ApiError; path: string; method: string; context?: RequestDiagnosticContext }
@@ -129,6 +130,7 @@ export class ApiClient {
       response = await this.send(`/api${path}`, init, timeout);
     }
     if (!response.ok) throw await responseError(response);
+    if (options.responseType === 'blob') return await response.blob() as T;
     try { return await response.json() as T; }
     catch { throw new ApiError(t('gui.errors.invalidResponse'), 0, [], 'INVALID_RESPONSE', 'application'); }
   }

@@ -13,6 +13,7 @@ export type Routing = Partial<Record<'vision' | 'edit', { url: string; model: st
 export interface Runtime {
   preset?: MangaPreset; device?: MangaPreferences['device'];
   channel: 'stable' | 'beta' | 'dev'; source: 'github' | 'cnb';
+  compatible?: boolean; minimum_version?: string; build?: string;
   installed: boolean; running: boolean; stopping: boolean; installing: boolean; external: boolean;
   version: string; directory: string; routing?: Routing;
 }
@@ -34,15 +35,15 @@ export function useMangaRuntime(api: ApiClient, active: boolean, preferences: Ma
     return () => window.clearTimeout(timer);
   }, [active, loading, retry, data]);
 
-  async function perform(action: 'install' | 'start' | 'stop') {
+  async function perform(action: 'install' | 'verify' | 'start' | 'stop') {
     if (!data || data.external || busy) return;
     const body = { confirmed: true, channel: data.channel, source: data.source,
       ...(action === 'start' && data.preset && { preset: preferences.preset, device: preferences.device }) };
     setFailure('');
     setPending(true);
     try {
-      if (action === 'install') {
-        await install.start(path + '/install', body);
+      if (action === 'install' || action === 'verify') {
+        await install.start(path + '/' + action, body);
         retry();
       } else {
         setData(await api.request<Runtime>(path + '/' + action, { method: 'POST', body, timeout: 30000 }));
@@ -71,13 +72,15 @@ export function MangaSetup({ runtime, readOnly, api, active, preferences, change
         <span className="mg-album"><Layers size={26} strokeWidth={1.6} /></span>
         <div><h2>{m('runtime.title')}</h2>
           <span className="mg-note">{m(data.stopping ? 'runtime.stopping' : data.installed ? 'runtime.idle' : 'runtime.missing')}
-            {data.version && ' · v' + data.version}</span></div>
+            {data.version && ' · v' + data.version}{data.build && ' · ' + data.build}</span></div>
         <span className="mg-spacer" />
         <button className="icon-button" aria-label={m('runtime.check')} title={m('runtime.check')} disabled={busy || loading} onClick={retry}>
           <RefreshCw size={16} />
         </button>
       </div>
       <p>{m('runtime.hint')}</p>
+      {data.installed && data.compatible === false && <p className="mg-warning">{m('manage.update', { version: data.minimum_version ?? '' })}</p>}
+      {install.result && <p role="status" className="mg-note">{m('manage.checked', { version: install.result.version })}</p>}
       <dl>
         <dt>{m('runtime.source')}</dt><dd>{data.source === 'cnb' ? 'CNB' : 'GitHub'} · {m('runtime.' + data.channel)}</dd>
         <dt>{m('runtime.folder')}</dt><dd>{data.directory}</dd>
@@ -91,10 +94,11 @@ export function MangaSetup({ runtime, readOnly, api, active, preferences, change
         {install.busy && <button className="mg-tool" onClick={install.stop}>{m('cancel')}</button>}
       </div>}
       <div className="mg-row">
+        {data.installed && data.minimum_version && <button className="mg-tool" disabled={disabled} onClick={() => void perform('verify')}>{m('manage.verify')}</button>}
         <button className={data.installed ? 'secondary-button' : 'primary-button'} disabled={disabled} onClick={() => void perform('install')}>
-          <Download size={16} />{m(data.installed ? 'runtime.update' : 'runtime.get')}
+          <Download size={16} />{m(data.installed ? 'manage.reinstall' : 'runtime.get')}
         </button>
-        <button className={data.installed ? 'primary-button' : 'secondary-button'} disabled={disabled || !data.installed} onClick={() => void perform('start')}>
+        <button className={data.installed ? 'primary-button' : 'secondary-button'} disabled={disabled || !data.installed || data.compatible === false} onClick={() => void perform('start')}>
           <Play size={15} />{m('runtime.start')}
         </button>
       </div>

@@ -19,6 +19,8 @@ class LocalTranslator:
             raise ValueError(f"请先在本地模型管理中安装 {model.name}，或指定 --model-root")
         self.rules = digest(["manga-gguf", model.repo, model.revision, model.filename])
         self.engine = None
+        self.glossary=[]
+        self.references=[]
 
     def _open(self, device):
         return GgufTranslator(
@@ -32,6 +34,7 @@ class LocalTranslator:
         context = [
             TranslationContext(it.source_text, it.target_text) for page in previous for it in page.items
         ]
+        context.extend(TranslationContext(row[1],row[2]) for row in self.references[:4])
         items = []
         try:
             if self.engine is None and os.environ.get("AINIEE_MANGA_DEVICE") != "cpu":
@@ -48,7 +51,7 @@ class LocalTranslator:
                         line.source_text,
                         source_lang=project.source_language,
                         target_lang=project.target_language,
-                        context=context[-4:],
+                        context=context[-4:]+[TranslationContext(src,dst) for src,dst,_ in self.glossary if src in line.source_text][:8],
                     )
 
                 try:

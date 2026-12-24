@@ -16,7 +16,7 @@ from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
 from ModuleFolders.Media.modelscope_download import verified
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, CommittedResult, JobFailure
 from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, WEIGHTS, _PYPI, manifest, weight_url
-from . import comic_hayai
+from . import comic_environment as environment, comic_hayai
 
 
 _LOCK = Lock()
@@ -61,7 +61,11 @@ def inventory(home):
                 installed=(home / "runtimes/cuda-1.21.0/onnxruntime").is_dir(),
             )
         )
+    for item in models:
+        item["present"] = _directory(home, item["name"]).exists()
     return dict(models=models, bundles=BUNDLES, resources=catalog["resources"],
+                dependencies=environment.available(home), managed_dependencies=environment.site(home).exists(),
+                full_gpu=(home / "runtimes/cuda-1.21.0/nvidia").is_dir(),
                 default_preset=DEFAULT_PRESET, offline_dir=str(home / "offline"))
 
 
@@ -138,7 +142,10 @@ def transfer(home, url, filename, size, digest, cancel, emit, offline=None):
         if not verified(path, size, digest):
             with requests.Session() as session:
                 session.trust_env = False
-                url = url.replace("https://huggingface.co/", "https://hf-mirror.com/", 1)
+                if _SOURCE.get() == "upstream":
+                    url = url.replace("https://hf-mirror.com/", "https://huggingface.co/", 1)
+                else:
+                    url = url.replace("https://huggingface.co/", "https://hf-mirror.com/", 1)
                 mirror = url.replace(
                     "https://files.pythonhosted.org/", "https://mirrors.cloud.tencent.com/pypi/"
                 )
@@ -158,7 +165,35 @@ def transfer(home, url, filename, size, digest, cancel, emit, offline=None):
     return path
 
 
-def _probe(path):
+def _directory(home, key):
+    if key in WEIGHTS:
+        return home / "models" / key / WEIGHTS[key].sha256
+    if key == "hayai":
+        return home / "hayai/v2.7-int8"
+    if key in ("cuda", "gpu"):
+        return home / "runtimes/cuda-1.21.0"
+    if key == "dependencies":
+        return environment.site(home)
+    raise JobFailure("MANGA_MODEL", "Unknown component")
+
+
+def _remove(home, key):
+    folder = _directory(home, key)
+    environment.guard(home, folder)
+    if key in WEIGHTS:
+        receipt = folder.parent / "active.json"
+        environment.guard(home, receipt)
+        if receipt.exists() and receipt.read_bytes() == _receipt(WEIGHTS[key]):
+            receipt.unlink()
+    if folder.exists():
+        shutil.rmtree(folder)
+
+
+def _probe(home, path, cancel):
+    code = """
+import sys
+sys.path.insert(0,sys.argv[1])
+def verify(path):
     import numpy as np
     import onnxruntime as ort
 
@@ -173,18 +208,26 @@ def _probe(path):
         raise ValueError("Model inference returned invalid values")
 
 
-def _activate(home, key, cancel, report, offline, check):
+verify(sys.argv[2])
+"""
+    environment.run([sys.executable,"-I","-B","-c",code,str(environment.site(home)),str(path)], cancel,
+                    "ONNX 模型自检失败，请检查模型及基础依赖。")
+
+
+def _activate(home, key, cancel, report, offline, check, repair):
     w = WEIGHTS[key]
     root = home / "models" / key
     folder = root / w.sha256
     path = folder / w.name
     if any(p.is_symlink() or p.is_junction() for p in (root.parent, root, folder, path)):
         raise ValueError("Unsafe model path")
-    if check or path.exists():
+    if check or (path.exists() and not repair):
         if not verified(path, w.size, w.sha256):
             raise ValueError("Model not installed or damaged")
-        _probe(path)
+        _probe(home, path, cancel)
         if check:
+            if (root / "active.json").read_bytes() != _receipt(w):
+                raise ValueError("Model is not active")
             return
     else:
         root.mkdir(parents=True, exist_ok=True)
@@ -192,17 +235,13 @@ def _activate(home, key, cancel, report, offline, check):
         part = transfer(home, url, w.name, w.size, w.sha256, cancel, report, offline)
         if cancel.is_set():
             raise CancelledJob()
-        with tempfile.TemporaryDirectory(dir=root) as temp:
-            stage = Path(temp) / w.sha256
+        with environment.replacement(home, folder, cancel) as stage:
             stage.mkdir()
             shutil.copyfile(part, stage / w.name)
             if not verified(stage / w.name, w.size, w.sha256):
                 raise ValueError("Model changed during installation")
             report({"stage": "verifying", "message": key})
-            _probe(stage / w.name)
-            if cancel.is_set():
-                raise CancelledJob()
-            stage.rename(folder)
+            _probe(home, stage / w.name, cancel)
         if not offline:
             part.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=root) as temp:
@@ -211,7 +250,7 @@ def _activate(home, key, cancel, report, offline, check):
         current.replace(root / "active.json")
 
 
-def install(home, name, cancel, report, *, offline=None, check=False, source="mirror"):
+def install(home, name, cancel, report, *, offline=None, check=False, source="mirror", action="install"):
     from ModuleFolders.Service.Agent.ExternalAgentWriterLease import _interprocess_lock
 
     if source == "offline":
@@ -219,42 +258,61 @@ def install(home, name, cancel, report, *, offline=None, check=False, source="mi
     token = _SOURCE.set(source)
     try:
         with _interprocess_lock(home / "models"):
-            return _install(home, name, cancel, report, offline=offline, check=check)
+            return _install(home, name, cancel, report, offline=offline, action="verify" if check else action)
     finally:
         _SOURCE.reset(token)
 
 
-def _install(home, name, cancel, report, *, offline=None, check=False):
-    if name not in {*BUNDLES, *WEIGHTS, "hayai", "cuda"}:
+def _install(home, name, cancel, report, *, offline=None, action="install"):
+    if action not in ("install", "verify", "repair", "remove") or (action == "remove" and name in BUNDLES):
+        raise JobFailure("MANGA_MODEL", "Choose one managed component")
+    check, repair = action == "verify", action == "repair"
+    if name not in {*BUNDLES, *WEIGHTS, "hayai", "cuda", "dependencies", "gpu"}:
         raise JobFailure("MANGA_MODEL", "Unknown model")
     if not _LOCK.acquire(blocking=False):
         raise JobFailure("MANGA_BUSY", "A model operation is already running")
     try:
         home.mkdir(parents=True, exist_ok=True)
         keys = BUNDLES.get(name, (name,))
+        for key in (*keys, "dependencies"):
+            environment.guard(home, _directory(home, key))
+        if cancel.is_set():
+            raise CancelledJob()
+        if action == "remove":
+            _remove(home, name)
+            return CommittedResult({"models": [name], "action": action})
+        if name == "dependencies":
+            if check:
+                environment.verify(home, cancel)
+            else:
+                environment.prepare(home, cancel, report, _SOURCE.get(), offline)
+            return CommittedResult({"models": [name], "action": action})
         required = sum(
-            m["size"] for m in inventory(home)["models"] if m["name"] in keys and not m["installed"]
+            m["size"] for m in inventory(home)["models"] if m["name"] in keys and (repair or not m["installed"])
         )
         if name in BUNDLES:
-            from importlib.util import find_spec
-
-            if any(find_spec(lib) is None for lib in ("numpy", "cv2", "rapidocr_onnxruntime", "onnxruntime")):
-                raise JobFailure("OCR_MISSING", "请先修复主程序的 RapidOCR 依赖。")
+            try:
+                environment.verify(home, cancel)
+            except JobFailure:
+                if check:
+                    raise
+                environment.prepare(home, cancel, report, _SOURCE.get(), offline)
         if not check and shutil.disk_usage(home).free < 2 * required:
             raise JobFailure("MANGA_DISK", "Not enough space to stage models")
         for key in keys:
             if cancel.is_set():
                 raise CancelledJob()
-            if key == "cuda":
+            report({"stage": action, "message": key, "completed": 0, "total": None})
+            if key in ("cuda", "gpu"):
                 from .comic_cuda import prepare
 
-                prepare(home, cancel, report, offline, check)
+                prepare(home, cancel, report, offline, check, repair=repair, full=key == "gpu", source=_SOURCE.get())
                 continue
             if key == "hayai":
-                if check or comic_hayai.present(home):
+                if check or (not repair and comic_hayai.present(home)):
                     comic_hayai.verify(home)
                 else:
-                    comic_hayai.install(home, cancel, report, offline=offline, managed=True)
+                    comic_hayai.install(home, cancel, report, offline=offline, managed=True, repair=repair)
                 continue
             _activate(
                 home,
@@ -270,8 +328,9 @@ def _install(home, name, cancel, report, *, offline=None, check=False):
                 ),
                 offline,
                 check,
+                repair,
             )
-        result = {"models": list(keys)}
+        result = {"models": list(keys), "action": action}
         if name == "hayai":
             result["version"] = "2.7-int8"
         return CommittedResult(result)
@@ -285,7 +344,6 @@ def _install(home, name, cancel, report, *, offline=None, check=False):
 
 def hardware(home):
     from ModuleFolders.Media.compute import detect_adapters
-    from importlib.util import find_spec
     import platform
     import psutil
 
@@ -301,10 +359,7 @@ def hardware(home):
         total_memory=memory.total,
         recommended=recommend,
         cuda_candidate=any(a.get("vendor") == "nvidia" for a in adapters),
-        dependencies={
-            n: find_spec(n) is not None
-            for n in ("numpy", "cv2", "rapidocr_onnxruntime", "onnxruntime", "tokenizers")
-        },
+        dependencies=environment.available(home),
     )
 
 
@@ -328,6 +383,7 @@ def manage(args, runtime, cancel):
             offline=args.offline,
             check=args.action == "verify",
             source=args.source,
+            action=args.action,
         )
         print(json.dumps(result.value))
     return 0

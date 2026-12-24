@@ -30,10 +30,10 @@ _IMAGE_LIMIT = 64 * 1024**2
 _ROUTES = {
     "GET": re.compile(
         rf"health|capabilities|bootstrap|events|assets/{_ID}/(?:working|thumbnail)|"
-        rf"{_PROJECT}/(?:bootstrap|events|export\.cbz|jobs/{_ID}(?:/report|/reading\.cbz)?)"
+        rf"{_PROJECT}/(?:bootstrap|events|language|pages/{_ID}/transcript|export\.cbz|jobs/{_ID}(?:/report|/reading\.cbz|/original/{_ID})?)"
     ),
     "POST": re.compile(
-        rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs:resume|jobs/{_ID}:(?:cancel|pause|terminate))|"
+        rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs:resume|jobs/{_ID}/apply/{_ID}|jobs/{_ID}:(?:cancel|pause|terminate))|"
         rf"{_PAGE}/(?:candidates(?::accept)?|ocr|region-ocr|preview|compose|detect|mask|inpaint)"
     ),
     "PUT": re.compile(rf"{_PAGE}/script"),
@@ -144,9 +144,10 @@ class HayaiInstall(BaseModel):
 
 
 class ModelInstall(HayaiInstall):
+    action: Literal["install", "verify", "repair", "remove"] = "install"
     source: Literal["upstream", "mirror", "offline"] = "mirror"
     name: Literal[
-        "light", "recommended", "quality", "highres", "hayai", "ctd", "bubble-seg", "lama", "cuda", "koharu_layout_highres"
+        "light", "recommended", "quality", "highres", "hayai", "ctd", "bubble-seg", "lama", "cuda", "koharu_layout_highres", "dependencies", "gpu"
     ]
 
 
@@ -160,6 +161,7 @@ def model_inventory(request: Request):
         "active_preset": state["preset"] if state["running"] else None,
         "active_device": state["device"] if state["running"] else None,
         "external": state["external"],
+        "running": state["running"],
     }
 
 
@@ -173,13 +175,12 @@ def model_hardware(request: Request):
 
 @router.post("/runtime/models")
 def install_models(request: Request, body: ModelInstall):
-    from .comic_models import install
     _local_session(request)
     if not body.confirmed or runtime.external():
         raise HTTPException(403, "Local installation requires confirmation")
     try:
         return get_job_manager().start(
-            "manga_models", lambda cancel, report: install(runtime.home, body.name, cancel, report, source=body.source),
+            "manga_models", lambda cancel, report: runtime.manage_models(body, cancel, report),
             with_progress=True,
         )
     except JobConflict:
@@ -202,11 +203,13 @@ def install_hayai(request: Request, body: HayaiInstall):
 
 
 @router.post("/runtime/{action}")
-def runtime_action(request: Request, action: Literal["install", "start", "stop"], body: RuntimeRequest):
+def runtime_action(request: Request, action: Literal["install", "verify", "start", "stop"], body: RuntimeRequest):
     _local_session(request)
     if not body.confirmed:
         raise HTTPException(403, "Confirmation required")
     try:
+        if action == "verify":
+            return get_job_manager().start("manga_verify", lambda cancel: runtime.verify())
         if action == "install":
             return get_job_manager().start(
                 "manga_install", lambda cancel, report: runtime.install(body.channel, body.source, cancel, report),
@@ -261,19 +264,30 @@ def _prepare_job(content: bytes) -> bytes:
         body = json.loads(content)
     except (ValueError, RecursionError):
         raise HTTPException(422, "Invalid job request") from None
-    if not isinstance(body, dict) or "vision_service" in body:
+    if not isinstance(body, dict) or "vision_service" in body or "visual_service" in body:
         raise HTTPException(422, "Invalid job request")
-    if body.get("traditional") is None or body.get("allow_cloud") is not True:
+    plan=body.get("language") or {}
+    if not isinstance(plan,dict) or (body.get("traditional") is not None and not isinstance(body["traditional"],dict)):
+        raise HTTPException(422,"Invalid language plan")
+    if body.get("allow_cloud") is not True or (body.get("traditional") is None and not plan):
         return content
     try:
         settings = ImageSettings(runtime.status())
     except (JobFailure, OSError, ValueError):
         raise _unavailable("MANGA_PROVIDER", 409) from None
-    if not settings.options["text_model"] or body.pop("text_revision", None) != settings.revision:
+    stage=plan.get("stage","run")
+    requires_text=stage not in ("bilingual","review","ocr","audit","render")
+    if (requires_text and not (plan.get("text_api") or settings.options["text_model"])) or body.pop("text_revision", None) != settings.revision:
         raise _unavailable("MANGA_PROVIDER", 409)
     if body.get("allow_images") is True:
         try:
-            body["vision_service"] = settings.recognition(VisionSetup.model_validate(body.pop("vision", None)))
+            if plan.get("visual_api"):
+                body["visual_service"]=settings.vision_preset(plan["visual_api"])
+            if plan.get("ocr_api") and (not body.get("traditional") or body["traditional"].get("ocr") in ("vision","cloud_ocr")):
+                body["vision_service"]=settings.vision_preset(plan["ocr_api"])
+                body.pop("vision",None)
+            elif body.get("traditional") and (not body.get("visual_service") or body.get("vision")):
+                body["vision_service"] = settings.recognition(VisionSetup.model_validate(body.pop("vision", None)))
         except JobFailure as exc:
             raise _unavailable(exc.code, 409) from None
         except ValueError:

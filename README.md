@@ -168,7 +168,61 @@ GUI／新 WebUI 的“设置 → 关于”提供项目地址、当前版本、�
 
 **HighRes** 是来自 [Koharu](https://github.com/koharu-rs/koharu) 的高分辨率漫画版面检测模型。[ONNX 权重](https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx) 约 175 MB，采用 Apache-2.0。单模型标识仍为 `koharu_layout_highres`。
 
+#### 漫画语言工作台
+
+配套扩展 0.10.0 起，打开工程后进入“语言工作台”。选择当前页、指定文字框或整卷。OCR、文本翻译、文本审校和异常译图视觉复核分别使用 API 预设。更换预设不会写回全局 Profile。图像服务要求兼容 Chat Completions 图片输入。视觉双语还要求 JSON 输出。图像编辑沿用原先配置的一键直出接口。
+
+- 先执行“仅识别原文”，在“原稿与结果”中检查。已有人工稿优先于识别记录。选择“复用原稿翻译”时，只提交已保存原文、相关上下文和规则，不会重跑识别或上传图片。没有原文的页会标出。要重新看图时，明确选择重新识别或视觉双语。
+- “视觉识别并翻译”对每页发起双语请求，校验阅读顺序、原文、译文和坐标，保存原文后按规则检查译文并本地排版。重试、独立审校和视觉复核可能增加调用。结果存疑时请检查原文和定位。与云端图像编辑分开授权。
+- “生成对比译稿”和“生成审校候选”保留现稿，按框选中后才采纳。直接重译、术语修复和自动审校会更新未锁定的稿件。采用新稿后请重新合成。已有锁定项保留原译文和排版。术语检查不会自动采取模型建议。
+- 选择规则档案和卷号后，主程序按卷解析术语和人物设置。RAG 可选用主程序的关键词检索。开启一致性增强前请确认 API 支持 OpenAI 工具调用。系列名称留空时仅使用本工程。填写后可引用同目录、同系列、相同规则档案及语言对、较早卷的已采纳台词，所选翻译或审校服务可能收到这些参考。提取候选按页处理，按卷汇总，预览并确认后才合并入规则档案。
+- 费用按手动填写的单次阶段参考价估算，不是供应商账单。一次文本阶段可能由多次分块请求组成。未填单价的阶段不估算。纯本地识别和命中缓存不消耗新的模型预算。
+
+TUI 选择“漫画语言工作台”。主程序 CLI 可用下列命令。命令中的预设 ID、工程路径、卷号和调用上限请按实际情况替换。带 `--allow-cloud` 或 `--allow-images` 的命令会授权相应任务产生外部调用及费用，示例不会自动运行。
+
+```bash
+uv run ainiee_cli.py manga presets
+uv run ainiee_cli.py manga run INPUT --stage ocr --ocr vision --ocr-api OCR_ID --allow-cloud --allow-images --max-calls 100
+uv run ainiee_cli.py manga run BOOK.amproj --stage translate --text-api TRANSLATE_ID --volume-index 14 --rules-profile RULES --glossary --series SERIES --rag --allow-cloud --max-calls 150
+uv run ainiee_cli.py manga run BOOK.amproj --stage review --review-api REVIEW_ID --allow-cloud --max-calls 150
+uv run ainiee_cli.py manga run BOOK.amproj --stage compare --text-api OTHER_ID --allow-cloud --max-calls 150
+uv run ainiee_cli.py manga run BOOK.amproj --stage bilingual --ocr-api VISION_ID --allow-cloud --allow-images --max-calls 150
+uv run ainiee_cli.py manga run BOOK.amproj --stage audit --rules-profile RULES --volume-index 14 --glossary
+uv run ainiee_cli.py manga run BOOK.amproj --stage fix --text-api TRANSLATE_ID --allow-cloud --max-calls 100
+uv run ainiee_cli.py manga run BOOK.amproj --stage render
+uv run ainiee_cli.py manga run BOOK.amproj --stage extract --text-api TRANSLATE_ID --allow-cloud --max-calls 100
+uv run ainiee_cli.py manga results BOOK.amproj JOB_ID -o report.json
+uv run ainiee_cli.py manga merge BOOK.amproj JOB_ID --rules-profile RULES
+```
+
+`--stage run` 保持原有整卷交付流程。可用 `--auto-review --review-api ID` 追加文本审校，用 `--visual-api ID --allow-images` 选择视觉复核，用 `--tools` 选择工具调用记忆。批量任务用 `batch` 配合 `--volume-index` 指定起始卷。文字阶段可用 `--page-id ID` 和重复的 `--item ID` 限定范围。按需使用 `--estimate text=0.02` 等设置阶段单价。续跑沿用原预设，切换模型应对既有工程创建新任务。
+
+`original BOOK.amproj PAGE_ID -o original.json` 导出原稿。`apply BOOK.amproj JOB_ID PAGE_ID --item ID --yes` 采纳对比或审校候选，省略文字框 ID 即采纳该页全部可变更项。`results` 加 `--rules` 可导出规则候选。检查候选后，给 `merge` 追加 `--confirm 预览签名` 才会写入指定规则档案。输出文件含工程内容，请保存在私密目录。
+
+#### 分层导出与 Photoshop
+
+漫画扩展 0.9.0 起，传统任务会保存每框透明文字图层。在工作台选择“分层导出”，可选当前页、指定页码或整卷。当前页使用选中的已保存候选，批量优先采用定稿，其余页用最近的有效候选。操作不会替你采纳译图。旧候选需要在传统模式重新保存并合成。云端一键直出的图片没有独立的清字底图，需先在传统模式重新合成。请使用 0.9.0 及以上扩展编辑带文字图层的工程。
+
+- `Layers.psd` 包含隐藏的原图 Original、清字底图 Clean、默认可见的逐框栅格组 Ink 和默认隐藏的 Editable text 文字组。修改文字时请隐藏 Ink，显示 Editable text。PS 提示更新文字图层时可更新。PSD 竖排按列分为可编辑文字层。
+- 解压完整文件夹，在 Photoshop 里通过“文件 → 脚本 → 浏览”运行对应页的 `Edit.jsx`。脚本从同目录的 `clean.png` 建立新文档，每框创建一个原生横排或竖排文字层，不会自动保存。字体缺失时可能替换字体，字距、描边和断行可能与 Ink 不同。仅运行可信来源的脚本。
+- PNG 包含原图、清字底图、合成图、每框透明图块和 `layout.json` 坐标。PSD 单边最多 30000 像素、单页最多 3200 万像素。大卷可按页段分批下载。导出包可能含原稿及译文，请妥善保存。
+
+#### 命令行与工作台互通
+
+运行 `uv run ainiee_cli.py manga`，整卷和批量都可以选择一键直出或传统翻译。命令行可用 `--engine direct` 或 `--engine traditional`，未指定时保留传统模式。云端图像处理需同时明确授权图像、云端和每卷预算。下列示例仅做本地预演。
+
+```bash
+uv run ainiee_cli.py manga run INPUT --engine direct --dry-run
+uv run ainiee_cli.py manga batch INPUT --engine traditional --dry-run
+```
+
+正式云端直出使用 `--allow-cloud --allow-images --max-calls N --use-profile-images`，沿用工作台保存的漫画视觉与编辑接口。也可使用环境变量和 `--vision-model`。传统翻译用本地 OCR 时只需文本授权和预算，也支持 `--local-model`。终端完成后交付阅读版 CBZ 和报告，保留可继续编辑的工程。新建工程在工作台工程目录，刷新即可打开。外部工程可执行 `uv run ainiee_cli.py manga import-project PATH.amproj` 导入快照，遇到相同工程 ID 时不会覆盖。只导入可信工程。
+
 #### 选择运行预设与下载模型
+
+在「设置 → 漫画翻译 → 本地模型」选择预设、单个模型、基础依赖或 GPU 环境，可下载安装、校验、修复，或移除单个托管组件。基础依赖会先检查主程序环境，缺失时整套预设安装可自动补齐。单独修复基础依赖会创建隔离的 OCR 环境。GPU 环境另装 NVIDIA 用户态运行库和 ONNX Runtime GPU，需要已有兼容驱动。修复和移除前请停用漫画扩展。请在扩展安装页校验包，或使用“更新或修复扩展”。版本号旁显示归档校验值前 12 位。
+
+Windows 运行 `Windows comic prepare.bat`，Linux 和 macOS 运行 `bash "Unix comic prepare.sh"`。两个脚本均复用 `manga prepare [light|recommended|quality|highres] [--gpu] [--repair]`。默认准备均衡预设，已有兼容扩展通过校验后可复用。首次安装需要所选发布通道包含对应版本的扩展。已有可信本地构建时，使用 `uv run ainiee_cli.py manga install --wheel 扩展包路径 --sha256 校验值`，校验值应来自可信构建方。安装成功后原归档会保留，扩展目录的 `previous.json` 记录上一版。使用旧版程序回退前请先备份工程，旧版不能读取写有新图层的工程。
 
 打开「设置 → 漫画翻译 → 本地模型」，选择预设和推理设备，下载缺少的组件，再启用漫画扩展。已在运行时，等任务结束后停用并重新启用。识别方式选自动，优先使用可用的 Hayai，缺少时用 RapidOCR。未下载的组件不会自动安装。侧栏和总设置共用本机偏好。勾选「固定启动表单」并首次确认后，本次工程会话中再次点击同一翻译操作可直接提交并产生费用。单页、整卷和重译分别固定，可随时取消固定。
 

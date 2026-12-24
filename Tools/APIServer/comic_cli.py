@@ -9,9 +9,17 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
-from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, model_environment
+from ModuleFolders.Infrastructure.MangaModelCatalog import (
+    BUNDLES,
+    DEFAULT_PRESET,
+    model_environment,
+)
 
 from .comic_runtime import runtime, verified_package
+from . import comic_language_cli as language_cli
+from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import (
+    ConfigConflictError,
+)
 from .comic_worker import unpack_worker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,44 +29,109 @@ def parser():
     cli = argparse.ArgumentParser(prog="ainiee manga")
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor")
+    language_cli.add_commands(commands)
+    prepare = commands.add_parser("prepare", help="安装并验证扩展、基础环境和模型组合")
+    prepare.add_argument(
+        "preset", choices=tuple(BUNDLES), default=DEFAULT_PRESET, nargs="?"
+    )
+    prepare.add_argument("--gpu", action="store_true")
+    prepare.add_argument("--repair", action="store_true")
+    register = commands.add_parser(
+        "import-project", help="将外部 .amproj 安全复制到工作台"
+    )
+    register.add_argument("project", type=Path)
     for command in ("layout", "blend"):
-        commands.add_parser(command, add_help=False).add_argument("arguments", nargs=argparse.REMAINDER)
-    commands.add_parser("install", help="install the verified extension from the selected release channel")
+        commands.add_parser(command, add_help=False).add_argument(
+            "arguments", nargs=argparse.REMAINDER
+        )
+    installation = commands.add_parser(
+        "install",
+        help="install a verified extension from the release channel or a trusted local build",
+    )
+    installation.add_argument("--wheel", type=Path)
+    installation.add_argument("--sha256")
     models = commands.add_parser("models")
-    models.add_argument("action", choices=["list", "install", "verify"])
+    models.add_argument(
+        "action", choices=["list", "install", "verify", "repair", "remove"]
+    )
     models.add_argument("name", nargs="?")
+    models.add_argument(
+        "--yes", action="store_true", help="confirm removing a managed component"
+    )
     models.add_argument("--offline", type=Path)
     models.add_argument("--source", choices=["upstream", "mirror"], default="mirror")
-    for name in ("run", "batch", "resume", "report", "status", "cancel", "pause", "terminate"):
+    for name in (
+        "run",
+        "batch",
+        "resume",
+        "report",
+        "status",
+        "cancel",
+        "pause",
+        "terminate",
+    ):
         p = commands.add_parser(name)
         p.add_argument("--json", action="store_true")
         if name in {"run", "batch"}:
+            language_cli.add_flags(p)
             p.add_argument("input", type=Path)
             p.add_argument("-s", "--source", default="auto")
             p.add_argument("-t", "--target", default="Chinese")
             p.add_argument("--resume", action="store_true")
-            p.add_argument("--ocr", choices=["rapidocr", "hayai", "cloud_ocr", "vision"])
-            p.add_argument("--engine", choices=["traditional", "direct"], default="traditional")
+            p.add_argument(
+                "--ocr", choices=["rapidocr", "hayai", "cloud_ocr", "vision"]
+            )
+            p.add_argument(
+                "--engine", choices=["traditional", "direct"], default="traditional"
+            )
             p.add_argument("--vision-model")
-            p.add_argument("--direction", choices=["auto", "vertical", "horizontal"], default="auto")
-            p.add_argument("--no-auto-repair", action="store_true", help="关闭传统漫画的本地自动修复")
+            p.add_argument(
+                "--direction",
+                choices=["auto", "vertical", "horizontal"],
+                default="auto",
+            )
+            p.add_argument(
+                "--no-auto-repair",
+                action="store_true",
+                help="关闭传统漫画的本地自动修复",
+            )
             p.add_argument("--dry-run", action="store_true")
-            p.add_argument("--local-model", choices=["index-q4", "hymt-q4", "index-q6", "hymt-q6"])
+            p.add_argument(
+                "--local-model", choices=["index-q4", "hymt-q4", "index-q6", "hymt-q6"]
+            )
             p.add_argument("--model-root", type=Path)
         else:
             p.add_argument("--project", type=Path)
             p.add_argument("job_id", nargs="?" if name == "status" else None)
         if name in {"run", "batch", "resume"}:
-            p.add_argument("-o", "--output", type=Path, help="parent directory for new delivery folders")
+            p.add_argument(
+                "-o",
+                "--output",
+                type=Path,
+                help="parent directory for new delivery folders",
+            )
             p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
             p.add_argument("--preset", choices=tuple(BUNDLES), default=DEFAULT_PRESET)
             p.add_argument(
-                "--allow-cloud", action="store_true", help="authorize sending text to the active API"
+                "--allow-cloud",
+                action="store_true",
+                help="authorize sending text to the active API",
             )
             p.add_argument(
-                "--allow-images", action="store_true", help="also authorize the selected image services"
+                "--allow-images",
+                action="store_true",
+                help="also authorize the selected image services",
             )
-            p.add_argument("--max-calls", type=int, help="stage budget per volume, including retries")
+            p.add_argument(
+                "--use-profile-images",
+                action="store_true",
+                help="使用当前漫画设置中已保存的视觉和图像编辑接口",
+            )
+            p.add_argument(
+                "--max-calls",
+                type=int,
+                help="stage budget per volume, including retries",
+            )
             if name == "resume":
                 p.add_argument("--retry-unknown", action="store_true")
                 p.add_argument("--model-root", type=Path)
@@ -73,11 +146,51 @@ def _extension(device, preset=DEFAULT_PRESET):
         os.environ["AINIEE_MANGA_MANAGED_ROOT"] = str(ROOT)
         sys.path.insert(0, directory)
         try:
-            if not (Path(directory) / "ainiee_manga/delivery.py").is_file():
-                raise ValueError("需要 0.6.0 或更高版本漫画扩展，请在工作台更新。")
             yield
         finally:
             sys.path.remove(directory)
+
+
+@contextmanager
+def _image_routes(args):
+    if (
+        getattr(args, "ocr_api", None)
+        and getattr(args, "use_profile_images", False)
+        and getattr(args, "engine", None) != "direct"
+    ):
+        raise ValueError("请在 OCR 预设与已保存的图像设置中选择一种。")
+    if not getattr(args, "use_profile_images", False) or getattr(
+        args, "dry_run", False
+    ):
+        yield
+        return
+    if not args.allow_cloud or not args.allow_images:
+        raise ValueError("读取漫画图像接口需同时指定 --allow-cloud 和 --allow-images。")
+    from .comic_settings import ImageSettings
+
+    recognition_only = getattr(args, "engine", None) == "traditional"
+    if recognition_only and args.ocr not in ("cloud_ocr", "vision"):
+        raise ValueError("本地 OCR 不需要图像接口。")
+    try:
+        values = ImageSettings().terminal_routes(recognition_only=recognition_only)
+    except ValueError:
+        raise ValueError("请先在工作台保存有效的漫画图像接口设置。") from None
+    if (
+        getattr(args, "vision_model", None)
+        and args.vision_model != values["AINIEE_MANGA_VISION_MODEL"]
+    ):
+        raise ValueError("视觉模型与已保存的漫画配置不一致。")
+    args.vision_model = values["AINIEE_MANGA_VISION_MODEL"]
+    before = {name: os.environ.get(name) for name in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for name, old in before.items():
+            if old is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = old
 
 
 def _existing(selected=None, job_id=None):
@@ -111,17 +224,27 @@ def _project(args, source, *, temporary=None):
         raise ValueError("不支持链接目录")
     if source.suffix.lower() == ".amproj":
         return ProjectStore(source), False
-    key = hashlib.sha256(json.dumps([str(source.resolve()), args.source, args.target]).encode()).hexdigest()
+    key = hashlib.sha256(
+        json.dumps([str(source.resolve()), args.source, args.target]).encode()
+    ).hexdigest()
     folder = (temporary or runtime.data) / f"cli_{key}.amproj"
     if folder.exists():
-        if args.resume:
+        if args.resume or getattr(args, "stage", "run") in {
+            "translate",
+            "compare",
+            "review",
+            "audit",
+            "fix",
+            "extract",
+            "render",
+        }:
             project = ProjectStore(folder)
             from ainiee_manga.ingest import matches_volume
 
             if not matches_volume(project, source):
                 raise ValueError("原始文件发生变化，请移除 --resume 并创建新工程。")
             return project, True
-        folder = runtime.data / f"{identifier('volume')}.amproj"
+        folder = (temporary or runtime.data) / f"{identifier('volume')}.amproj"
     _new_project(
         argparse.Namespace(
             source=source,
@@ -140,15 +263,27 @@ def _options(args, project, previous):
 
     if previous:
         opts = previous.options
-        if getattr(args, "ocr", None) and (not opts.traditional or opts.traditional.ocr != args.ocr):
+        plan = opts.language
+        volume = opts.volume_index
+        if getattr(args, "ocr", None) and (
+            not opts.traditional or opts.traditional.ocr != args.ocr
+        ):
             raise ValueError("续跑必须使用原任务的识别方式。")
-        if getattr(args, "vision_model", None) and opts.vision_model != args.vision_model:
+        if (
+            not (plan and plan.ocr_api)
+            and getattr(args, "vision_model", None)
+            and opts.vision_model != args.vision_model
+        ):
             raise ValueError("续跑必须使用原视觉模型。")
         if getattr(args, "local_model", None) and opts.local_model != args.local_model:
             raise ValueError("续跑必须使用原本地模型。")
-        if hasattr(args, "engine") and (args.engine == "traditional") != bool(opts.traditional):
+        if hasattr(args, "engine") and (args.engine == "traditional") != bool(
+            opts.traditional
+        ):
             raise ValueError("续跑必须使用原任务的翻译方式。")
-        if (not opts.traditional or opts.traditional.sends_images) and not args.allow_images:
+        if (
+            not opts.traditional or opts.traditional.sends_images
+        ) and not args.allow_images:
             raise ValueError("恢复图片任务需要 --allow-images")
         cmd = ["resume", str(project.root), previous.id]
         if getattr(args, "retry_unknown", False):
@@ -156,11 +291,70 @@ def _options(args, project, previous):
         if args.max_calls and args.max_calls != opts.max_calls:
             cmd.extend(["--max-calls", str(args.max_calls)])
     else:
-        ocr = args.ocr or ("hayai" if args.engine == "traditional" and hayai.available() else "rapidocr")
-        if args.engine == "direct" or ocr in {"vision", "cloud_ocr"}:
-            if not args.dry_run and not (args.allow_images and args.allow_cloud and args.vision_model):
-                raise ValueError("图片任务需要 --allow-cloud --allow-images --vision-model")
-        cmd = ["run", str(project.root), "--engine", args.engine, "--ocr", ocr, "--direction", args.direction]
+        needs_images = (
+            args.engine == "direct"
+            or args.ocr in {"vision", "cloud_ocr"}
+            or args.stage == "bilingual"
+            or args.ocr_api
+        )
+        if (
+            needs_images
+            and not args.dry_run
+            and not (
+                args.allow_images
+                and args.allow_cloud
+                and (args.vision_model or args.ocr_api)
+            )
+        ):
+            raise ValueError(
+                "图像任务需要 --allow-cloud、--allow-images 和 --ocr-api 或 --vision-model。"
+            )
+        plan, volume = language_cli.plan_for(args, project)
+        ocr = (
+            "vision"
+            if plan.stage == "bilingual"
+            else args.ocr
+            or (
+                "vision"
+                if plan.ocr_api
+                else "hayai"
+                if args.engine == "traditional" and hayai.available()
+                else "rapidocr"
+            )
+        )
+        if args.engine == "direct":
+            ocr = "rapidocr"
+        if (
+            args.engine != "direct"
+            and plan.ocr_api
+            and ocr not in ("vision", "cloud_ocr")
+        ):
+            raise ValueError("OCR 预设需要 vision 或 cloud_ocr。")
+        if plan.stage in {
+            "translate",
+            "audit",
+            "review",
+            "compare",
+            "fix",
+            "render",
+            "extract",
+        }:
+            if plan.ocr_api or args.ocr in ("vision", "cloud_ocr"):
+                raise ValueError("复用原稿阶段不应指定云端 OCR。")
+            ocr = "rapidocr"
+        cmd = [
+            "run",
+            str(project.root),
+            "--engine",
+            args.engine,
+            "--ocr",
+            ocr,
+            "--direction",
+            args.direction,
+        ]
+        cmd.extend(["--volume-index", str(volume)])
+        if args.page_id:
+            cmd.extend(["--page-id", args.page_id])
         if getattr(args, "no_auto_repair", False):
             if args.engine != "traditional":
                 raise ValueError("自动修复仅适用于传统漫画任务。")
@@ -170,7 +364,9 @@ def _options(args, project, previous):
         if args.max_calls:
             cmd.extend(["--max-calls", str(args.max_calls)])
         if args.dry_run:
-            return _parser().parse_args(cmd)
+            preview = _parser().parse_args(cmd)
+            preview.language = plan
+            return preview
     if args.allow_cloud:
         if not previous and not args.max_calls:
             raise ValueError("请设置每卷阶段调用上限 --max-calls")
@@ -181,6 +377,9 @@ def _options(args, project, previous):
         cmd.append("--local-only")
     parsed = _parser().parse_args(cmd)
     parsed.local_model = getattr(args, "local_model", None)
+    parsed.language = plan
+    parsed.host_root = ROOT
+    language_cli.bind_vision(parsed, plan, args)
     return parsed
 
 
@@ -195,7 +394,11 @@ def _process(args, project, previous=None):
         job_id = previous.id
     else:
         opts = _options(args, project, previous)
-        key = previous.options.local_model if previous else getattr(opts, "local_model", None)
+        key = (
+            previous.options.local_model
+            if previous
+            else getattr(opts, "local_model", None)
+        )
         if key:
             from .comic_gguf import LocalTranslator
 
@@ -206,6 +409,19 @@ def _process(args, project, previous=None):
                 opts.local_translator.close()
         else:
             result = execute(project, opts)
+        if (
+            not result.get("dry_run")
+            and result.get("id")
+            and result.get("status") in FINISHED
+        ):
+            from ainiee_manga.jobs import Journal
+
+            job = Journal(project).get(result["id"])
+            if (
+                job.options.until != "review"
+                or job.pages != project.metadata().page_order
+            ):
+                return language_cli.result_for(project, job.id)
         if (
             result.get("dry_run")
             or result["status"] not in FINISHED
@@ -225,12 +441,20 @@ def _process(args, project, previous=None):
             raise ValueError("导出版本已变化，请用 -o 指定新的输出目录。")
     else:
         data = deliver(project, job_id, folder)
-    return {**data, "output": str(folder), "project": str(project.root)}
+    return {**data, **language_cli.result_for(project, job_id), "output": str(folder)}
 
 
 def _volume(args, source):
     from ainiee_manga.jobs import Journal, summaries
 
+    if args.resume and args.stage != "run":
+        raise ValueError("切换语言阶段请新建任务；续跑沿用原设置。")
+    if args.engine == "direct" and (
+        args.local_model or args.ocr or args.direction != "auto"
+    ):
+        raise ValueError(
+            "一键直出使用视觉和图像编辑服务，不能指定传统 OCR、本地翻译模型或排版方向。"
+        )
     if args.dry_run:
         with tempfile.TemporaryDirectory(prefix="ainiee-preview-") as tmp:
             project, _ = _project(args, source, temporary=Path(tmp))
@@ -248,9 +472,17 @@ def _volume(args, source):
             journal = Journal(project)
             previous = journal.get(jobs[0]["id"])
             order = project.metadata().page_order
-            if getattr(previous.options, "region_id", None) or getattr(previous.options, "mark_id", None):
-                volumes = (journal.get(j["id"]) for j in jobs if j["status"] == "paused")
-                matches = [j for j in volumes if j.options.until == "review" and j.pages == order]
+            if getattr(previous.options, "region_id", None) or getattr(
+                previous.options, "mark_id", None
+            ):
+                volumes = (
+                    journal.get(j["id"]) for j in jobs if j["status"] == "paused"
+                )
+                matches = [
+                    j
+                    for j in volumes
+                    if j.options.until == "review" and j.pages == order
+                ]
                 if len(matches) == 1:
                     previous = matches[0]
             if previous.pages != order or previous.options.until != "review":
@@ -269,11 +501,36 @@ def _print(data, machine=False):
         if page["issues"]:
             name = json.dumps(page["filename"], ensure_ascii=False)
             state = "保留原图" if page["state"] == "original" else "保留译图"
-            print(f"  {page['number']:04}  {name}  {state}  {', '.join(page['issues'])}")
+            print(
+                f"  {page['number']:04}  {name}  {state}  {', '.join(page['issues'])}"
+            )
     if "output" in data:
         print("输出目录", data["output"])
+    if "project" in data:
+        print("可编辑工程", data["project"])
     if data["warnings"] or data["originals"]:
         print("可在 GUI / WebUI 的漫画翻译页打开工程，按上述页码精修。")
+
+
+def _import_project(source):
+    from ainiee_manga.store import ProjectStore
+    from ainiee_manga.snapshot import snapshot_project
+    from ainiee_manga.assets import is_link
+    from ModuleFolders.Service.Agent.ExternalAgentWriterLease import _interprocess_lock
+
+    if source.suffix.lower() != ".amproj" or not source.is_dir() or is_link(source):
+        raise ValueError("请选择可信的 .amproj 工程目录。")
+    project = ProjectStore(source)
+    with _interprocess_lock(runtime.data):
+        runtime.data.mkdir(parents=True, exist_ok=True)
+        for folder in runtime.data.glob("*.amproj"):
+            if ProjectStore(folder).project_id == project.project_id:
+                if folder.resolve() == source.resolve():
+                    return folder
+                raise ValueError("工作台已包含同 ID 工程，无法覆盖。")
+        destination = runtime.data / f"{project.project_id}.amproj"
+        snapshot_project(project, destination)
+        return destination
 
 
 def _tasks(args):
@@ -283,10 +540,20 @@ def _tasks(args):
     from ainiee_manga.ingest import _natural_key
     from ainiee_manga.assets import is_link
 
+    if args.command in {"apply", "results", "original", "merge"}:
+        _print(language_cli.artifacts(args))
+        return 0
+    if args.command == "import-project":
+        _print({"project": str(_import_project(args.project))})
+        return 0
     if args.command in {"run", "batch"}:
         if is_link(args.input):
             raise ValueError("不支持链接目录")
-        if args.output and args.input.is_dir() and args.output.resolve().is_relative_to(args.input.resolve()):
+        if (
+            args.output
+            and args.input.is_dir()
+            and args.output.resolve().is_relative_to(args.input.resolve())
+        ):
             raise ValueError("请将输出目录放在输入目录之外。")
         sources = [args.input]
         if args.command == "batch":
@@ -303,7 +570,10 @@ def _tasks(args):
             if not sources:
                 raise ValueError("未找到可处理的卷")
         failed = False
-        for source in sources:
+        first = args.volume_index
+        for index, source in enumerate(sources):
+            if first is not None or args.command == "batch":
+                args.volume_index = (first if first is not None else 1) + index
             try:
                 _print(_volume(args, source), args.json)
             except (OSError, ValueError, DomainError) as exc:
@@ -369,25 +639,73 @@ def main(argv):
 
                 return extension_main(argv)
         args = parser().parse_args(argv)
-        if args.command == "install":
-            from ModuleFolders.Service.TaskRuntime.GuiUpdateService import get_gui_update_service
+        if args.command == "presets":
+            from .comic_settings import ImageSettings
+
+            options = ImageSettings().options
+            _print(
+                {
+                    k: options[k]
+                    for k in ("presets", "rules_profiles", "rules_profile", "text_api")
+                }
+            )
+            return 0
+        if args.command == "install" and (args.wheel or args.sha256):
+            if not args.wheel or not args.sha256:
+                raise ValueError("本地安装必须同时指定 --wheel 和 --sha256。")
+            _print(runtime.install_local(args.wheel, args.sha256).value)
+            return 0
+        if args.command in {"install", "prepare"}:
+            from ModuleFolders.Service.TaskRuntime.GuiUpdateService import (
+                get_gui_update_service,
+            )
 
             settings = get_gui_update_service().preferences()
-            result = runtime.install(
-                settings["channel"],
-                settings["source"],
-                Event(),
-                lambda event: print(
-                    event.get("stage", ""), event.get("downloaded_bytes", ""), file=sys.stderr
-                ),
-            )
+            from .comic_models import install
+
+            def notify(event):
+                print(
+                    event.get("message", ""),
+                    event.get("stage", ""),
+                    event.get("completed", ""),
+                    file=sys.stderr,
+                )
+
+            result = None
+            if args.command == "prepare" and not args.repair:
+                try:
+                    result = runtime.verify()
+                except JobFailure:
+                    result = None
+            if not result:
+                result = runtime.install(
+                    settings["channel"], settings["source"], Event(), notify
+                )
             _print(result.value)
+            if args.command == "prepare":
+                for name in [args.preset] + (["gpu"] if args.gpu else []):
+                    _print(
+                        install(
+                            runtime.home,
+                            name,
+                            Event(),
+                            notify,
+                            action="repair" if args.repair else "install",
+                        ).value
+                    )
             return 0
         if args.command in {"doctor", "models"}:
             from .comic_models import manage
 
+            if getattr(args, "action", None) == "remove" and not args.yes:
+                raise ValueError("请指定组件名和 --yes 确认移除。")
             return manage(args, runtime, Event())
-        with _extension(getattr(args, "device", "auto"), getattr(args, "preset", DEFAULT_PRESET)):
+        with (
+            _image_routes(args),
+            _extension(
+                getattr(args, "device", "auto"), getattr(args, "preset", DEFAULT_PRESET)
+            ),
+        ):
             from ainiee_manga.errors import DomainError
 
             try:
@@ -395,9 +713,14 @@ def main(argv):
             except DomainError as exc:
                 _print(dict(error=exc.code, details=exc.details))
                 return 1
+    except ConfigConflictError:
+        print("规则档案已发生变化，请重新预览。", file=sys.stderr)
+        return 1
     except (ValueError, OSError, JobFailure) as exc:
         print(
-            str(exc) if type(exc) is ValueError or isinstance(exc, JobFailure) else type(exc).__name__,
+            str(exc)
+            if type(exc) is ValueError or isinstance(exc, JobFailure)
+            else type(exc).__name__,
             file=sys.stderr,
         )
         return 1

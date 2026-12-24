@@ -65,14 +65,20 @@ def unpack_worker(archive, data, device="auto"):
                     package.extract(name, directory)
         os.environ["AINIEE_MANGA_HAYAI_HOME"] = str(archive.parent / "hayai" / "v2.7-int8")
         os.environ["AINIEE_MANGA_HOME"] = str(archive.parent)
+        deps = archive.parent / "runtimes/python"
+        added = deps.is_dir() and not any(p.is_symlink() or p.is_junction() for p in (deps, deps.parent))
+        if added:
+            sys.path.insert(0, str(deps))
         gpu = archive.parent / "runtimes/cuda-1.21.0"
         if (device != "cpu" and sys.version_info[:2] == (3, 12)
-                and (gpu / "onnxruntime/__init__.py").is_file() and not gpu.is_symlink() and not gpu.is_junction()):
+                and (gpu / "onnxruntime/__init__.py").is_file() and not any(p.is_symlink() or p.is_junction() for p in (gpu, gpu.parent))):
             sys.path.insert(0, str(gpu))
             try:
                 import onnxruntime
                 lib = Path(__file__).resolve().parents[2] / "Resource/MediaRuntime/Lib/site-packages/torch/lib"
-                if sys.platform == "win32" and lib.is_dir() and hasattr(onnxruntime, "preload_dlls"):
+                if (gpu / "nvidia").is_dir():
+                    onnxruntime.preload_dlls(directory="")
+                elif sys.platform == "win32" and lib.is_dir() and hasattr(onnxruntime, "preload_dlls"):
                     onnxruntime.preload_dlls(directory=str(lib))
                 if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
                     os.environ["AINIEE_MANGA_DEVICE"] = "cpu"
@@ -80,7 +86,11 @@ def unpack_worker(archive, data, device="auto"):
                 os.environ["AINIEE_MANGA_DEVICE"] = "cpu"
             finally:
                 sys.path.remove(str(gpu))
-        yield directory
+        try:
+            yield directory
+        finally:
+            if added:
+                sys.path.remove(str(deps))
 
 
 def main():

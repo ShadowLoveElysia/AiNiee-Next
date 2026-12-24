@@ -333,6 +333,28 @@
 .mg-review-list .mg-index { max-height: 96px; }
 .mg-inspect { overflow-wrap: anywhere; }
 .mg-inspect p { margin: 6px 0; }
+.mg-studio { display: grid; gap: 16px; min-width: 0; padding: 20px; overflow: auto; text-align: start; }
+.mg-studio label { display: grid; gap: 6px; font-size: 13px; }
+.mg-studio input { max-width: 92px; }
+.mg-head .mg-studio select { width: 100%; min-width: 0; }
+.mg-language { padding: 16px 20px 22px; display: grid; gap: 14px; min-width: 0; overflow: auto; text-align: start; font-size: 14px; white-space: normal; }
+.mg-language .mg-form { padding: 0; max-height: none; overflow: visible; }
+.mg-language .mg-row { flex-wrap: wrap; }
+.mg-language-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); gap: 12px 16px; }
+.mg-language-grid label { display: grid; gap: 6px; font-size: 13px; min-width: 0; }
+.mg-head .mg-language select, .mg-language input:not([type=checkbox]) { width: 100%; min-width: 0; max-width: 100%; }
+.mg-language-checks { display:flex; flex-wrap: wrap; gap: 10px 16px; }
+.mg-language .mg-language-checks label, .mg-language-terms label { display:flex; gap: 6px; align-items:center; font-size:13px; }
+.mg-language .mg-tool, .mg-language small, .mg-language-result { white-space: normal; overflow-wrap:anywhere; }
+.mg-language-result { border-top: 1px solid var(--line); padding-top: 10px; display:grid; gap: 8px; }
+.mg-language-pair { display:grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 12px; align-items: start; padding: 10px; border-radius: 8px; background: var(--subtle); }
+.mg-language-terms { max-height: 255px; overflow: auto; display: grid; gap: 7px; margin: 12px 0; }
+.mg-language-original summary { cursor: pointer; color: var(--focus); }
+.mg-language-original p { white-space: pre-wrap; overflow-wrap:anywhere; }
+@media (max-width:560px) { .mg-language-pair {grid-template-columns:auto 1fr} .mg-language-pair :nth-child(n+3) {grid-column:2} }
+.mg-studio p { margin: 0; line-height: 1.6; white-space: normal; }
+.mg-studio .mg-row, .mg-maintenance { flex-wrap: wrap; gap: 8px; }
+.mg-maintenance .mg-tool { min-height: 34px; }
 .mg-crops { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
 .mg-crops figure { flex: 1 1 150px; margin: 0; min-width: 0; }
 .mg-crops svg { width: 100%; height: clamp(150px, 30vh, 320px); background: var(--subtle); border-radius: 8px; margin-top: 6px; }

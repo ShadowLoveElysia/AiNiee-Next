@@ -1,10 +1,8 @@
 """Optional Python 3.12 CUDA execution provider. Never modify host site-packages."""
 
-import os
 import platform
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -12,10 +10,14 @@ from ModuleFolders.Infrastructure.MangaModelCatalog import CUDA_WHEELS, _PYPI
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, JobFailure
 
 _TEST = """
-import sys, numpy as np
+import sys
+sys.path.insert(0, sys.argv[3])
+import numpy as np
 sys.path.insert(0, sys.argv[1])
 import onnxruntime as ort
-if sys.platform == "win32" and sys.argv[2]:
+if sys.argv[4] == "managed":
+    ort.preload_dlls(directory="")
+elif sys.platform == "win32" and sys.argv[2]:
     ort.preload_dlls(directory=sys.argv[2])
 from onnx import helper, TensorProto
 x = helper.make_tensor_value_info('x',TensorProto.FLOAT,[2,2])
@@ -38,7 +40,9 @@ def compatible():
     )
 
 
-def _check(folder):
+def _check(folder, home):
+    if not (folder / "onnxruntime/__init__.py").is_file():
+        raise JobFailure("MANGA_CUDA", "请先安装漫画 GPU 组件。")
     lib = Path(__file__).resolve().parents[2] / "Resource/MediaRuntime/Lib/site-packages/torch/lib"
     try:
         subprocess.run(
@@ -50,6 +54,8 @@ def _check(folder):
                 _TEST,
                 str(folder.resolve()),
                 str(lib) if lib.is_dir() else "",
+                str(home / "runtimes/python"),
+                "managed" if (folder / "nvidia").is_dir() else "",
             ],
             check=True,
             capture_output=True,
@@ -61,7 +67,8 @@ def _check(folder):
         ) from None
 
 
-def prepare(home, cancel, report, offline, check):
+def prepare(home, cancel, report, offline, check, *, repair=False, full=False, source="mirror"):
+    from .comic_environment import replacement, packages, GPU
     from .comic_models import transfer
 
     if not compatible():
@@ -71,8 +78,8 @@ def prepare(home, cancel, report, offline, check):
     target = parent / "cuda-1.21.0"
     if target.is_symlink() or parent.is_symlink() or target.is_junction() or parent.is_junction():
         raise ValueError("Unsafe CUDA path")
-    if target.exists() or check:
-        _check(target)
+    if check or (target.exists() and not repair and not full):
+        _check(target, home)
         return
     parent.mkdir(parents=True, exist_ok=True)
 
@@ -82,8 +89,10 @@ def prepare(home, cancel, report, offline, check):
         )
 
     archive = transfer(home, _PYPI + filename, Path(filename).name, size, sha, cancel, progress, offline)
-    with tempfile.TemporaryDirectory(dir=parent) as folder, ZipFile(archive) as wheel:
-        stage = Path(folder) / "site"
+    with replacement(home, target, cancel) as stage, ZipFile(archive) as wheel:
+        if full or (target / "nvidia").is_dir():
+            report(dict(message="CUDA 12 · cuDNN 9", stage="installing", completed=0, total=None))
+            packages(stage, GPU, cancel, source, offline)
         for entry in wheel.infolist():
             if cancel.is_set():
                 raise CancelledJob()
@@ -93,9 +102,8 @@ def prepare(home, cancel, report, offline, check):
                 and "\\" not in entry.filename
             ):
                 wheel.extract(entry, stage)
-        _check(stage)
+        _check(stage, home)
         if cancel.is_set():
             raise CancelledJob()
-        os.rename(stage, target)
     if not offline:
         archive.unlink(missing_ok=True)

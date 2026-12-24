@@ -14,6 +14,8 @@ import { ScriptEditor } from './ScriptEditor';
 import { direction, DirectModeInfo, ModePicker, ProjectDialog, DirectPanel, type Submission } from './DeskDialogs';
 import { ImportArea, useMangaImport } from './MangaImport';
 import { TranslationSetup } from './TranslationSetup';
+import { StudioExport } from './StudioExport';
+import { LanguagePanel } from './LanguagePanel';
 import { VolumeReview, needsAttention } from './VolumeReview';
 import { TraditionalPanel } from './TraditionalPanel';
 import { mergeRegion, RegionDialog, type RegionDraft, type Selection } from './RegionDialog';
@@ -273,7 +275,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const isBlank = page?.text_presence === 'none_confirmed';
   const managed = !!runtime.data?.running && !runtime.data.external;
   const options = {
-    preferences, savePreferences, volumeIndex: indices[desk.id] ?? 1,
+    preferences, savePreferences, volumeIndex: indices[desk.id] ?? volume?.language?.volume_index ?? 1,
     setVolumeIndex: (value: number) => setIndices(current => ({ ...current, [desk.id]: value })),
   };
   const pins = usePinnedRuns(api, desk, runtime.data, options, traditional, managed && !choosing && !readOnly);
@@ -315,6 +317,11 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
             if (side) { setPanelOpen(false); close(); }
             else { setProofing(false); setPanelOpen(true); begin({ volume, page, action: page.script ? 'replan' : 'run' }, true); }
           }}><SlidersHorizontal size={14} />{m('panel')}</button>}
+        {!choosing && managed && caps?.language_stages && volume && page &&
+          <LanguagePanel direct={!traditional} key={volume.project.id+String(traditional)} active={active} api={api} volume={volume} page={page} desk={desk}
+            options={options} selected={current} disabled={!canSubmit || !!importing || !!request}
+            locate={(p,id)=>{choose(p.id);setFilter('all');setSelected(id||'');setProofing(!!id);}}
+            preview={(p,lines)=>{choose(p.id);setProofing(true);setDraft({page:p,items:lines});setSelected(lines[0]?.item_id||'');}}/>}
         {pins.pinned && <button className="mg-tool mg-unpin" disabled={busy}
           onClick={() => { pins.clear(); setPanelOpen(true); }}>{m('unpin')}</button>}
       </div>
@@ -334,6 +341,8 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
           {!choosing && volume && !!pages.length && <>
             <button className="secondary-button mg-pick" disabled={disableImport} onClick={importer.pick}>
               <ImagePlus size={17} strokeWidth={1.75} />{m('import')}</button>
+            {caps.saved_layers && page && <StudioExport key={volume.project.id} active={active} worker={worker}
+              volume={volume} page={page} candidate={candidate} delivery={delivery} disabled={!canSubmit} />}
             {canExport && canSubmit
               ? <a className="primary-button" href={'/api' + projectPath(volume.project.id) + '/export.cbz'} download="volume.cbz">
                 <Download size={15} />{m('export')}</a>
@@ -351,9 +360,9 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
       </>}
     </header>
     {importer.picker}
-    {region && <RegionDialog api={api} active={active} desk={desk} selection={region} close={close}
+    {region && <RegionDialog volumeIndex={options.volumeIndex} api={api} active={active} desk={desk} selection={region} close={close}
       managed={managed} preferRapid={preferences.ocr === 'rapidocr'} apply={applyRegion} />}
-    {action && <JobDialog api={api} active={active} desk={desk} action={action}
+    {action && <JobDialog volumeIndex={options.volumeIndex} api={api} active={active} desk={desk} action={action}
       managed={!!runtime.data?.running && !runtime.data.external} close={close} />}
     {showGuide && <GlossaryDialog active={active} title={m('direct.guide')} onClose={() => setShowGuide(false)} wide>
       <DirectModeInfo />

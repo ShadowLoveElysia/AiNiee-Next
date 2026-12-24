@@ -4,13 +4,16 @@ import type { ApiClient } from '../../api/client';
 import { useJob } from '../../api/useJob';
 import { useResource } from '../../api/useResource';
 import type { MangaPreferences, MangaPreset } from '../../appearance/preferences';
+import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { Feedback, QuietLoading } from '../../components/Feedback';
 import { t } from '../../i18n';
 import { base, m } from './api';
 
 interface ModelFile { name: string; size: number; sha256: string; url: string }
+type Operation = 'install' | 'verify' | 'repair' | 'remove';
 interface Catalog {
-  models: { name: string; display_name?: string; size: number; installed: boolean; files?: ModelFile[] }[];
+  dependencies?: Record<string, boolean>; running?: boolean; full_gpu?: boolean; managed_dependencies?: boolean;
+  models: { name: string; display_name?: string; size: number; installed: boolean; present?: boolean; files?: ModelFile[] }[];
   bundles: Record<string, string[]>;
   resources?: Record<string, { ram_gib: number; vram_gib: number }>;
   offline_dir?: string;
@@ -54,14 +57,29 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
   const [open, expand] = useState(expanded);
   const { data, error, retry } = useResource<Catalog>(api, path, active && open);
   const install = useJob<{ models: string[] }>(api, path, active, { stopOnDispose: false });
+  const [source, setSource] = useState<'mirror' | 'upstream' | 'offline'>('mirror');
+  const [removing, setRemoving] = useState('');
+  const [message, notify] = useState('');
   const name = individual || value.preset;
-  const items = data?.models.filter(model => (data.bundles[name] ?? [name]).includes(model.name)) ?? [];
+  const deps = name === 'dependencies';
+  const gpu = name === 'gpu';
+  const idleRequired = gpu || deps || name === 'cuda';
+  const missingDeps = Object.keys(data?.dependencies ?? {}).filter(id => !data?.dependencies?.[id]);
+  const supported = !!data?.dependencies;
+  const items = data?.models.filter(model => (data.bundles[name] ?? [gpu ? 'cuda' : name]).includes(model.name)) ?? [];
   const missing = items.filter(model => !model.installed);
   const size = mb(missing.reduce((sum, item) => sum + item.size, 0));
   const progress = install.job?.progress;
   const resource = data?.resources?.[value.preset];
-  async function download(source: 'mirror' | 'offline') {
-    if (await install.start(path, { name, confirmed: true, source })) { retry(); refresh?.(); }
+  const present = deps ? data?.managed_dependencies : !!individual && items.some(item => item.present);
+  const offline = source === 'offline';
+  const label = deps || gpu ? m('manage.' + name) : individual ? items[0]?.display_name ?? name : m('models.' + name);
+  async function perform(action: Operation, origin = source) {
+    notify('');
+    setRemoving('');
+    const result = await install.start(path, { name, confirmed: true, source: origin, ...(supported ? { action } : {}) });
+    if (result) notify(m('manage.done', { name: label, action: m('manage.' + action) }));
+    retry(); refresh?.();
   }
   return <details className="mg-models" open={open} onToggle={event => expand(event.currentTarget.open)}>
     <summary>{m('models')} · {m('models.' + value.preset).split(' · ')[0]}</summary>
@@ -93,26 +111,52 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
       <label>{m('downloadTarget')}
         <select value={individual} disabled={install.busy} onChange={e => choose(e.target.value)}>
           <option value="">{m('models.' + value.preset)}</option>
+          {supported && <option value="dependencies">{m('manage.dependencies')}</option>}
+          {supported && data.models.some(item => item.name === 'cuda') && <option value="gpu">{m('manage.gpu')}</option>}
           {data.models.map(item => <option key={item.name} value={item.name}>{item.display_name ?? item.name}</option>)}
         </select>
       </label>
+      {deps && <p className="mg-note">{Object.entries(data.dependencies ?? {}).map(([k, v]) => k + (v ? ' ✓' : ' ×')).join(' · ')}</p>}
+      {gpu && <p className="mg-note">{m('manage.gpuHint')}{data.full_gpu && ' ✓'}</p>}
+      {supported && !data.external && <label>{m('runtime.source')}
+        <select disabled={install.busy} value={source} onChange={e => setSource(e.target.value as typeof source)}>
+          <option value="mirror">{m('manage.mirror')}</option>
+          <option value="upstream">{m('manage.upstream')}</option>
+          <option value="offline">{m('offlineInstall')}</option>
+        </select>
+      </label>}
       <div className="mg-note">{!individual && 'RapidOCR · OpenCV'}{items.map((item, i) =>
         <span key={item.name}>{(!individual || i > 0) && ' · '}{item.display_name ?? item.name}{item.installed && ' ✓'}</span>)}</div>
       {install.busy ? <div className="mg-row">
         <span>{progress?.message}</span><progress value={progress?.completed ?? 0} max={progress?.total || 1} />
         <button type="button" className="mg-tool" onClick={install.stop}>{m('cancel')}</button>
-      </div> : size > 0 && !data.external && <button type="button" className="secondary-button" onClick={() => void download('mirror')}>
-        <Download size={15} />{m('models.download', { n: size })}</button>}
-      {items.some(item => item.files?.length) && <details className="mg-offline">
+      </div> : !data.external && <div className="mg-row mg-maintenance">
+        {(size > 0 || deps || gpu || (!individual && !!missingDeps.length)) &&
+          <button type="button" className="secondary-button" disabled={idleRequired && data.running} onClick={() => void perform('install')}>
+            <Download size={15} />{offline ? m('offlineInstall') : deps || gpu || !size ? m('manage.install') : m('models.download', { n: size })}</button>}
+        {supported && <>
+          <button type="button" className="mg-tool" onClick={() => void perform('verify')}>{m('manage.verify')}</button>
+          <button type="button" className="mg-tool" disabled={data.running} onClick={() => void perform('repair')}>{m('manage.repair')}</button>
+          {present && <button type="button" className="mg-tool" disabled={data.running} onClick={() => setRemoving(label)}>{m('manage.remove')}</button>}
+        </>}
+      </div>}
+      {data.running && supported && <p className="mg-note">{m('manage.stop')}</p>}
+      {message && <p role="status" className="mg-note">{message}</p>}
+      {removing && <GlossaryDialog active={active} title={m('manage.remove')} onClose={() => setRemoving('')}>
+        <div className="mg-studio"><p>{m('manage.confirm', { name: removing })}</p>
+          <button type="button" className="secondary-button" disabled={install.busy || removing !== label || data.running}
+            onClick={() => void perform('remove')}>{m('manage.remove')}</button></div>
+      </GlossaryDialog>}
+      {(deps || items.some(item => item.files?.length)) && <details className="mg-offline">
         <summary>{m('manualDownload')}</summary>
-        <p className="mg-note">{m('offlineHint')}</p>
+        <p className="mg-note">{m(deps || gpu ? 'manage.wheels' : 'offlineHint')}</p>
         <code>{data.offline_dir}</code>
         {items.flatMap(item => item.files ?? []).map(file => <div key={file.sha256}>
           <a href={file.url} target="_blank" rel="noreferrer">{file.name} <ExternalLink size={12} /></a>
           <small>{file.size < 1e6 ? Math.ceil(file.size / 1024) + ' KiB' : mb(file.size) + ' MB'} · SHA-256</small>
           <code>{file.sha256}</code>
         </div>)}
-        <button className="secondary-button" type="button" disabled={install.busy || !size || data.external} onClick={() => void download('offline')}>{m('offlineInstall')}</button>
+        <button className="secondary-button" type="button" disabled={install.busy || data.external || (idleRequired && data.running)} onClick={() => void perform('install', 'offline')}>{m('offlineInstall')}</button>
       </details>}
       {install.error && <Feedback message={install.error} />}
     </div>}

@@ -90,6 +90,7 @@ WEIGHTS = {
     ),
 }
 Preset = Literal["light", "recommended", "quality", "highres"]
+MINIMUM_EXTENSION = "0.10.0"
 DEFAULT_PRESET: Preset = "recommended"
 BUNDLES = {
     "light": (),
@@ -140,7 +141,7 @@ CUDA_WHEELS = {
 def manifest():
     return {
         "schema": 1,
-        "minimum_extension": "0.6.0",
+        "minimum_extension": MINIMUM_EXTENSION,
         "runtime": "onnxruntime",
         "bundles": BUNDLES,
         "default_preset": DEFAULT_PRESET,

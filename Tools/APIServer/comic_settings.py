@@ -82,8 +82,8 @@ def _provider_error():
 
 
 class ImageSettings:
-    def __init__(self, state):
-        if not state["running"] or state["external"]:
+    def __init__(self, state=None):
+        if state is not None and (not state["running"] or state["external"]):
             raise JobFailure("MANGA_EXTERNAL", "请在外部扩展中配置翻译。")
         with profiles.config_transaction():
             config = profiles.load_effective_config(create_missing=False)
@@ -115,13 +115,29 @@ class ImageSettings:
                                 "model": item.get("model") or "", "url": _form_url(item["api_url"])})
         selected = config.get("api_settings", {}).get("translate") or config.get("target_platform")
         text = platforms.get(selected) or {}
+        from .comic_language import selections
         self.options = {
+            **selections(config),
             "vision_url": addresses["vision"], "edit_url": addresses["edit"],
             "edit_model": self.saved.get("edit_model", ""), "choices": choices, "revision": self.revision,
             "text_model": text.get("model") or "", "text_name": text.get("name") or selected or "",
             "profile": self.profile, "model": self.saved.get("model", ""),
             "vision": self._selection("vision"), "edit": self._selection("edit"),
         }
+
+    def vision_preset(self, preset):
+        selected=next((item for item in self.options["choices"] if item["id"]==preset),None)
+        if not selected or not selected["model"]:
+            raise _provider_error()
+        return self.recognition(VisionSetup(vision_url=selected["url"],vision=preset,model=selected["model"]))
+
+    def terminal_routes(self, *, recognition_only):
+        data = self.options
+        if recognition_only:
+            vision = self.recognition(VisionSetup(**{k: data[k] for k in ("vision", "vision_url", "model")}))
+            return {"AINIEE_MANGA_VISION_" + k.upper(): v for k, v in vision.items()}
+        fields = ("vision", "vision_url", "model", "edit", "edit_url", "edit_model", "revision")
+        return self.resolve(TranslationSetup(confirmed=True, **{k: data[k] for k in fields}))
 
     def _selection(self, role):
         if self.bases[role] and _valid_key(self.saved.get(role + "_api_key")):

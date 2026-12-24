@@ -55,10 +55,11 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
     : !reviewed && ocr === 'hayai' && !hayai ? 'error.HAYAI_MISSING'
     : !reviewed && ocr !== 'vision' && !localReady ? 'error.OCR_MISSING'
     : stages?.host_text?.status !== 'ready' ? 'error.HOST_REQUIRED' : '';
+  const chosenText=data?.presets?.find(p=>p.id===volume.language?.language?.text_api);
   const revision = managed ? data?.revision : 'external';
   const confirm = cloud || !managed || !page || action === 'replan';
   const blocked = !active || stale || desk.busy || installing || (!translate && workflow === 'manual' && !page) || volumeIndex + queue.length > 1000000 || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (translate && (
-    !!unavailable || !revision || (confirm && consent !== revision) || (managed && (loading || !!error || !data?.text_model))));
+    !!unavailable || !revision || (confirm && consent !== revision) || (managed && (loading || !!error || !(chosenText?.model || data?.text_model)))));
 
   function recognize(original: Page, engine: LocalOCR) {
     void desk.perform(async () => {
@@ -158,10 +159,10 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
         : unavailable ? <p className="mg-warning">{m(unavailable)}</p>
         : managed && error ? <Feedback message={error} retry={retry} />
         : managed && loading ? <QuietLoading label={m('textService')} />
-        : managed && !data?.text_model ? <div className="mg-warning">{m('missingText')}
+        : managed && !(chosenText?.model || data?.text_model) ? <div className="mg-warning">{m('missingText')}
           <a className="mg-tool" href="#/api-settings" onClick={close}>{m('apiSettings')}</a></div>
         : <>
-          {data && <p>{m('textService')} · {data.profile} · {data.text_name} · {data.text_model}</p>}
+          {data && <p>{m('textService')} · {data.profile} · {chosenText?.name??data.text_name} · {chosenText?.model??data.text_model}</p>}
           <p className="mg-warning">{m(reviewed ? 'traditional.reviewed' : cloud ? 'traditional.upload'
             : ocr === 'hayai' ? 'traditional.hayaiNotice' : 'traditional.notice', { n: count })}</p>
           {cloud && <label className="mg-consent"><input type="checkbox" checked={allowImages}

@@ -10,6 +10,8 @@ export type Endpoint = { url: string; model: string; source: string };
 type Role = 'vision' | 'edit';
 
 export interface Options {
+  presets?: {id:string;name:string;model:string;format:string}[]; rules_profiles?: string[];
+  rules_profile?:string; rag?:boolean; glossary?:boolean; consistency?: boolean; text_api?: string;
   revision: string; vision_url: string; edit_url: string; edit_model: string; text_name: string; text_model: string;
   profile: string; model: string; vision: string; edit: string;
   choices: { id: string; name: string; model: string; url: string }[];

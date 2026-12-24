@@ -1,5 +1,24 @@
 @echo off
 chcp 65001 >nul
-echo 内置漫画引擎已退役，独立漫画扩展 ainiee-manga 尚未接入。
-echo 旧工程、成品、模型与 Profile 保留，请使用退役前版本读取旧工程。
+setlocal
+pushd "%~dp0" || exit /b 1
+set "UV_PROJECT_ENVIRONMENT=%CD%\.venv-win"
+set "PATH=%USERPROFILE%\.local\bin;%USERPROFILE%\.cargo\bin;%PATH%"
+if defined UV_INSTALL_DIR set "PATH=%UV_INSTALL_DIR%;%PATH%"
+where uv >nul 2>&1
+if errorlevel 1 (
+    call "Windows prepare.bat"
+    if errorlevel 1 goto failed
+)
+uv run --python 3.12 ainiee_cli.py manga prepare %*
+if errorlevel 1 goto failed
+echo Manga environment verified. Open Manga in the GUI or WebUI.
+popd
+if "%~1"=="" pause
+exit /b 0
+
+:failed
+echo Manga setup failed. Check the release channel, downloads and available disk space.
+popd
+if "%~1"=="" pause
 exit /b 1

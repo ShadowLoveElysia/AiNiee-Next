@@ -130,6 +130,7 @@ export function ScriptEditor({ adjustLayout, layoutBox, actualSize, region, live
         </details>}
         <details><summary>{m('bounds')}</summary>
           {coordinates(current.approx_bbox, false)}
+          <label>{m('lang.recipient')}<input value={current.addressee ?? ''} disabled={current.locked} maxLength={200} onChange={e => update({ addressee: e.target.value })} /></label>
           <label>{m('speaker')}<input value={current.speaker} disabled={current.locked} maxLength={200} onChange={e => update({ speaker: e.target.value })} /></label>
           <label>{m('kind')}<select value={current.block_type} disabled={current.locked} onChange={e => update({ block_type: e.target.value as Item['block_type'] })}>
             {['dialogue', 'narration', 'sfx', 'other'].map(id => <option key={id} value={id}>{m(id)}</option>)}

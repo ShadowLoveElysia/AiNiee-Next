@@ -46,7 +46,8 @@ function overlap([l,t,r,b]: Box, box: Box) {
   return width * height / ((r-l) * (b-t));
 }
 
-export function RegionDialog({ api, active, desk, managed, selection, close, apply, preferRapid }: {
+export function RegionDialog({ api, active, desk, managed, selection, close, apply, preferRapid, volumeIndex }: {
+  volumeIndex?: number;
   preferRapid?: boolean;
   api: ApiClient; active: boolean; desk: Desk; managed: boolean; selection: Selection;
   close(): void; apply(draft: RegionDraft): void;
@@ -63,7 +64,8 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
   const [consent, approve] = useState('');
   const revision = managed ? data?.revision : 'external';
   const available = desk.caps?.stages.host_text?.status === 'ready';
-  const canTranslate = available && !!revision && (!managed || (!!data?.text_model && !error && !loading));
+  const preset=data?.presets?.find(p=>p.id===volume.language?.language?.text_api);
+  const canTranslate = available && !!revision && (!managed || (!!(preset?.model||data?.text_model) && !error && !loading));
   const protectedItems = items.filter(it => (it.locked || it.is_mark) && overlap(it.approx_bbox, box) > 0);
   const protectedArea = protectedItems.length > 0;
   const hits = current ? [current] : items.filter(it => !it.locked && !it.is_mark && overlap(it.approx_bbox, box) >= 0.5);
@@ -107,7 +109,7 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
       if (invalid || !canTranslate || consent !== revision) return;
       const draft = prepare();
       void desk.perform(async () => {
-        const job = await desk.worker.translateRegion(volume, page, draft.item, ocr, data?.revision);
+        const job = await desk.worker.translateRegion(volume, page, draft.item, ocr, data?.revision, volumeIndex);
         apply({ ...draft, jobId: job.id });
         close();
       });
@@ -134,7 +136,7 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
           onChange={e => { setReplace(e.target.checked); approve(''); }} />
         {m('region.replace',{ n: hits.length })} · {hits.map(it => '#' + (items.indexOf(it)+1)).join(', ')}
       </label>}
-      {data && <p>{m('textService')} · {data.profile} · {data.text_name} · {data.text_model}</p>}
+      {data && <p>{m('textService')} · {data.profile} · {preset?.name??data.text_name} · {preset?.model??data.text_model}</p>}
       {managed && error && <Feedback message={error} retry={retry} />}
       {!available && <p className="mg-warning">{m('error.HOST_REQUIRED')}</p>}
       <p className="mg-note">{m('region.scope')}</p>

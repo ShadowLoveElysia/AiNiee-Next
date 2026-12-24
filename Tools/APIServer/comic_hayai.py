@@ -1,11 +1,9 @@
 """Optional, pinned CPU OCR components kept outside the application environment."""
 
 import hashlib
-import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urljoin, urlsplit
@@ -49,7 +47,7 @@ def present(home):
     )
 
 
-def _check(folder):
+def _check(folder, home):
     for name, size, digest in _WHEELS + _WEIGHTS:
         path = folder / ("site" if name.endswith(".whl") else "model") / Path(name).name
         with path.open("rb") as f:
@@ -61,6 +59,7 @@ def _check(folder):
     code = """
 import sys
 from pathlib import Path
+sys.path.insert(0,sys.argv[2])
 from PIL import Image
 p = Path(sys.argv[1])
 sys.path.insert(0,str(p/'site'))
@@ -69,27 +68,27 @@ from hayai_onnx import HayaiONNXPipeline
 runner = HayaiONNXPipeline(model_dir=str(p/'model'), precision='int8', providers=['CPUExecutionProvider'])
 if not isinstance(runner.ocr(Image.new('RGB',(64,64),'white')), str): raise ValueError('Invalid output')
 """
-    subprocess.run([sys.executable, "-I", "-B", "-c", code, str(folder.resolve())], check=True,
+    subprocess.run([sys.executable, "-I", "-B", "-c", code, str(folder.resolve()), str(home / "runtimes/python")], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
 
 
 def verify(home):
-    _check(home / "hayai" / "v2.7-int8")
+    _check(home / "hayai" / "v2.7-int8", home)
 
 
-def install(home: Path, cancel, report, *, offline=None, managed=False):
+def install(home: Path, cancel, report, *, offline=None, managed=False, repair=False):
+    from .comic_environment import replacement
     if not _LOCK.acquire(blocking=False):
         raise JobFailure("MANGA_BUSY", "Hayai installation already in progress")
     try:
         target = home / "hayai" / "v2.7-int8"
-        if target.exists() or target.is_symlink() or target.parent.is_symlink():
+        if (target.exists() and not repair) or target.is_symlink() or target.parent.is_symlink():
             raise JobFailure("HAYAI_EXISTS", "Hayai directory already exists")
         target.parent.mkdir(parents=True, exist_ok=True)
         total = sum(size for _, size, _ in _WHEELS + _WEIGHTS)
         completed = 0
-        with tempfile.TemporaryDirectory(dir=target.parent) as tmp, requests.Session() as session:
+        with replacement(home, target, cancel) as stage, requests.Session() as session:
             session.trust_env = False
-            stage = Path(tmp) / "package"
             (stage / "model").mkdir(parents=True)
             (stage / "site").mkdir()
             for name, size, digest in _WHEELS + _WEIGHTS:
@@ -116,10 +115,9 @@ def install(home: Path, cancel, report, *, offline=None, managed=False):
             if cancel.is_set():
                 raise CancelledJob()
             if managed:
-                _check(stage)
+                _check(stage, home)
                 if cancel.is_set():
                     raise CancelledJob()
-            os.rename(stage, target)
             if managed and not offline:
                 for _,_,digest in _WHEELS + _WEIGHTS:
                     try:
