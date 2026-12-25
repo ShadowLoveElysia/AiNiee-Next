@@ -100,7 +100,7 @@ export interface Layer { bounds: Box; image: string }
 export interface LayoutRecord {
   bounds: Box; size: number; direction: TextDirection; safe: Box;
   lines?: { start: number; end: number; bounds: Box; ink: Box; origin: [number, number] }[];
-  flow?: 'manual' | 'rectangle' | 'contour';
+  flow?: 'manual' | 'rectangle' | 'contour' | 'scene';
 }
 export interface Ink extends Layer, LayoutRecord { outline?: [number, number][]; id: string; balloon?: Box }
 export interface Layers { paper_key: string; patches: Layer[]; letters: Ink[] }
