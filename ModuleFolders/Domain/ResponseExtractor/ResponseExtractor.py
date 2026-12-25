@@ -1,5 +1,6 @@
 import re
 from typing import Dict, List
+from unicodedata import normalize
 
 import rich
 from rich.markup import escape
@@ -12,6 +13,7 @@ class ResponseExtractor:
     numbered_prefix_reg = re.compile(rf'^\s*(\d+)[{numbered_separator_chars}]\s*')
     numbered_split_reg = re.compile(rf'\n(?=\s*\d+[{numbered_separator_chars}])')
     numbered_list_block_reg = re.compile(rf'^\s*(\d+)[{numbered_separator_chars}]\s*\[(.*)]$', re.DOTALL)
+    number_token_reg = re.compile(r'\d+(?:[.．:：]\d+)*')
 
     # 多行文本数字匹配格式
     # 目前有两个匹配组，第一个为标准数字序号部分，第二个为可能出现的多余引号组（常见于deepseek-v3）
@@ -176,17 +178,8 @@ class ResponseExtractor:
 
                     # 确保两个组都被成功捕获
                     if number_part is not None and text_part is not None:
-                        # 去除`text_part`中可能出现的`number_part`
-                        cleaned_text_part = (
-                            text_part
-                            .replace(raw_number_part, '')
-                            .replace(raw_number_part.rstrip('.．。:：、)）'), '')
-                            .replace(number_part, '')
-                            .replace(number_part.rstrip('.'), '')
-                        )
-                        # 组合数字和文本，保留匹配到的 `text_part` 原始文本
-                        assembled_content = f"{number_part},{cleaned_text_part}"
-                        result.append(assembled_content)
+                        # 只在行首处理协议序号，正文中的同形数字可能是价格或章节号。
+                        result.append(f"{number_part},{text_part}")
                     else:
                         # 更详细地指明哪个部分为空
                         missing_parts = []
@@ -354,6 +347,11 @@ class ResponseExtractor:
         """
         去除翻译文本中的数字序号前缀。
         """
+        # 单条回复允许省略序号。整批连续编号可辅助区分协议前缀和小数。
+        numbered_batch = len(translation_text_dict) > 1 and all(
+            isinstance(value, str) and value.startswith(f"{index}.")
+            for index, value in enumerate(translation_text_dict.values(), 1)
+        )
         output_dict = {}
         for ordinal, (key, value) in enumerate(translation_text_dict.items(), start=1):
 
@@ -378,13 +376,12 @@ class ResponseExtractor:
                         temp_line,
                         ordinal,
                         expected_sub_numbers[line_index],
+                        source_lines[line_index],
                     )
                 else:
-                    temp_line = ResponseExtractor._strip_expected_main_prefix(temp_line, ordinal)
-
-                    duplicate_stripped = ResponseExtractor._strip_expected_main_prefix(temp_line, ordinal)
-                    if duplicate_stripped != temp_line and not ResponseExtractor._looks_like_decimal_continuation(temp_line, ordinal):
-                        temp_line = duplicate_stripped
+                    temp_line = ResponseExtractor._strip_expected_main_prefix(
+                        line, ordinal, source_text=source_text, numbered_batch=numbered_batch
+                    )
 
                 cleaned_lines.append(temp_line)
 
@@ -397,24 +394,57 @@ class ResponseExtractor:
         return output_dict
 
     @staticmethod
-    def _strip_expected_main_prefix(line: str, expected_number: int) -> str:
-        pattern = re.compile(rf'^\s*{expected_number}([{ResponseExtractor.numbered_separator_chars}])([ \t]*)')
-        match = pattern.match(line)
-        if not match:
+    def _number_token(match: re.Match[str] | None) -> str:
+        return normalize("NFKC", match[0]).replace(":", ".") if match else ""
+
+    @staticmethod
+    def _strip_expected_main_prefix(
+        line: str, expected_number: int, *, source_text: str | None = None, numbered_batch: bool = False
+    ) -> str:
+        prefix = ResponseExtractor.numbered_prefix_reg
+        number = str(expected_number)
+        match = prefix.match(line)
+        if not match or normalize("NFKC", match[1]) != number:
             return line
         remainder = line[match.end():]
-        separator = match.group(1)
-        spacing = match.group(2)
-        duplicate_pattern = re.compile(rf'^{expected_number}[{ResponseExtractor.numbered_separator_chars}][ \t]*')
-        duplicate_match = duplicate_pattern.match(remainder)
-        if duplicate_match:
-            return remainder[duplicate_match.end():]
-        if separator in ".．" and not spacing and remainder[:1].isdigit():
-            return line
+        source = source_text if isinstance(source_text, str) else ""
+        original = prefix.match(source)
+        repeated = prefix.match(remainder)
+        if repeated and normalize("NFKC", repeated[1]) != number:
+            repeated = None
+        if not repeated and not remainder[:1].isdecimal() and not original:
+            return remainder
+
+        tokens = ResponseExtractor.number_token_reg
+        token = ResponseExtractor._number_token
+        source_number = token(tokens.match(source.lstrip()))
+        line_number = token(tokens.match(line.lstrip()))
+
+        # 原书标题、时间和版本号可能恰好与当前序号相同。优先保留正文已有的那一层。
+        if original and normalize("NFKC", original[1]) == number:
+            if line_number == source_number or (not repeated and source_number == number):
+                return original[0].lstrip() + remainder
+            return remainder
+
+        if repeated:
+            body = remainder[repeated.end():]
+            if body[:1].isdecimal() and token(tokens.match(body)) != source_number:
+                return remainder
+            return body
+
+        if match[0].endswith((".", "．")) and remainder[:1].isdecimal():
+            # 译文可能把原句中间的数值前置。比较完整数字串，避免把 2.50 当成序号 2 和正文 50。
+            body_number = token(tokens.match(remainder))
+            if body_number != source_number:
+                numbers = {token(m) for m in tokens.finditer(source)}
+                if line_number in numbers or (not (source and numbered_batch) and body_number not in numbers):
+                    return line
         return remainder
 
     @staticmethod
-    def _strip_expected_multiline_prefix(line: str, main_number: int, sub_number: int) -> str:
+    def _strip_expected_multiline_prefix(
+        line: str, main_number: int, sub_number: int, source_line: str = ""
+    ) -> str:
         pattern = re.compile(
             rf'^\s*{main_number}[{ResponseExtractor.numbered_separator_chars}]'
             rf'{sub_number}[{ResponseExtractor.numbered_separator_chars}][,，、]?[ \t]*'
@@ -422,9 +452,8 @@ class ResponseExtractor:
         match = pattern.match(line)
         if not match:
             return line
-        return line[match.end():]
-
-    @staticmethod
-    def _looks_like_decimal_continuation(line: str, expected_number: int) -> bool:
-        pattern = re.compile(rf'^\s*{expected_number}[\.．]\d')
-        return bool(pattern.match(line))
+        body = line[match.end():]
+        duplicate = f"{main_number}.{sub_number}.,"
+        if body.startswith(duplicate) and not source_line.lstrip().startswith(duplicate):
+            return body[len(duplicate):]
+        return body
