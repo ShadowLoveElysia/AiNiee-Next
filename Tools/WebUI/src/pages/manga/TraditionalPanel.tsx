@@ -6,7 +6,7 @@ import { useJob } from '../../api/useJob';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
 import { DirectionField, LetteringFields, OCRField, PinField, RunLimits, type RunPreferences } from './MangaSettings';
-import { base, letteringFor, m, type Item, type LocalOCR, type Page, type TraditionalRun, type Volume, type Workflow } from './api';
+import { base, letteringFor, m, textPlan, type Item, type LocalOCR, type Page, type TraditionalRun, type Volume, type Workflow } from './api';
 import type { Submitted } from './usePinnedRuns';
 import { direction, type Submission } from './DeskDialogs';
 import { configured, EndpointFields, translationPath, type Endpoint, type Options } from './TranslationSetup';
@@ -35,6 +35,8 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
   const ocr = reviewed || !translate ? local : preferences.ocr === 'auto' ? local : preferences.ocr;
   const [endpoint, setEndpoint] = useState<Endpoint>();
   const [allowImages, setAllowImages] = useState(false);
+  const [tryFallback, setTryFallback] = useState(false);
+  const [fallbackChoice, setFallbackChoice] = useState<string>();
   const [visualCheck, setVisualCheck] = useState(false);
   const [shorten, setShorten] = useState(false);
   const canShorten = translate && workflow !== 'manual' && preferences.autoRepair && preferences.direction === 'auto';
@@ -45,10 +47,15 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
   const install = useJob<{ version: string }>(api, base + '/runtime/hayai', active);
   const installing = install.busy;
   const remote = managed && stages?.vision_ocr?.status === 'ready';
+  const canFallback = translate && !reviewed && !cloud && managed && !!desk.caps?.ocr_fallback && preferences.preset !== 'light';
+  const fallback = canFallback && tryFallback;
+  const inheritedFallback = volume.language?.language?.ocr_api ?? data?.vision;
+  const fallbackApi = fallbackChoice ?? data?.choices.find(choice => choice.id === inheritedFallback)?.id ?? '';
+  const readyFallback = data?.choices.some(choice => choice.id === fallbackApi);
   const [consent, setConsent] = useState('');
   const [pin, setPin] = useState(false);
-  const canPin = !queue.length && !visualCheck && !shorten && managed && (!cloud || (!!vision && vision.source !== '@input'));
-  const suggested = Math.min(100000, Math.max(1, Math.max(...counts) * (ocr === 'cloud_ocr' ? 40 : ocr === 'vision' ? 4 : 2)));
+  const canPin = !queue.length && !visualCheck && !shorten && !fallback && managed && (!cloud || (!!vision && vision.source !== '@input'));
+  const suggested = Math.min(100000, Math.max(1, Math.max(...counts) * (ocr === 'cloud_ocr' ? 40 : ocr === 'vision' ? 4 : fallback ? 8 : 2)));
   const budget = preferences.maxCalls || suggested;
   const stale = desk.volume?.snapshot_cursor !== volume.snapshot_cursor;
   const unavailable = cloud && !remote ? 'error.HOST_REQUIRED'
@@ -57,8 +64,8 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
     : stages?.host_text?.status !== 'ready' ? 'error.HOST_REQUIRED' : '';
   const chosenText=data?.presets?.find(p=>p.id===volume.language?.language?.text_api);
   const revision = managed ? data?.revision : 'external';
-  const confirm = cloud || !managed || !page || action === 'replan';
-  const blocked = !active || stale || desk.busy || installing || (!translate && workflow === 'manual' && !page) || volumeIndex + queue.length > 1000000 || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (translate && (
+  const confirm = cloud || fallback || !managed || !page || action === 'replan';
+  const blocked = !active || stale || desk.busy || installing || (!translate && workflow === 'manual' && !page) || volumeIndex + queue.length > 1000000 || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (fallback && (!allowImages || !readyFallback)) || (translate && (
     !!unavailable || !revision || (confirm && consent !== revision) || (managed && (loading || !!error || !(chosenText?.model || data?.text_model)))));
 
   function recognize(original: Page, engine: LocalOCR) {
@@ -83,6 +90,8 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
           shorten: canShorten && shorten || undefined,
           queue: whole && queue.length ? queue.map(v => ({ project_id: v.project.id, expected_cursor: v.snapshot_cursor })) : undefined,
           direction: preferences.direction, ocr, translate, reviewed, revision: translate && managed ? revision : undefined,
+          language: fallback ? { ...textPlan(volume), ocr_api: fallbackApi, ocr_fallback: true } : undefined,
+          allowImages: fallback && allowImages || undefined,
           vision: cloud && vision ? {
             vision: vision.source, vision_url: vision.url, model: vision.model.trim(),
             vision_api_key: vision.source === '@input' ? String(fields.get('vision_api_key') ?? '') : undefined,
@@ -147,12 +156,21 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
           }} />
           <p className="mg-note">{m('traditional.endpointHint')}</p>
         </fieldset>}
+        {canFallback && <label className="mg-consent"><input type="checkbox" checked={tryFallback}
+          onChange={e => { setTryFallback(e.target.checked); setAllowImages(false); setConsent(''); setPin(false); }} />
+          {m('lang.ocrFallback')}</label>}
+        {fallback && <label>{m('lang.ocrApi')}<select value={fallbackApi}
+          onChange={e => { setFallbackChoice(e.target.value); setAllowImages(false); setConsent(''); }}>
+          <option value="">{m('lang.choose')}</option>
+          {data?.choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name} · {choice.model}</option>)}
+        </select></label>}
         {!cloud && localReady && (ocr !== 'hayai' || hayai) && page && !page.script && <button type="button" className="secondary-button"
           disabled={desk.busy || stale || installing} onClick={() => recognize(page, ocr)}>{m('traditional.preview')}</button>}
       </>}
       <DirectionField value={preferences} change={savePreferences} disabled={desk.busy} />
       {desk.caps?.lettering_options && <LetteringFields caps={desk.caps} value={preferences} change={savePreferences} disabled={desk.busy} />}
-      {managed && desk.caps?.can_edit_layout && <ModelPicker api={api} active={active} value={preferences} change={savePreferences} refresh={desk.refreshCatalog} />}
+      {managed && desk.caps?.can_edit_layout && <ModelPicker api={api} active={active} value={preferences}
+        change={next => { savePreferences(next); setAllowImages(false); setConsent(''); }} refresh={desk.refreshCatalog} />}
       {translate && <RunLimits options={options} suggested={suggested} />}
       {action === 'replan' && <p className="mg-warning">{m('replanHint')}</p>}
       {!translate ? <p className="mg-note">{m('traditional.local')}</p>
@@ -165,8 +183,9 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
           {data && <p>{m('textService')} · {data.profile} · {chosenText?.name??data.text_name} · {chosenText?.model??data.text_model}</p>}
           <p className="mg-warning">{m(reviewed ? 'traditional.reviewed' : cloud ? 'traditional.upload'
             : ocr === 'hayai' ? 'traditional.hayaiNotice' : 'traditional.notice', { n: count })}</p>
-          {cloud && <label className="mg-consent"><input type="checkbox" checked={allowImages}
-            onChange={event => setAllowImages(event.target.checked)} />{m(ocr === 'vision' ? 'traditional.pageConsent' : 'traditional.cropConsent')}</label>}
+          {(cloud || fallback) && <label className="mg-consent"><input type="checkbox" checked={allowImages}
+            onChange={event => setAllowImages(event.target.checked)} />
+            {m(fallback ? 'lang.ocrFallbackConsent' : ocr === 'vision' ? 'traditional.pageConsent' : 'traditional.cropConsent')}</label>}
           {ocr === 'vision' && workflow !== 'manual' && <label className="mg-consent"><input type="checkbox" checked={visualCheck}
             onChange={e => { setVisualCheck(e.target.checked); setPin(false); }} />{m('automation.visual')}</label>}
           {canShorten && <label className="mg-consent"><input type="checkbox" checked={shorten}

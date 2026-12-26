@@ -232,10 +232,10 @@ Windows 运行 `Windows comic prepare.bat`，Linux 和 macOS 运行 `bash "Unix 
 
 | 预设 | 主要组件 | 建议整机内存 | 使用 CUDA 时建议显存 |
 | --- | --- | ---: | ---: |
-| 轻量 light | 内置 RapidOCR、OpenCV | 4 GiB | 无需独显 |
-| 均衡 recommended（默认） | CTD、气泡分割、Hayai | 8 GiB | 4 GiB |
+| 轻量 light | RapidOCR、OpenCV、PP-OCRv6 Medium | 4 GiB | 无需独显 |
+| 均衡 recommended（默认） | CTD、气泡分割、Hayai、PP-OCRv6 Medium | 8 GiB | 4 GiB |
 | 高质量 quality | 均衡加 LaMa 修复 | 12 GiB | 6 GiB |
-| HighRes highres | HighRes、Hayai、LaMa | 24 GiB | 16 GiB |
+| HighRes highres | HighRes、Hayai、LaMa、PP-OCRv6 Medium | 24 GiB | 16 GiB |
 
 以上是单页依次处理的建议值，不含本地翻译大模型，长图和并行任务请多留余量。两张 1260 × 1834 样页在 RTX 2080 Ti 上的均衡、高质量、HighRes 峰值显存增量约为 1.7、2.3、11 GiB，包含识别和可选修复探针。其他设备未实测。
 
@@ -245,6 +245,10 @@ Windows 运行 `Windows comic prepare.bat`，Linux 和 macOS 运行 `bash "Unix 
 - **手动安装**　选择组合或单个组件，展开「手动下载与离线安装」，按原文件名放入界面所示的 offline 目录，再点「校验并离线安装」。Hugging Face 权重从 HF Mirror 发起请求，镜像可能重定向至上游。也可运行 `uv run ainiee_cli.py manga models install recommended --offline 目录`。使用 `uv run ainiee_cli.py manga doctor` 查看依赖，终端任务可指定 `--preset recommended --device cpu`。
 
 本地 Hayai 按块识别普通对白。工程首尾页与有密集资料的页面会额外检查横向行框，属性表和技能列表可与竖排对白共存。识别后的换行和数值请在台词编辑器核对。该流程不会自动启用云端识图。复杂背景按遮罩连通块局部修补，纯色和网点优先用本地填充。
+
+安装 PP-OCRv6 Medium 后，每张进入本地识别的漫画页都会做 2 倍分片补检。检测坐标换算回原图。新增框经本地识字后标记「补检待复核」，原画保留，确认后可单独翻译该框。已有译稿可在工作台重新识别。旧环境缺少 v6 权重时继续使用原有识别流程。长页会增加分片数和处理时间。
+
+均衡、画质及 HighRes 预设可在传统翻译或语言工作台启用视觉 OCR 复检，使用已配置的视觉 OCR 预设。每次启动仍需确认发送裁片和调用预算。已定位且本地没读出的字才会请求复检。复检原文进入现有翻译流程，清字由本地检查决定，无法安全擦除时保留原画供复核。终端使用 `--ocr-fallback --ocr-api ID`，并提供 `--allow-cloud --allow-images --max-calls N`。
 
 排版设计调研参考了 [Koharu](https://github.com/koharu-rs/koharu) 的文字、气泡与修补分层，[Manga Translator UI](https://github.com/hgmzhn/manga-translator-ui/blob/main/doc/SETTINGS.md) 的排版参数分组，[BallonsTranslator](https://github.com/dmMaze/BallonsTranslator/blob/dev/README_EN.md) 的气泡区域排版与样式编辑，以及 [Saber Translator](https://github.com/MashiroSaber03/Saber-Translator) 的单气泡调整与批量样式应用。以上为交互和流程参考。可用 `uv run ainiee_cli.py manga models list` 查看模型清单。
 

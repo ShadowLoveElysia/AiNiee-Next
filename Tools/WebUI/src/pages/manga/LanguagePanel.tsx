@@ -15,7 +15,7 @@ interface Props {
   preview(page: Page, items: Item[]): void;
 }
 
-type Defaults = Pick<LanguagePlan, 'ocr_api'|'text_api'|'review_api'|'visual_api'|'rules_profile'|'glossary'|'consistency'|'rag'|'tools'> & {
+type Defaults = Pick<LanguagePlan, 'ocr_api'|'ocr_fallback'|'text_api'|'review_api'|'visual_api'|'rules_profile'|'glossary'|'consistency'|'rag'|'tools'> & {
   cloud?: boolean; stage?: LanguageStage; ocr?: Recognition | 'auto'; budget?: number; review?: boolean; visual?: boolean;
 };
 const path = base + '/runtime/language-preferences';
@@ -48,8 +48,8 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
   const [review, setReview] = useState(!!savedReview);
   const [results, inspect] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const {ocr_api,text_api,review_api,visual_api,rules_profile,glossary,consistency,rag,tools} = plan;
-  const serialized = JSON.stringify({cloud,stage,ocr,budget,review,visual,ocr_api,text_api,review_api,visual_api,
+  const {ocr_api,ocr_fallback,text_api,review_api,visual_api,rules_profile,glossary,consistency,rag,tools} = plan;
+  const serialized = JSON.stringify({cloud,stage,ocr,budget,review,visual,ocr_api,ocr_fallback,text_api,review_api,visual_api,
     rules_profile,glossary,consistency,rag,tools});
   const previous = useRef(serialized);
   useEffect(() => {
@@ -73,22 +73,24 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
   const mode = stage === 'bilingual' ? 'vision' : usesOCR ? (selectedOCR==='auto'?localOCR:selectedOCR) : 'rapidocr';
   const imageEdit=!!direct && stage==='run';
   const images = imageEdit || ['vision','cloud_ocr'].includes(mode);
+  const canFallback = cloud && usesOCR && !direct && !images && !!desk.caps?.ocr_fallback && preferences.preset !== 'light';
+  const fallback = canFallback && !!ocr_fallback;
   const renders = ['run','render','bilingual'].includes(stage);
   const autoReview = ['run','translate','bilingual'].includes(stage) && review;
   const proof = cloud && renders && visual;
   const usesText = ['run','translate','extract','compare','fix'].includes(stage);
-  const remote = images || proof || usesText || stage === 'review';
+  const remote = images || fallback || proof || usesText || stage === 'review';
   const scope = single && selected && ['translate','compare','review','fix'].includes(stage);
   const rules = plan.rules_profile ?? data.rules_profile ?? '';
   const available = data.presets?.filter(p=>p.configured || data.choices.some(c=>c.id===p.id)) ?? [];
   const valid = (key?: string) => !!key && available.some(p=>p.id===key);
   const visionReady = (key?:string) => valid(key) && data.choices.some(c=>c.id===key);
   const inheritedReview = available.find(p=>p.id===data.review_api);
-  const missing = (imageEdit && desk.caps?.stages.render.status!=='ready') || (images && !visionReady(plan.ocr_api)) || (proof && !visionReady(plan.visual_api)) ||
+  const missing = (imageEdit && desk.caps?.stages.render.status!=='ready') || ((images || fallback) && !visionReady(plan.ocr_api)) || (proof && !visionReady(plan.visual_api)) ||
     ((autoReview || stage === 'review') && !valid(plan.review_api || inheritedReview?.id)) ||
     (usesText && !valid(plan.text_api || data.text_api));
   const blocked = disabled || desk.busy || missing || !active || desk.detail?.status === 'outcome_unknown' ||
-    (remote && !approve) || ((images || proof) && !imageOK) || !Number.isInteger(budget) || budget < 1 || budget > 100000 ||
+    (remote && !approve) || ((images || fallback || proof) && !imageOK) || !Number.isInteger(budget) || budget < 1 || budget > 100000 ||
     !Number.isInteger(options.volumeIndex) || options.volumeIndex < 1 || options.volumeIndex > 1000000;
 
   function preset(slot: RoleSlot) {
@@ -109,7 +111,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
     const language: LanguagePlan = {
       ...plan,stage, rules_profile: rules || undefined,auto_review:autoReview,
       affected:scope && oneItem ? [selected.item_id] : undefined, refresh_ocr:stage === 'ocr' && !!plan.refresh_ocr,
-      ocr_api:images ? plan.ocr_api : undefined, visual_api:proof ? plan.visual_api : undefined,
+      ocr_api:images || fallback ? plan.ocr_api : undefined, ocr_fallback: fallback || undefined, visual_api:proof ? plan.visual_api : undefined,
       review_api: autoReview || stage==='review' ? plan.review_api || inheritedReview?.id : undefined,
       text_api:usesText ? plan.text_api || data.text_api : undefined, glossary:plan.glossary ?? data.glossary,
     };
@@ -119,7 +121,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
         return;
       }
       await desk.worker.run(volume,'run',budget,options.volumeIndex,single ? page.id : undefined,{
-        language,translate:remote,allowImages:images || proof,revision:remote ? data.revision : undefined,
+        language,translate:remote,allowImages:images || fallback || proof,revision:remote ? data.revision : undefined,
         ocr:mode, direction:preferences.direction,lettering:letteringFor(desk.caps, preferences.lettering),autoRepair:preferences.autoRepair,
         workflow:renders ? 'smart' : 'manual',visualCheck:proof,
       });
@@ -153,7 +155,9 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
         {usesOCR && !imageEdit && stage!=='bilingual' && <label>{m('traditional.ocr')}<select value={selectedOCR} onChange={e=>engine(e.target.value as Recognition|'auto')}>
           <option value="auto">{m('lang.autoLocal')} · {m('traditional.'+localOCR)}</option>
           {(cloud?['rapidocr','hayai','cloud_ocr','vision']:['rapidocr','hayai']).map(id=><option key={id} value={id}>{m('traditional.'+id)}</option>)}</select></label>}
-        {images && preset('ocr')}
+        {canFallback && <label className="mg-consent"><input type="checkbox" checked={!!ocr_fallback}
+          onChange={e=>update({...plan,ocr_fallback:e.target.checked})}/>{m('lang.ocrFallback')}</label>}
+        {(images || fallback) && preset('ocr')}
         {usesText && preset('text')}
         {(autoReview || stage==='review') && preset('review')}
         {proof && preset('visual')}
@@ -188,7 +192,8 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
           <input type="number" min={0} max={1000000} step="any" value={plan.cost_per_call?.[role]??''}
             onChange={e=>update({...plan,cost_per_call:{...plan.cost_per_call,[role]:e.target.value===''?undefined:+e.target.value}})}/></label>)}
       </div></details>}
-      {(images || proof) && <label className="mg-consent"><input name="consent" type="checkbox" checked={imageOK} onChange={e=>allow(e.target.checked)}/>{m('lang.images')}</label>}
+      {(images || fallback || proof) && <label className="mg-consent"><input name="consent" type="checkbox" checked={imageOK} onChange={e=>allow(e.target.checked)}/>
+        {m(fallback && !proof ? 'lang.ocrFallbackConsent' : 'lang.images')}</label>}
       {remote && <label className="mg-consent"><input name="consent" type="checkbox" checked={approve} onChange={e=>consent(e.target.checked)}/>{m('lang.consent')}</label>}
       {desk.error && <Feedback message={desk.error}/>}
       <button type="submit" className="primary-button" disabled={!!blocked}><Play size={15}/>{m('lang.stage.'+stage)}</button>

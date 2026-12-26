@@ -53,9 +53,20 @@ class Weight:
     size: int
     sha256: str
     license: str
+    download_url: str | None = None
 
 
+PPOCR_V6 = "ppocr-v6-det"
 WEIGHTS = {
+    PPOCR_V6: Weight(
+        "RapidAI/RapidOCR",
+        "v3.10.0",
+        "PP-OCRv6_det_medium.onnx",
+        62119454,
+        "92078b7355007ccfffcd4c8cd441a3afd4538904d06881b29a155e1e679907c2",
+        "apache-2.0",
+        "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_medium.onnx",
+    ),
     "koharu_layout_highres": Weight(
         "erdeneetemp/koharu-layout-highres-onnx",
         "a5818861f184f496c2e45063c9542ffb7abccd37",
@@ -93,10 +104,10 @@ Preset = Literal["light", "recommended", "quality", "highres"]
 MINIMUM_EXTENSION = "0.10.0"
 DEFAULT_PRESET: Preset = "recommended"
 BUNDLES = {
-    "light": (),
-    "recommended": ("ctd", "bubble-seg", "hayai"),
-    "quality": ("ctd", "bubble-seg", "hayai", "lama"),
-    "highres": ("koharu_layout_highres", "hayai", "lama"),
+    "light": (PPOCR_V6,),
+    "recommended": ("ctd", "bubble-seg", "hayai", PPOCR_V6),
+    "quality": ("ctd", "bubble-seg", "hayai", "lama", PPOCR_V6),
+    "highres": ("koharu_layout_highres", "hayai", "lama", PPOCR_V6),
 }
 # Suggested total RAM and optional dedicated VRAM in GiB for serial page processing.
 RESOURCES = {
@@ -108,7 +119,13 @@ RESOURCES = {
 
 
 def weight_url(weight: Weight) -> str:
-    return f"https://hf-mirror.com/{weight.repo}/resolve/{weight.revision}/{weight.name}"
+    return weight.download_url or f"https://hf-mirror.com/{weight.repo}/resolve/{weight.revision}/{weight.name}"
+
+
+def weight_metadata(weight: Weight) -> dict:
+    metadata = asdict(weight)
+    metadata.pop("download_url")
+    return metadata
 
 
 def model_environment(preset: Preset, device: str) -> dict[str, str]:
@@ -116,9 +133,10 @@ def model_environment(preset: Preset, device: str) -> dict[str, str]:
         raise ValueError("Invalid manga preset or device")
     models = BUNDLES[preset]
     return {
+        "AINIEE_MANGA_PRESET": preset,
         "AINIEE_MANGA_ENABLED_MODELS": ",".join(models),
         "AINIEE_MANGA_HIGHRES": "1" if "koharu_layout_highres" in models else "0",
-        "AINIEE_MANGA_DEVICE": "cpu" if not models else device,
+        "AINIEE_MANGA_DEVICE": "cpu" if preset == "light" else device,
     }
 
 
@@ -147,7 +165,7 @@ def manifest():
         "default_preset": DEFAULT_PRESET,
         "resources": {key: {"ram_gib": RESOURCES[key][0], "vram_gib": RESOURCES[key][1]} for key in get_args(Preset)},
         "cuda": CUDA_WHEELS,
-        "models": {key: {**asdict(weight), "url": weight_url(weight)} for key, weight in WEIGHTS.items()},
+        "models": {key: {**weight_metadata(weight), "url": weight_url(weight)} for key, weight in WEIGHTS.items()},
         "hayai": {
             "revision": _HF,
             "license": "check-upstream",

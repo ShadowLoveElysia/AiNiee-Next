@@ -40,6 +40,8 @@
   "gui.manga.lang.hint.extract": "Extract terms and characters from saved transcripts, then review candidates before merging.",
   "gui.manga.lang.hint.render": "Retain the script and recompose locally. Missing translations are flagged.",
   "gui.manga.lang.ocrApi": "OCR preset",
+  "gui.manga.lang.ocrFallback": "Use vision for detected text local OCR could not read",
+  "gui.manga.lang.ocrFallbackConsent": "Allow the selected OCR preset to receive crops local OCR could not read. Calls may incur charges.",
   "gui.manga.lang.textApi": "Translation preset",
   "gui.manga.lang.reviewApi": "Review preset",
   "gui.manga.lang.visualApi": "Visual verification preset",

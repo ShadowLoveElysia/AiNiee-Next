@@ -4,7 +4,6 @@ import json
 import shutil
 import sys
 import tempfile
-from dataclasses import asdict
 from pathlib import Path
 from contextvars import ContextVar
 from threading import Lock
@@ -15,13 +14,15 @@ import requests
 from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
 from ModuleFolders.Media.modelscope_download import verified
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, CommittedResult, JobFailure
-from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, WEIGHTS, _PYPI, manifest, weight_url
+from ModuleFolders.Infrastructure.MangaModelCatalog import (
+    BUNDLES, DEFAULT_PRESET, WEIGHTS, _PYPI, manifest, weight_metadata, weight_url,
+)
 from . import comic_environment as environment, comic_hayai
 
 
 _LOCK = Lock()
 _SOURCE = ContextVar("manga_source", default="mirror")
-_DISPLAY_NAMES = {"koharu_layout_highres": "HighRes"}
+_DISPLAY_NAMES = {"koharu_layout_highres": "HighRes", "ppocr-v6-det": "PP-OCRv6 Medium"}
 
 
 def inventory(home):
@@ -70,7 +71,7 @@ def inventory(home):
 
 
 def _receipt(w):
-    return json.dumps(asdict(w), sort_keys=True).encode()
+    return json.dumps(weight_metadata(w), sort_keys=True).encode()
 
 
 def _fetch(session, url, partial, size, cancel, emit):
@@ -87,7 +88,8 @@ def _fetch(session, url, partial, size, cancel, emit):
             or parsed.port not in (443, None)
             or not (
                 host
-                in {"huggingface.co", "files.pythonhosted.org", "hf-mirror.com", "mirrors.cloud.tencent.com"}
+                in {"huggingface.co", "files.pythonhosted.org", "hf-mirror.com", "mirrors.cloud.tencent.com",
+                    "www.modelscope.cn", "cdn-lfs-cn-1.modelscope.cn"}
                 or host.endswith((".hf.co", ".huggingface.co"))
             )
         ):

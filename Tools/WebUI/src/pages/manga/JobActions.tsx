@@ -75,7 +75,8 @@ export function JobDialog({ api, active, action, desk, managed, close, volumeInd
       {exhausted && job && !resolving && <label>{m('maxCalls')}<input type="number" min={job.max_calls} max={100000} required
         value={budget} onChange={e => { setBudget(+e.target.value); approve(false); }} /></label>}
       {images && <label className="mg-consent"><input type="checkbox" checked={allowed} onChange={e => allow(e.target.checked)} />
-        {m(ocr === 'cloud_ocr' ? 'traditional.cropConsent' : 'traditional.pageConsent')}</label>}
+        {m(job?.options?.language?.ocr_fallback && !job.options.language.visual_api ? 'lang.ocrFallbackConsent'
+          : ocr === 'cloud_ocr' ? 'traditional.cropConsent' : 'traditional.pageConsent')}</label>}
       {images && job?.options?.traditional?.visual_check && <p className="mg-warning">{m('automation.visual')}</p>}
       {text && job?.options?.traditional?.shorten && <p className="mg-warning">{m('automation.shorten')}</p>}
       {text && <label className="mg-consent"><input type="checkbox" checked={approved} onChange={e => approve(e.target.checked)} />{m('consent')}</label>}

@@ -73,6 +73,10 @@ def add_flags(p):
         help="启用 OpenAI 工具调用的剧情与角色记忆",
     )
     p.add_argument("--refresh-ocr", action="store_true")
+    p.add_argument(
+        "--ocr-fallback", action="store_true",
+        help="将本地 OCR 未读出的文字裁图交给 --ocr-api 复检",
+    )
     p.add_argument("--auto-review", action="store_true")
     p.add_argument("--item", action="append")
     p.add_argument(
@@ -96,6 +100,15 @@ def plan_for(args, project):
     volume = args.volume_index or saved.get("volume_index", 1)
     if not 1 <= volume <= 1000000 or args.volume_index == 0:
         raise ValueError("卷号须为 1 至 1000000。")
+    fallback = getattr(args, "ocr_fallback", False)
+    if fallback and (
+        args.preset == "light"
+        or args.engine != "traditional"
+        or args.stage not in {"run", "ocr"}
+        or args.ocr not in {None, "rapidocr", "hayai"}
+        or not args.ocr_api
+    ):
+        raise ValueError("视觉 OCR 复检需要均衡及以上预设、本地 OCR 和 --ocr-api。")
     plan = LanguagePlan(
         stage=args.stage,
         ocr_api=args.ocr_api,
@@ -114,6 +127,7 @@ def plan_for(args, project):
         auto_review=args.auto_review,
         affected=args.item or [],
         cost_per_call=costs,
+        **({"ocr_fallback": True} if fallback else {}),
     )
     if args.stage != "run" and args.engine != "traditional":
         raise ValueError("语言阶段使用传统链路。")

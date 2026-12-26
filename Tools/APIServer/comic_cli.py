@@ -264,6 +264,8 @@ def _options(args, project, previous):
     if previous:
         opts = previous.options
         plan = opts.language
+        if getattr(plan, "ocr_fallback", False) and args.preset == "light":
+            raise ValueError("视觉 OCR 复检任务须使用均衡及以上预设续跑。")
         volume = opts.volume_index
         if getattr(args, "ocr", None) and (
             not opts.traditional or opts.traditional.ocr != args.ocr
@@ -282,7 +284,7 @@ def _options(args, project, previous):
         ):
             raise ValueError("续跑必须使用原任务的翻译方式。")
         if (
-            not opts.traditional or opts.traditional.sends_images
+            not opts.traditional or opts.traditional.sends_images or getattr(plan, "ocr_fallback", False)
         ) and not args.allow_images:
             raise ValueError("恢复图片任务需要 --allow-images")
         cmd = ["resume", str(project.root), previous.id]
@@ -316,7 +318,7 @@ def _options(args, project, previous):
             else args.ocr
             or (
                 "vision"
-                if plan.ocr_api
+                if plan.ocr_api and not getattr(plan, "ocr_fallback", False)
                 else "hayai"
                 if args.engine == "traditional" and hayai.available()
                 else "rapidocr"
@@ -327,6 +329,7 @@ def _options(args, project, previous):
         if (
             args.engine != "direct"
             and plan.ocr_api
+            and not getattr(plan, "ocr_fallback", False)
             and ocr not in ("vision", "cloud_ocr")
         ):
             raise ValueError("OCR 预设需要 vision 或 cloud_ocr。")

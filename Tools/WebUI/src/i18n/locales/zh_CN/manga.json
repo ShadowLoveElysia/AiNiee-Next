@@ -40,6 +40,8 @@
   "gui.manga.lang.hint.extract": "使用已有原文提取术语和角色。审阅候选后可合并到规则档案。",
   "gui.manga.lang.hint.render": "保留台词，只清字和嵌字。缺少译文的页面会标记待处理。",
   "gui.manga.lang.ocrApi": "识别 API 预设",
+  "gui.manga.lang.ocrFallback": "视觉复检本地 OCR 未读出的文字框",
+  "gui.manga.lang.ocrFallbackConsent": "允许所选识别预设接收本地 OCR 未读出的文字裁图，按调用计费",
   "gui.manga.lang.textApi": "翻译 API 预设",
   "gui.manga.lang.reviewApi": "审校 API 预设",
   "gui.manga.lang.visualApi": "视觉复核 API 预设",

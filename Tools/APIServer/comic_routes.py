@@ -99,6 +99,7 @@ class LanguagePreferences(BaseModel):
     stage: Literal["run", "ocr", "translate", "bilingual", "review", "compare", "audit", "fix", "extract", "render"] = "ocr"
     ocr: Literal["auto", "rapidocr", "hayai", "cloud_ocr", "vision"] = "auto"
     ocr_api: str | None = Field(default=None, max_length=200)
+    ocr_fallback: bool = False
     text_api: str | None = Field(default=None, max_length=200)
     review_api: str | None = Field(default=None, max_length=200)
     visual_api: str | None = Field(default=None, max_length=200)
@@ -190,7 +191,8 @@ class ModelInstall(HayaiInstall):
     action: Literal["install", "verify", "repair", "remove"] = "install"
     source: Literal["upstream", "mirror", "offline"] = "mirror"
     name: Literal[
-        "light", "recommended", "quality", "highres", "hayai", "ctd", "bubble-seg", "lama", "cuda", "koharu_layout_highres", "dependencies", "gpu"
+        "light", "recommended", "quality", "highres", "hayai", "ctd", "bubble-seg", "lama", "cuda",
+        "koharu_layout_highres", "ppocr-v6-det", "dependencies", "gpu",
     ]
 
 
@@ -312,13 +314,27 @@ def _prepare_job(content: bytes) -> bytes:
     plan=body.get("language") or {}
     if not isinstance(plan,dict) or (body.get("traditional") is not None and not isinstance(body["traditional"],dict)):
         raise HTTPException(422,"Invalid language plan")
+    fallback = plan.get("ocr_fallback") is True
+    resolving = body.get("decision") == "skip" and not body.get("allow_cloud") and not body.get("allow_images")
+    if fallback and not resolving and (
+        not isinstance(body.get("traditional"), dict)
+        or body["traditional"].get("ocr") not in ("rapidocr", "hayai")
+        or plan.get("stage", "run") not in ("run", "ocr")
+        or not plan.get("ocr_api")
+        or body.get("allow_cloud") is not True
+        or body.get("allow_images") is not True
+    ):
+        raise HTTPException(422, "Visual OCR fallback requires local OCR, a preset and image consent")
     if body.get("allow_cloud") is not True or (body.get("traditional") is None and not plan):
         return content
     try:
-        settings = ImageSettings(runtime.status())
+        state = runtime.status()
+        settings = ImageSettings(state)
     except (JobFailure, OSError, ValueError):
         raise _unavailable("MANGA_PROVIDER", 409) from None
     stage=plan.get("stage","run")
+    if fallback and state["preset"] == "light":
+        raise HTTPException(422, "Visual OCR fallback requires the recommended, quality or HighRes preset")
     requires_text=stage not in ("bilingual","review","ocr","audit","render")
     if (requires_text and not (plan.get("text_api") or settings.options["text_model"])) or body.pop("text_revision", None) != settings.revision:
         raise _unavailable("MANGA_PROVIDER", 409)
@@ -326,7 +342,9 @@ def _prepare_job(content: bytes) -> bytes:
         try:
             if plan.get("visual_api"):
                 body["visual_service"]=settings.vision_preset(plan["visual_api"])
-            if plan.get("ocr_api") and (not body.get("traditional") or body["traditional"].get("ocr") in ("vision","cloud_ocr")):
+            if plan.get("ocr_api") and (
+                fallback or not body.get("traditional") or body["traditional"].get("ocr") in ("vision", "cloud_ocr")
+            ):
                 body["vision_service"]=settings.vision_preset(plan["ocr_api"])
                 body.pop("vision",None)
             elif body.get("traditional") and (not body.get("visual_service") or body.get("vision")):

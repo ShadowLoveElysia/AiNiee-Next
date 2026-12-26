@@ -62,6 +62,7 @@ export type LanguageStage = typeof languageStages[number];
 export type RoleSlot = 'ocr' | 'text' | 'review' | 'visual' | 'edit';
 export interface LanguagePlan {
   stage?: LanguageStage; ocr_api?: string; text_api?: string; review_api?: string; visual_api?: string;
+  ocr_fallback?: boolean;
   rules_profile?: string; glossary?: boolean; rag?: boolean; consistency?: boolean; series?: string; tools?: boolean;
   refresh_ocr?: boolean; auto_review?: boolean; affected?: string[]; cost_per_call?: Partial<Record<RoleSlot,number>>;
 }
@@ -124,6 +125,7 @@ export interface Catalog {
 }
 export interface Capabilities {
   saved_layers?: boolean; language_stages?: boolean;
+  ocr_fallback?: boolean;
   lettering_options?: boolean;
   font_presets?: string[];
   unattended?: boolean;

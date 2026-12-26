@@ -66,7 +66,7 @@ sys.path.insert(0,str(p/'site'))
 sys.path.extend(str(w) for w in (p/'site').glob('*.whl') if not w.name.startswith('hayai_ocr-'))
 from hayai_onnx import HayaiONNXPipeline
 runner = HayaiONNXPipeline(model_dir=str(p/'model'), precision='int8', providers=['CPUExecutionProvider'])
-if not isinstance(runner.ocr(Image.new('RGB',(64,64),'white')), str): raise ValueError('Invalid output')
+if not isinstance(runner.ocr(Image.new('RGB',(64,64),'white'), max_patches='auto'), str): raise ValueError('Invalid output')
 """
     subprocess.run([sys.executable, "-I", "-B", "-c", code, str(folder.resolve()), str(home / "runtimes/python")], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
