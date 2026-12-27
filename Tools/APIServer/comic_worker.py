@@ -80,6 +80,22 @@ def active_charspot(precision):
     return "off"
 
 
+def configure_recheck():
+    """Only the managed host can supply the local preflight, never the project directory."""
+    if os.environ.get("AINIEE_MANGA_RECHECK") != "1" or os.environ.get("AINIEE_MANGA_PRESET") != "highres":
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    try:
+        from ainiee_manga import ocr_recheck
+        from Tools.APIServer import comic_recheck
+    except ImportError:
+        return False
+    finally:
+        sys.path.pop(0)
+    ocr_recheck.configure(comic_recheck.MODEL, comic_recheck.IDENTITY, comic_recheck.probe)
+    return ocr_recheck.available()
+
+
 def configure_quotes():
     """Bind the host's text writer before the worker starts serving requests."""
     if os.environ.get("AINIEE_MANGA_SUPPORTS_QUOTES") != "1":
@@ -152,6 +168,7 @@ def main():
         from ainiee_manga import __version__, providers
 
         quotes = configure_quotes()
+        recheck = configure_recheck()
         model = os.environ.get("AINIEE_MANGA_VISION_MODEL")
         if model:
             _configure_provider(providers, __version__)
@@ -176,7 +193,7 @@ def main():
             precision = active_hayai()
             print(json.dumps({"port": channel.getsockname()[1], "ready": bool(model),
                               "hayai_precision": precision, "charspot_mode": active_charspot(precision),
-                              "japanese_quotes": quotes, "version": __version__}), flush=True)
+                              "japanese_quotes": quotes, "ocr_recheck": recheck, "version": __version__}), flush=True)
             # Closing the control pipe also shuts down a worker whose parent has crashed.
             _wait_for_parent()
             server.should_exit = True

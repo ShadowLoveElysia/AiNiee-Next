@@ -6,6 +6,7 @@ import { imagePath, m, type Box, type Candidate, type Item, type LayoutRecord, t
 import type { LiveLayers } from './useLettering';
 
 interface Props {
+  reviewSource?(id: string): boolean;
   live?: LiveLayers;
   interactive: boolean;
   update(item: Item): void;
@@ -20,7 +21,7 @@ function Artwork({ id, label }: { id: string; label: string }) {
     : <img draggable={false} alt={label} src={imagePath(id)} onError={() => setError(true)} />;
 }
 
-export function Compare({ interactive, update, retranslate, live, layoutBox, layout, page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
+export function Compare({ reviewSource, interactive, update, retranslate, live, layoutBox, layout, page, candidate, items, selected, onSelect, editable, add, proofing }: Props) {
   const [view, setMode] = useState<'both' | 'source' | 'result' | 'plate'>('both');
   const mode = !candidate && !live ? 'source' : view === 'plate' && !live && !candidate?.clean_plate ? 'both' : view;
   const plate = mode === 'plate';
@@ -32,7 +33,7 @@ export function Compare({ interactive, update, retranslate, live, layoutBox, lay
   const gutters = sheets === 2 ? '2 * var(--sheet-padding) + var(--sheet-gap)' : '2 * var(--sheet-padding)';
   const outline = ink.get(selected)?.outline;
   const { tool, drawing, switchTool, paperEvents, boxEditor } = useBoxes({
-    page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate, layoutBox,
+    page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate, layoutBox, reviewSource,
   });
   const surface = 'mg-paper' + (drawing ? ' drawing' : '');
   const hasRoom = editable && items.length < 1000;

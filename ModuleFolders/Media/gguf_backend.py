@@ -16,10 +16,17 @@ import urllib.request
 from ModuleFolders.Media.local_backends import translation_prompt
 
 
+class GgufLoadTimeout(RuntimeError):
+    """An owned server did not finish loading during the startup window."""
+
+
 class GgufTranslator:
+    def _server_options(self, server, env):
+        return ["--api-key", self._key], env
+
     def __init__(self, model_path, *, family, device="cuda:0", max_new_tokens=256, on_partial=None,
                  cpu_threads=4, model_name=None, projector=None, context_size=2048,
-                 cache_ram_mib=3072):
+                 cache_ram_mib=3072, startup_check=None):
         from ModuleFolders.Media.gguf_runtime import find_server
         from ModuleFolders.Media.model_catalog import get_model
         from ModuleFolders.Media.runtime import subprocess_environment
@@ -45,9 +52,13 @@ class GgufTranslator:
         server = find_server(backend)
         if server is None:
             raise RuntimeError(f"llama.cpp {backend} runtime is missing; use one-click configuration")
+        self.backend = backend
+        self._key = secrets.token_urlsafe(24)
+        self._http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        options, env = self._server_options(server, subprocess_environment())
         if backend != "cpu":
             listing = subprocess.run([str(server), "--list-devices"], cwd=server.parent,
-                                     env=subprocess_environment(), stdin=subprocess.DEVNULL,
+                                     env=env, stdin=subprocess.DEVNULL,
                                      capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
             devices = listing.stdout + listing.stderr
             marker = {"vulkan": "Vulkan", "cuda": "CUDA", "cuda-blackwell": "CUDA", "metal": "Metal"}[backend]
@@ -59,9 +70,6 @@ class GgufTranslator:
         self._process = None
         self._job = None
         self._errors = deque(maxlen=8)
-        self.backend = backend
-        self._key = secrets.token_urlsafe(24)
-        self._http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
@@ -70,7 +78,7 @@ class GgufTranslator:
         # resident inference context. Short independent live requests need no
         # archive of previous request states.
         args = [str(server), "-m", str(model), "--host", "127.0.0.1", "--port", str(port),
-                "--api-key", self._key, "-ngl", "0" if backend == "cpu" else "99",
+                *options, "-ngl", "0" if backend == "cpu" else "99",
                 "-c", str(context_size), "--parallel", "1", "--threads", str(cpu_threads), "--jinja",
                 "--cache-ram", str(cache_ram_mib),
                 "--chat-template-kwargs", '{"enable_thinking":false}']
@@ -81,7 +89,7 @@ class GgufTranslator:
             args += ['--mmproj', str(projector), '--log-disable']
             if backend != 'cpu':
                 args += ['--flash-attn', 'auto']
-        self._process = subprocess.Popen(args, cwd=server.parent, env=subprocess_environment(),
+        self._process = subprocess.Popen(args, cwd=server.parent, env=env,
                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         try:
@@ -99,6 +107,8 @@ class GgufTranslator:
             threading.Thread(target=read_errors, name="llama-diagnostics", daemon=True).start()
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
+                if startup_check is not None:
+                    startup_check()
                 if process.poll() is not None:
                     detail = next((line for line in reversed(self._errors) if "error" in line.lower()), "")
                     raise RuntimeError(f"llama.cpp {backend} exited during loading (code {process.returncode}): {detail[:220]}")
@@ -109,8 +119,8 @@ class GgufTranslator:
                 except (urllib.error.URLError, TimeoutError):
                     time.sleep(.1)
             else:
-                raise RuntimeError("llama.cpp model loading timed out")
-        except Exception:
+                raise GgufLoadTimeout("llama.cpp model loading timed out")
+        except BaseException:
             self.close()
             raise
 

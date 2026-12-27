@@ -1,8 +1,12 @@
-import { ArrowDown, ArrowUp, LockKeyhole, LockKeyholeOpen, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, LockKeyhole, LockKeyholeOpen, RotateCcw, Save, ScanText, Trash2 } from 'lucide-react';
+import { Feedback, QuietLoading } from '../../components/Feedback';
 import { minSide, setBox } from './BoxEditor';
-import { m, type Box, type Item, type Page } from './api';
+import { m, type Box, type Item, type OCRReview, type Page } from './api';
 
 interface Props {
+  reading?: boolean;
+  originals?: Pick<Item, 'item_id' | 'reading_order' | 'source_text'>[];
+  review?: OCRReview; reviewError?: string; openReview?(): void; retryReview?(): void; recognized?: boolean;
   adjustLayout?: (enabled: boolean) => void; layoutBox?: Box; actualSize?: number;
   layout?: boolean; page: Page; items: Item[]; selected: string; select(id: string): void;
   change(items: Item[]): void; disabled: boolean; dirty: boolean; conflict: boolean;
@@ -12,7 +16,7 @@ interface Props {
   live?: boolean; previewBusy?: boolean; translateMark?: () => void;
 }
 
-export function ScriptEditor({ adjustLayout, layoutBox, actualSize, region, live, previewBusy, translateMark, layout, page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
+export function ScriptEditor({ review, reviewError, openReview, retryReview, recognized, reading, originals, adjustLayout, layoutBox, actualSize, region, live, previewBusy, translateMark, layout, page, items, selected, select, change, disabled, dirty, conflict, save, discard, noText, translate }: Props) {
   const index = Math.max(0, items.findIndex(item => item.item_id === selected));
   const current = items[index];
   function update(fields: Partial<Item>) {
@@ -51,15 +55,21 @@ export function ScriptEditor({ adjustLayout, layoutBox, actualSize, region, live
   });
   const sourceOnly = translate && items.every(item => !item.target_text.trim() && !item.locked);
   const mark = !!current?.is_mark && !current?.mark_translated;
+  const pending = new Set(review?.items.map(it => it.item_id));
+  const decision = current && review?.decisions[current.item_id];
+  const hasReview = review && (pending.size > 0 || review.can_undo || review.can_redo);
   const sizeMode = current?.layout?.font_size_mode ?? (current?.layout?.font_size != null ? 'limit' : 'auto');
   return <section className="mg-script">
-    <div className="mg-row"><h2>{m('lines', { n: items.length })}</h2>
+    <div className="mg-row"><h2>{m('lines', { n: items.length || originals?.length || 0 })}</h2>
       {dirty && <button className="mg-tool" disabled={disabled} onClick={discard}><RotateCcw size={14} />{m('discard')}</button>}
     </div>
     {conflict && <p className="mg-warning" role="alert">{m('conflict')}</p>}
+    {reviewError && <Feedback message={reviewError} retry={retryReview} />}
+    {hasReview && <button type="button" className="secondary-button mg-ocr-open" onClick={openReview}
+      disabled={dirty || conflict}><ScanText size={15} />{pending.size ? m('ocrReview.open') + ' · ' + pending.size : m('ocrReview.history')}</button>}
     {current ? <>
       <div className="mg-index">
-        {items.map((item, i) => <button key={item.item_id} className={item.is_mark ? 'mg-margin' : ''} aria-pressed={index === i}
+        {items.map((item, i) => <button key={item.item_id} className={pending.has(item.item_id) ? 'mg-priority' : item.is_mark ? 'mg-margin' : ''} aria-pressed={index === i}
           onClick={() => select(item.item_id)} title={item.target_text || item.source_text}>
           {i + 1}{item.locked && <LockKeyhole size={11} />}</button>)}
       </div>
@@ -80,10 +90,11 @@ export function ScriptEditor({ adjustLayout, layoutBox, actualSize, region, live
             }}><Trash2 size={15} /></button>
         </div>
         {region && !mark && <button type="button" className="mg-tool" disabled={current.locked || conflict} onClick={region}>{m('region.retry')}</button>}
-        <label>{m('original')}<textarea readOnly={current.locked} rows={3} maxLength={16384}
+        <label>{m('original')}<textarea readOnly={current.locked || pending.has(current.item_id)} rows={3} maxLength={16384}
           value={current.source_text} onChange={e => update({ source_text: e.target.value })} /></label>
         {mark ? <div className="mg-note">
-          <p>{m('live.mark')}</p>
+          <p>{m(decision === 'keep' ? 'ocrReview.kept' : decision === 'confirmed' ? 'ocrReview.confirmed'
+            : pending.has(current.item_id) ? 'ocrReview.pending' : 'live.mark')}</p>
           {translateMark && <button type="button" className="secondary-button" disabled={dirty || current.locked || conflict}
             onClick={translateMark}>{m('live.markAction')}</button>}
         </div> : <label>{m('translated')}<textarea readOnly={current.locked} rows={4} maxLength={16384}
@@ -144,6 +155,13 @@ export function ScriptEditor({ adjustLayout, layoutBox, actualSize, region, live
           <button className="primary-button" disabled={(!dirty && !live) || invalid || conflict || previewBusy} onClick={save}><Save size={16} />{m(live ? 'live.save' : 'save')}</button>
         </>}
       </fieldset>
+    </> : reading ? <QuietLoading label={m('stage.recognize')} /> :
+      reviewError || ((hasReview || (recognized && !!originals?.length)) && page.text_presence !== 'none_confirmed') ? <>
+      <p className="mg-note">{m('ocrReview.unscripted')}</p>
+      {!!originals?.length && <div className="mg-language-original">
+        {originals.map(line => <p key={line.item_id}>{line.reading_order} · {line.source_text}
+          {pending.has(line.item_id) && <small className="mg-warning"> {m('lang.uncertain')}</small>}</p>)}
+      </div>}
     </> : <>
       <p className="mg-note">{m(page.text_presence === 'none_confirmed' ? 'confirmedHint' : 'emptyHint')}</p>
       <button className="secondary-button" disabled={disabled || dirty} onClick={noText}>

@@ -11,11 +11,13 @@ import type { Submitted } from './usePinnedRuns';
 import { direction, type Submission } from './DeskDialogs';
 import { configured, EndpointFields, translationPath, type Endpoint, type Options } from './TranslationSetup';
 import type { Desk } from './useManga';
+import { useOCRPreflight } from './OCRPreflight';
 
-export function TraditionalPanel({ desk, api, active, managed, close, request, preview, submitted, options }: {
+export function TraditionalPanel({ desk, api, active, managed, close, request, preview, submitted, options, reviewSource }: {
   options: RunPreferences;
   desk: Desk; api: ApiClient; active: boolean; managed: boolean; close(): void; request: Submission;
   preview(original: Page, lines: Item[]): void; submitted: Submitted;
+  reviewSource?(original: Page, job?: string): void;
 }) {
   const { volume, page, action, reviewed } = request;
   const { preferences, savePreferences, volumeIndex } = options;
@@ -54,9 +56,15 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
   const readyFallback = data?.choices.some(choice => choice.id === fallbackApi);
   const [consent, setConsent] = useState('');
   const [pin, setPin] = useState(false);
-  const canPin = !queue.length && !visualCheck && !shorten && !fallback && managed && (!cloud || (!!vision && vision.source !== '@input'));
   const suggested = Math.min(100000, Math.max(1, Math.max(...counts) * (ocr === 'cloud_ocr' ? 40 : ocr === 'vision' ? 4 : fallback ? 8 : 2)));
   const budget = preferences.maxCalls || suggested;
+  const preflight = useOCRPreflight({
+    active, enabled: managed && translate && !reviewed && !cloud && !queue.length && action !== 'redraw' &&
+      localReady && preferences.preset === 'highres',
+    caps: desk.caps, cloud: managed, total: budget, services: data,
+    context: [volume.project.id, volume.snapshot_cursor, page?.id, action, volumeIndex, preferences, ocr, fallback, fallbackApi, shorten],
+  });
+  const canPin = !preflight.selected && !queue.length && !visualCheck && !shorten && !fallback && managed && (!cloud || (!!vision && vision.source !== '@input'));
   const stale = desk.volume?.snapshot_cursor !== volume.snapshot_cursor;
   const unavailable = cloud && !remote ? 'error.HOST_REQUIRED'
     : !reviewed && ocr === 'hayai' && !hayai ? 'error.HAYAI_MISSING'
@@ -64,8 +72,8 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
     : stages?.host_text?.status !== 'ready' ? 'error.HOST_REQUIRED' : '';
   const chosenText=data?.presets?.find(p=>p.id===volume.language?.language?.text_api);
   const revision = managed ? data?.revision : 'external';
-  const confirm = cloud || fallback || !managed || !page || action === 'replan';
-  const blocked = !active || stale || desk.busy || installing || (!translate && workflow === 'manual' && !page) || volumeIndex + queue.length > 1000000 || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (fallback && (!allowImages || !readyFallback)) || (translate && (
+  const confirm = cloud || fallback || preflight.remote || !managed || !page || action === 'replan';
+  const blocked = !active || stale || desk.busy || installing || preflight.blocked || (!translate && workflow === 'manual' && !page) || volumeIndex + queue.length > 1000000 || (cloud && (!allowImages || !remote || !vision?.url || !vision.model.trim())) || (fallback && (!allowImages || !readyFallback)) || (translate && (
     !!unavailable || !revision || (confirm && consent !== revision) || (managed && (loading || !!error || !(chosenText?.model || data?.text_model)))));
 
   function recognize(original: Page, engine: LocalOCR) {
@@ -77,12 +85,29 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
     });
   }
 
+  function inspect(original: Page, engine: LocalOCR) {
+    if (!reviewSource) return;
+    if (volume.language?.recognized.includes(original.id)) {
+      close();
+      reviewSource(original);
+      return;
+    }
+    void desk.perform(async () => {
+      const job = await desk.worker.run(volume, 'run', 1, volumeIndex, original.id, {
+        language: { stage: 'ocr' }, direction: 'auto', ocr: engine, translate: false, workflow: 'manual',
+      });
+      close();
+      reviewSource(original, job.id);
+    });
+  }
+
   return <form className="mg-form mg-run" onSubmit={event => {
       event.preventDefault();
       if (blocked || !(event.nativeEvent as SubmitEvent).submitter) return;
       const fields = new FormData(event.currentTarget);
       void desk.perform(async () => {
         const local: TraditionalRun = {
+          recheck: preflight.grant,
           workflow: whole ? workflow : undefined,
           lettering: letteringFor(desk.caps, preferences.lettering),
           autoRepair: whole ? preferences.autoRepair !== false : undefined,
@@ -165,8 +190,15 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
           <option value="">{m('lang.choose')}</option>
           {data?.choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name} · {choice.model}</option>)}
         </select></label>}
+        {preflight.fields}
         {!cloud && localReady && (ocr !== 'hayai' || hayai) && page && !page.script && <button type="button" className="secondary-button"
           disabled={desk.busy || stale || installing} onClick={() => recognize(page, ocr)}>{m('traditional.preview')}</button>}
+        {!cloud && reviewSource && stages?.ocr_review?.status === 'ready' && page && !page.script &&
+          (volume.language?.recognized.includes(page.id) || (localReady && (ocr !== 'hayai' || hayai))) &&
+          <button type="button" className="secondary-button" disabled={desk.busy || stale || installing}
+            onClick={() => inspect(page, ocr)}>
+            {m(volume.language?.recognized.includes(page.id) ? 'ocrReview.saved' : 'ocrReview.recognize')}
+          </button>}
       </>}
       <DirectionField value={preferences} change={savePreferences} disabled={desk.busy} />
       {desk.caps?.lettering_options && <LetteringFields caps={desk.caps} value={preferences} change={savePreferences} disabled={desk.busy} />}

@@ -7,11 +7,11 @@ import subprocess
 import threading
 import time
 import uuid
-import psutil
 
 from ModuleFolders.Infrastructure.RemoteAccessPolicy import ensure_bind_allowed
 from ModuleFolders.Service.TaskRuntime.manager import resolve_task_worker_python
 from ModuleFolders.Service.TaskRuntime.processes import OwnedProcessTree, launch_options, mark_worker_environment
+from ModuleFolders.Service.TaskRuntime.processes import owned_port_ready as _owned_port_ready
 
 _lock = threading.RLock()
 _services: dict[str, dict] = {}
@@ -27,14 +27,6 @@ def _port_open(host, port):
         with socket.create_connection((host, port), timeout=.2):
             return True
     except OSError:
-        return False
-
-
-def _owned_port_ready(process, port):
-    try:
-        return any(connection.status == psutil.CONN_LISTEN and connection.laddr.port == port
-                   for connection in psutil.Process(process.pid).net_connections(kind="inet"))
-    except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False
 
 

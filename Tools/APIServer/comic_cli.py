@@ -21,9 +21,11 @@ from . import comic_language_cli as language_cli
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import (
     ConfigConflictError,
 )
-from .comic_worker import active_charspot, active_hayai, configure_quotes, unpack_worker
+from .comic_worker import active_charspot, active_hayai, configure_quotes, configure_recheck, unpack_worker
 
 ROOT = Path(__file__).resolve().parents[2]
+_OCR_REVIEW_COMMANDS = ("ocr-review", "ocr-resolve")
+_EXTENSION_COMMANDS = ("layout", "blend", *_OCR_REVIEW_COMMANDS)
 
 
 def parser():
@@ -41,7 +43,7 @@ def parser():
         "import-project", help="将外部 .amproj 安全复制到工作台"
     )
     register.add_argument("project", type=Path)
-    for command in ("layout", "blend"):
+    for command in _EXTENSION_COMMANDS:
         commands.add_parser(command, add_help=False).add_argument(
             "arguments", nargs=argparse.REMAINDER
         )
@@ -105,6 +107,8 @@ def parser():
             p.add_argument("--project", type=Path)
             p.add_argument("job_id", nargs="?" if name == "status" else None)
         if name in {"run", "batch", "resume"}:
+            if name != "batch":
+                language_cli.add_recheck_flags(p)
             p.add_argument(
                 "-o",
                 "--output",
@@ -169,6 +173,7 @@ def _extension(device, preset=DEFAULT_PRESET, hayai_precision="int8", charspot_m
             try:
                 if not configure_quotes():
                     os.environ["AINIEE_MANGA_SUPPORTS_QUOTES"] = "0"
+                configure_recheck()
                 precision = active_hayai() if hayai_precision == "fp32" or charspot_mode != "off" else None
                 if hayai_precision == "fp32":
                     print(f"Hayai · {precision.upper() if precision else '不可用，请检查模型和基础依赖'}", file=sys.stderr)
@@ -433,6 +438,10 @@ def _options(args, project, previous):
     parsed.local_model = getattr(args, "local_model", None)
     parsed.language = plan
     parsed.host_root = ROOT
+    if getattr(args, "recheck_plan", None):
+        parsed.ocr_recheck = args.recheck_plan.model_dump(exclude_none=True)
+        parsed.allow_recheck = args.allow_ocr_recheck
+        parsed.recheck_service = args.recheck_service
     language_cli.bind_vision(parsed, plan, args)
     return parsed
 
@@ -596,6 +605,8 @@ def _tasks(args):
     from ainiee_manga.ingest import _natural_key
     from ainiee_manga.assets import is_link
 
+    if args.command in {"run", "resume"}:
+        language_cli.check_recheck(args)
     if args.command in {"apply", "results", "original", "merge"}:
         _print(language_cli.artifacts(args))
         return 0
@@ -689,10 +700,14 @@ def main(argv):
     from ModuleFolders.Service.TaskRuntime.jobs import JobFailure
 
     try:
-        if argv[0] in {"layout", "blend"}:
+        if argv[0] in _EXTENSION_COMMANDS:
             with _extension("cpu"):
+                from ainiee_manga import __version__
                 from ainiee_manga.cli import main as extension_main
+                from .comic_runtime import compatible
 
+                if argv[0] in _OCR_REVIEW_COMMANDS and not compatible(__version__, "0.15.0"):
+                    raise ValueError("识别复核需要 0.15.0 或更高版本的漫画扩展。")
                 return extension_main(argv)
         args = parser().parse_args(argv)
         if args.command == "presets":

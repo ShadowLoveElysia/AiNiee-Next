@@ -67,11 +67,28 @@ export interface LanguagePlan {
   refresh_ocr?: boolean; auto_review?: boolean; affected?: string[]; cost_per_call?: Partial<Record<RoleSlot,number>>;
 }
 export interface LanguageReport {
+  ocr_preflight?: { status: string; eligible: number; planned: number; translation_reserved: number; crop_only?: number; backend?: string; context?: number };
   ocr_counts?: Partial<Record<'primary_blocks' | 'v6_lines' | 'split_blocks' | 'sfx_kept' | 'supplement_kept' | 'recrops'
-    | 'charspot_reads' | 'charspot_conflicts' | 'charspot_empty' | 'ocr_pending', number>>;
+    | 'charspot_reads' | 'charspot_conflicts' | 'charspot_empty' | 'ocr_pending'
+    | 'review_candidates' | 'review_selected' | 'review_requests' | 'review_retries', number>>;
   hits?: TermHit[]; conflicts?: TermHit[]; proposal?: Script; revision?: number; uncertain?: string[];
   terms?: {src: string;dst: string;info: string}[]; characters?: Record<string,unknown>[];
 }
+export interface OCRChoice {
+  id: string; text: string; source: 'hayai' | 'charspot' | 'fallback' | 'rapidocr' | 'draft';
+  precision?: 'fp32' | 'int8' | null; device?: string | null; version?: string | null;
+  spans: [number, number][]; recrop: boolean; selectable: boolean;
+}
+export interface OCRConflict {
+  item_id: string; binding: string; reading_order: number; role: string;
+  bounds: Box; detection: Box; panel: Box | null; reasons: string[]; choices: OCRChoice[];
+  highlights: Box[]; scope: 'line' | 'glyph'; priority: 'high' | 'normal' | 'low'; selected: boolean;
+}
+export interface OCRReview {
+  page_id: string; revision: number; project_revision: number; items: OCRConflict[];
+  decisions: Record<string, 'keep' | 'confirmed'>; can_undo: boolean; can_redo: boolean;
+}
+export type OCRDecision = { action: 'use'; choice_id: string } | { action: 'edit'; text: string } | { action: 'keep' };
 export interface TermHit { src: string; dst: string; info: string; item_id: string; locked?: boolean }
 export function textPlan(volume: Volume): LanguagePlan | undefined {
   const saved = volume.language?.language;
@@ -79,7 +96,13 @@ export function textPlan(volume: Volume): LanguagePlan | undefined {
   return { text_api: saved?.text_api, rules_profile: saved?.rules_profile, consistency: saved?.consistency,
     glossary: saved?.glossary, rag:saved?.rag, series: saved?.series, tools: saved?.tools };
 }
+export interface RecheckPlan {
+  provider: 'local' | 'cloud'; model: string; api?: string;
+  scope: 'crop' | 'panel' | 'page'; per_page: number; max_calls: number;
+}
+export type RecheckGrant = { ocr_recheck: RecheckPlan; allow_recheck: true };
 export interface TraditionalRun {
+  recheck?: RecheckGrant;
   language?: LanguagePlan; allowImages?: boolean;
   lettering?: LetteringOptions;
   workflow?: Workflow; autoRepair?: boolean; visualCheck?: boolean; shorten?: boolean; queue?: { project_id: string; expected_cursor: string }[];
@@ -111,7 +134,7 @@ export interface JobDetail extends Job {
   updated_at: string;
   pause_requested?: boolean; terminate_requested?: boolean; region_text?: string;
   usage?: Record<string,{calls:number;seconds:number;estimated?:number;input_tokens?:number;output_tokens?:number}>;
-  options?: { language?: LanguagePlan; volume_index?: number; until?: string; traditional?: { ocr: Recognition; direction: TextDirection; auto_repair?: boolean; workflow?: Workflow; visual_check?: boolean; shorten?: boolean }; local_only?: boolean; local_model?: string; region_id?: string; region_revision?: number; vision_model: string; mark_id?: string };
+  options?: { language?: LanguagePlan; ocr_recheck?: RecheckPlan; volume_index?: number; until?: string; traditional?: { ocr: Recognition; direction: TextDirection; auto_repair?: boolean; workflow?: Workflow; visual_check?: boolean; shorten?: boolean }; local_only?: boolean; local_model?: string; region_id?: string; region_revision?: number; vision_model: string; mark_id?: string };
   diagnostic?: { reason: string; request_id?: string; http_status?: number; partial?: boolean };
   devices?: Record<string, string>;
   results: Record<string, LanguageReport & { state: string; item_id?: string; issues?: string[]; qa_passed?: boolean; candidate_id?: string }>;
@@ -119,13 +142,14 @@ export interface JobDetail extends Job {
   cancel_requested: boolean;
 }
 export interface Volume {
-  language?: {language?:LanguagePlan;volume_index?:number;recognized:string[]};
+  language?: {language?:LanguagePlan;volume_index?:number;recognized:string[];ocr_resolved?:Record<string,string[]>};
   margin_ids?: Record<string, string[]>; project: Project; pages: Page[]; snapshot_cursor: string; tasks: Job[]; stale_pages: string[];
 }
 export interface Catalog {
   projects: Project[]; snapshot_cursor: string;
 }
 export interface Capabilities {
+  ocr_recheck?: { model: string; max_per_page: number; preflight_only: true };
   saved_layers?: boolean; language_stages?: boolean;
   ocr_fallback?: boolean;
   lettering_options?: boolean;
@@ -133,7 +157,7 @@ export interface Capabilities {
   unattended?: boolean;
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   precise_layout?: boolean;
-  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'hayai-int8' | 'hayai-fp32' | 'charspot' | 'vision_ocr', { status: string }>>;
+  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'hayai-int8' | 'hayai-fp32' | 'charspot' | 'vision_ocr' | 'ocr_review', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
 }
 
@@ -287,13 +311,23 @@ export function mangaClient(api: ApiClient) {
     direct: (volume:Volume,page:Page|undefined,max_calls:number,volume_index:number,language:LanguagePlan,revision:string) =>
       send<Job>(projectPath(volume.project.id)+'/jobs',{action:'run',page_id:page?.id,expected_cursor:volume.snapshot_cursor,
         max_calls,volume_index,language,allow_images:true,allow_cloud:true,text_revision:revision}),
-    original: (project: Project,page: Page) => get<{items: Omit<Item,'target_text'|'locked'>[]}|null>(pagePath(project,page)+'/transcript'),
+    original: (project: Project,page: Page,signal?: AbortSignal) =>
+      get<{items: Omit<Item,'target_text'|'locked'>[]}|null>(pagePath(project,page)+'/transcript',signal),
+    ocrReview: (project: Project, page: Page, signal: AbortSignal) =>
+      get<OCRReview>(pagePath(project, page) + '/ocr-review', signal),
+    decideOCR: (project: Project, page: Page, item: OCRConflict, decision: OCRDecision, client_edit_id: string) =>
+      send(pagePath(project, page) + '/ocr-review', {
+        client_edit_id, expected_revision: page.revision, item_id: item.item_id, binding: item.binding, ...decision,
+      }),
+    reviewHistory: (project: Project, action: 'undo' | 'redo', client_edit_id: string) =>
+      send(projectPath(project.id) + '/history:' + action, { client_edit_id, expected_revision: project.revision }),
     apply: (volume: Volume,job: JobDetail,page: Page,items?: string[]) =>
       send(projectPath(volume.project.id)+'/jobs/'+encodeURIComponent(job.id)+'/apply/'+encodeURIComponent(page.id),
         {expected_cursor:volume.snapshot_cursor,items}),
-    regionOCR: (volume: Volume, page: Page, bounds: Box, ocr: LocalOCR, signal: AbortSignal) =>
-      api.request<{ text: string }>(pagePath(volume.project, page) + '/region-ocr', { method: 'POST', signal,
-        body: { expected_cursor: volume.snapshot_cursor, bounds, ocr }, timeout: 180000, observeErrors: false }),
+    regionOCR: (volume: Volume, page: Page, bounds: Box, ocr: LocalOCR, signal: AbortSignal, review = false) =>
+      api.request<{ text: string; review?: OCRConflict }>(pagePath(volume.project, page) + '/region-ocr', { method: 'POST', signal,
+        body: { expected_cursor: volume.snapshot_cursor, bounds, ocr, ...(review && ocr === 'hayai' && { review: true }) },
+        timeout: 180000, observeErrors: false }),
     translateRegion: (volume: Volume, page: Page, item: Item, ocr: LocalOCR, revision?: string, volumeIndex?: number) =>
       send<Job>(projectPath(volume.project.id) + '/jobs', {
         action: 'region', region_id: item.item_id, page_id: page.id, expected_cursor: volume.snapshot_cursor,
@@ -306,11 +340,13 @@ export function mangaClient(api: ApiClient) {
         max_calls: 1, volume_index: volumeIndex ?? volume.language?.volume_index ?? 1, language: textPlan(volume), allow_cloud: true, traditional: { ocr: 'rapidocr', direction: 'auto' }, text_revision: revision,
       }),
     recover: (volume: Volume, job: JobDetail, decision: 'retry' | 'skip' | 'resume', budget?: number, revision?: string,
-      vision?: TraditionalRun['vision']) => send<Job>(projectPath(volume.project.id) + '/jobs:resume', {
+      vision?: TraditionalRun['vision'], recheck?: RecheckGrant) => send<Job>(projectPath(volume.project.id) + '/jobs:resume', {
+        ...(!job.terminate_requested && recheck),
         job_id: job.id, expected_cursor: volume.snapshot_cursor, decision, max_calls: budget,
         allow_cloud: !job.terminate_requested && !job.options?.local_only, traditional: job.options?.traditional,
         language: job.options?.language,
-        allow_images: !job.terminate_requested && (!job.options?.traditional || !!vision || !!job.options.language?.ocr_api || !!job.options.language?.visual_api),
+        allow_images: !job.terminate_requested && (!job.options?.traditional || !!vision || !!job.options.language?.ocr_api ||
+          !!job.options.language?.visual_api || recheck?.ocr_recheck.provider === 'cloud'),
         text_revision: job.options?.traditional && !job.terminate_requested ? revision : undefined, vision,
       }),
     save(project: Project, page: Page, items: Item[]) {
@@ -332,10 +368,11 @@ export function mangaClient(api: ApiClient) {
         expected_cursor: volume.snapshot_cursor, page_id, max_calls, volume_index, action,
         allow_cloud: local ? local.translate : true,
         traditional: local && { direction: local.direction, ocr: local.ocr, workflow: local.workflow, auto_repair: local.autoRepair, visual_check: local.visualCheck, shorten: local.shorten, lettering: local.lettering },
+        ...local?.recheck,
         queue: local?.queue, text_revision: local?.revision, language: local?.language ?? (local ? textPlan(volume) : undefined),
         reviewed: local?.reviewed?.map(({ source_text, approx_bbox, speaker, addressee, tone, block_type, is_mark }, i) =>
           ({ source_text, approx_bbox, speaker, addressee, tone, block_type, is_mark, reading_order: i + 1 })),
-        vision: local?.vision, allow_images: local?.vision || local?.allowImages ? true : undefined,
+        vision: local?.vision, allow_images: local?.vision || local?.allowImages || local?.recheck?.ocr_recheck.provider === 'cloud' ? true : undefined,
       }),
     cancel: (project: Project, job: Job) => send(projectPath(project.id) + '/jobs/' + encodeURIComponent(job.id) + ':cancel', {}),
   };

@@ -1,6 +1,9 @@
 """Bind the local manga worker to the active AiNiee-Next translation profile."""
 
+import hashlib
+import json
 import re
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool
@@ -88,6 +91,37 @@ def _valid_key(key):
 
 def _provider_error():
     return JobFailure("MANGA_PROVIDER", "请刷新漫画翻译配置。")
+
+
+class RecheckPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    provider: Literal["local", "cloud"]
+    model: str = Field(min_length=1, max_length=200, pattern=r"^\S+$")
+    api: str | None = Field(default=None, min_length=1, max_length=200)
+    scope: Literal["crop", "panel", "page"]
+    per_page: int = Field(ge=0, le=3)
+    max_calls: int = Field(ge=0, le=100000)
+
+    def check(self, *, preset, supported, confirmed, total, cloud, images):
+        if preset != "highres" or not supported or confirmed is not True:
+            raise JobFailure("RECHECK_DISABLED", "疑难框预检需要高清预设、新版扩展和单独确认。")
+        if total is not None and (type(total) is not int or not 1 <= total <= 100000 or self.max_calls > total):
+            raise JobFailure("BUDGET_INVALID", "复检上限不能超过任务总预算。")
+        if self.provider == "local":
+            from .comic_recheck import MODEL
+
+            if self.api is not None or self.model != MODEL:
+                raise JobFailure("RECHECK_CHANGED", "本地预检仅支持指定的 8B 和视觉投影。")
+        elif not self.api or cloud is not True or images is not True:
+            raise JobFailure("CLOUD_DISABLED", "请单独确认疑难框范围和 OCR 预设。")
+
+    def service_identity(self, settings):
+        route = settings.vision_preset(self.api)
+        if route["model"] != self.model:
+            raise JobFailure("RECHECK_CHANGED", "疑难复检模型已变化，请重新确认。")
+        # This phase verifies the preset without passing its credential or URL to the worker.
+        identity = [settings.profile, self.api, route["url"], route["model"]]
+        return hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
 
 
 class ImageSettings:

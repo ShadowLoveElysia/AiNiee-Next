@@ -46,6 +46,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 FP32_EXTENSION = "0.12.0"
 CHARSPOT_EXTENSION = "0.13.0"
 QUOTE_EXTENSION = "0.14.0"
+RECHECK_EXTENSION = "0.16.0"
 
 
 def _inspect(path: Path) -> str:
@@ -177,6 +178,7 @@ def worker_package(manager, preset, device, hayai_precision, charspot_mode="off"
     env["AINIEE_MANGA_HAYAI_HOME"] = str(comic_hayai.directory(manager.home, key))
     env["AINIEE_MANGA_HAYAI_PRECISION"] = HAYAI_MODELS[key].precision
     env["AINIEE_MANGA_SUPPORTS_QUOTES"] = "1" if compatible(version, QUOTE_EXTENSION) else "0"
+    env["AINIEE_MANGA_RECHECK"] = "1" if preset == "highres" and compatible(version, RECHECK_EXTENSION) else "0"
     _charspot_environment(manager.home, version, env, charspot_mode, key)
     return path, env, reason
 
@@ -201,6 +203,7 @@ class MangaRuntime:
         self._charspot_mode = self._active_charspot = "off"
         self._charspot_fallback = ""
         self._quotes_available = False
+        self._recheck = False
 
     @staticmethod
     def external():
@@ -260,6 +263,7 @@ class MangaRuntime:
                 "build": installed[1]["sha256"][:12] if installed else "",
                 "external": self.external(), "running": running and bool(self._connection),
                 "preset": self._preset, "device": self._device,
+                "ocr_recheck": bool(running and self._connection and self._recheck),
                 "routing": self._routing,
                 "stopping": running and not self._connection, "installing": self._installing,
                 "channel": prefs["channel"], "source": prefs["source"], "directory": str(self.data),
@@ -395,6 +399,12 @@ class MangaRuntime:
             }}
             env["AINIEE_MANGA_TOKEN"] = token
             env.update(models)
+            if models["AINIEE_MANGA_RECHECK"] == "1":
+                from ModuleFolders.Media.runtime_paths import LOCATION_FILE_ENV, RUNTIME_ROOT_ENV
+
+                for name in (LOCATION_FILE_ENV, RUNTIME_ROOT_ENV, "AINIEE_MEDIA_MODEL_ROOT"):
+                    if name in os.environ:
+                        env[name] = os.environ[name]
             if translation is None:
                 translation = environment_settings(os.environ)
             if translation:
@@ -432,6 +442,10 @@ class MangaRuntime:
             self._process = process
             self._quotes_available = (
                 models["AINIEE_MANGA_SUPPORTS_QUOTES"] == "1" and startup.get("japanese_quotes") is True
+            )
+            self._recheck = (
+                models["AINIEE_MANGA_RECHECK"] == "1" and startup.get("ocr_recheck") is True
+                and compatible(startup.get("version"), RECHECK_EXTENSION)
             )
             self._preset, self._device = preset, device
             self._active_hayai = active

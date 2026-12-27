@@ -88,6 +88,44 @@ def add_flags(p):
     )
 
 
+def add_recheck_flags(parser):
+    group = parser.add_argument_group("高清检测与修复 · 疑难框预检（不发送图片或调用云端）")
+    group.add_argument("--ocr-recheck", choices=("local", "cloud"))
+    group.add_argument("--recheck-model", help="本地 Qwen3-VL-8B-Instruct-Q4_K_M 或所选预设的模型名")
+    group.add_argument("--recheck-api", help="独立 OCR 预设 ID，与旧补录分开")
+    group.add_argument("--recheck-scope", choices=("crop", "panel", "page"))
+    group.add_argument("--recheck-per-page", type=int, help="每页上限，0 至 3 框")
+    group.add_argument("--recheck-max-calls", type=int, help="本卷预检额度，含重试，受 --max-calls 限制")
+    group.add_argument("--allow-ocr-recheck", action="store_true", help="仅确认本次预检，恢复时须再次确认")
+
+
+def check_recheck(args):
+    fields = ("ocr_recheck", "recheck_api", "recheck_model", "recheck_scope", "recheck_per_page", "recheck_max_calls")
+    if not getattr(args, "allow_ocr_recheck", False) and not any(getattr(args, k, None) is not None for k in fields):
+        return
+    try:
+        from ainiee_manga import ocr_recheck
+    except ImportError:
+        raise ValueError("疑难框预检需要 0.16.0 或更高版本的漫画扩展。") from None
+    from .comic_settings import ImageSettings, RecheckPlan
+
+    if (getattr(args, "dry_run", False) or getattr(args, "engine", "traditional") != "traditional"
+            or getattr(args, "stage", "run") not in ("run", "ocr")
+            or getattr(args, "ocr", None) in ("vision", "cloud_ocr")
+            or (getattr(args, "ocr_api", None) and not args.ocr_fallback)
+            or (args.command == "run" and not args.max_calls and not args.resume)):
+        raise ValueError("疑难框预检限本地 OCR 任务，新建时须指定 --max-calls。")
+    try:
+        plan = RecheckPlan(provider=args.ocr_recheck, api=args.recheck_api, model=args.recheck_model,
+                           scope=args.recheck_scope, per_page=args.recheck_per_page, max_calls=args.recheck_max_calls)
+    except ValueError:
+        raise ValueError("请明确指定预检方式、模型、图像范围、每页和每卷额度。") from None
+    plan.check(preset=args.preset, supported=ocr_recheck.available(), confirmed=args.allow_ocr_recheck,
+               total=args.max_calls, cloud=args.allow_cloud, images=args.allow_images)
+    args.recheck_plan = plan
+    args.recheck_service = plan.service_identity(ImageSettings()) if plan.provider == "cloud" else None
+
+
 def plan_for(args, project):
     from ainiee_manga.language import LanguagePlan, preferences
 
@@ -161,8 +199,12 @@ def result_for(project, job_id):
 
     detail = Journal(project).details(job_id)
     counts = Counter()
+    preflights = Counter()
     warnings = {}
     for page_id, row in detail["results"].items():
+        if report := row.get("ocr_preflight"):
+            preflights[report["status"]] += 1
+            counts["review_planned"] += report["planned"]
         counts.update(row.get("ocr_counts", {}))
         if issues := [code for code in row.get("issues", []) if code.startswith("ocr_")]:
             warnings[page_id] = issues
@@ -172,6 +214,7 @@ def result_for(project, job_id):
         "project": str(project.root),
         **({"devices": detail["devices"]} if detail.get("devices") else {}),
         **({"ocr_counts": dict(counts)} if counts else {}),
+        **({"ocr_preflight": dict(preflights)} if preflights else {}),
         **({"ocr_warnings": warnings} if warnings else {}),
         "usage": detail["usage"],
         "pages_processed": len(detail["results"]),

@@ -6,12 +6,13 @@ import { Feedback, QuietLoading } from '../../components/Feedback';
 import { base, hayaiLabel, languageStages, letteringFor, m, type Item, type LanguagePlan, type LanguageStage, type Page, type Recognition, type RoleSlot, type Volume } from './api';
 import { translationPath, type Options } from './TranslationSetup';
 import { LanguageResults } from './LanguageResults';
+import { useOCRPreflight } from './OCRPreflight';
 import type { RunPreferences } from './MangaSettings';
 import type { Desk } from './useManga';
 
 interface Props {
   direct?:boolean; api: ApiClient; desk: Desk; volume: Volume; page: Page; options: RunPreferences;
-  active: boolean; disabled: boolean; selected?: Item; locate(page: Page, id?: string): void;
+  active: boolean; disabled: boolean; selected?: Item; locate(page: Page, id?: string, review?: boolean): void;
   preview(page: Page, items: Item[]): void;
 }
 
@@ -81,7 +82,13 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
   const autoReview = ['run','translate','bilingual'].includes(stage) && review;
   const proof = cloud && renders && visual;
   const usesText = ['run','translate','extract','compare','fix'].includes(stage);
-  const remote = images || fallback || proof || usesText || stage === 'review';
+  const preflight = useOCRPreflight({
+    active: active && !results, enabled: !direct && usesOCR && !images && preferences.preset === 'highres',
+    caps: desk.caps, cloud, total: budget, services: data,
+    context: [volume.project.id, volume.snapshot_cursor, single && page.id, stage, mode, plan, preferences,
+      options.volumeIndex, fallback, proof, autoReview],
+  });
+  const remote = images || fallback || proof || usesText || stage === 'review' || preflight.remote;
   const scope = single && selected && ['translate','compare','review','fix'].includes(stage);
   const rules = plan.rules_profile ?? data.rules_profile ?? '';
   const available = data.presets?.filter(p=>p.configured || data.choices.some(c=>c.id===p.id)) ?? [];
@@ -91,7 +98,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
   const missing = (imageEdit && desk.caps?.stages.render.status!=='ready') || ((images || fallback) && !visionReady(plan.ocr_api)) || (proof && !visionReady(plan.visual_api)) ||
     ((autoReview || stage === 'review') && !valid(plan.review_api || inheritedReview?.id)) ||
     (usesText && !valid(plan.text_api || data.text_api));
-  const blocked = disabled || desk.busy || missing || missingHayai || !active || desk.detail?.status === 'outcome_unknown' ||
+  const blocked = disabled || desk.busy || missing || missingHayai || !active || preflight.blocked || desk.detail?.status === 'outcome_unknown' ||
     (remote && !approve) || ((images || fallback || proof) && !imageOK) || !Number.isInteger(budget) || budget < 1 || budget > 100000 ||
     !Number.isInteger(options.volumeIndex) || options.volumeIndex < 1 || options.volumeIndex > 1000000;
 
@@ -124,11 +131,12 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
       }
       await desk.worker.run(volume,'run',budget,options.volumeIndex,single ? page.id : undefined,{
         language,translate:remote,allowImages:images || fallback || proof,revision:remote ? data.revision : undefined,
+        recheck:preflight.grant,
         ocr:mode, direction:preferences.direction,lettering:letteringFor(desk.caps, preferences.lettering),autoRepair:preferences.autoRepair,
         workflow:renders ? 'smart' : 'manual',visualCheck:proof,
       });
     });
-    if (ok) { consent(false); allow(false); chooseItem(false); update(prev=>({...prev,refresh_ocr:false})); }
+    if (ok) { preflight.clear(); consent(false); allow(false); chooseItem(false); update(prev=>({...prev,refresh_ocr:false})); }
   }
 
   return <div className="mg-language">
@@ -168,6 +176,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
         {(autoReview || stage==='review') && preset('review')}
         {proof && preset('visual')}
       </div>
+      {preflight.fields}
       <details className="mg-language-extra"><summary>{m('advanced')} · {m('lang.rules')} · {rules || '—'} · {m('volume')} {options.volumeIndex}</summary>
       <div className="mg-language-grid">
         <label>{m('lang.rules')}<select value={rules} onChange={e=>update({...plan,rules_profile:e.target.value})}>
@@ -176,7 +185,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
           onChange={e=>options.setVolumeIndex(+e.target.value)}/></label>
         <label>{m('lang.series')}<input value={plan.series||''} maxLength={200} placeholder={m('lang.private')}
           onChange={e=>update({...plan,series:e.target.value || undefined})}/></label>
-        {remote && <label>{m('maxCalls')}<input type="number" min={1} max={100000} value={budget||''} onChange={e=>setBudget(+e.target.value)}/></label>}
+        {(remote || preflight.selected) && <label>{m('maxCalls')}<input type="number" min={1} max={100000} value={budget||''} onChange={e=>setBudget(+e.target.value)}/></label>}
       </div>
       <div className="mg-language-checks">
         {scope && <label><input type="checkbox" checked={oneItem} onChange={e=>chooseItem(e.target.checked)}/>{m('lang.item')}</label>}

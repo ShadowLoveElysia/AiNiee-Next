@@ -47,11 +47,12 @@ function transform(drag: Drag, [x, y]: Point, page: Page): Box {
 
 interface Editor {
   layoutBox?: Box;
+  reviewSource?(id: string): boolean;
   page: Page; items: Item[]; selected: string; proofing: boolean; editable: boolean; interactive: boolean;
   onSelect(id: string): void; update(item: Item): void; add(box: Box): void; retranslate(box: Box, item?: Item): void;
 }
 
-export function useBoxes({ page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate, layoutBox }: Editor) {
+export function useBoxes({ page, items, selected, proofing, editable, interactive, onSelect, update, add, retranslate, layoutBox, reviewSource }: Editor) {
   const [tool, setTool] = useState<Tool>('select');
   const drag = useRef<Drag | null>(null);
   const clickTimer = useRef<number | undefined>(undefined);
@@ -148,6 +149,7 @@ export function useBoxes({ page, items, selected, proofing, editable, interactiv
           if (!writable) return;
           window.clearTimeout(clickTimer.current);
           onSelect(id);
+          if (source && reviewSource?.(id)) return;
           edit({ id, field, initial: item[field], keep: item.keep_original });
         };
         const show = (proofing && (source || active)) || moving;

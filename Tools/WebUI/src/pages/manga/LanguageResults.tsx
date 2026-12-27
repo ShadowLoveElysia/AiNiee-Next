@@ -6,10 +6,11 @@ import type { ImportPreview } from '../../api/glossaryContracts';
 import { useResource } from '../../api/useResource';
 import { m, mangaMessage, projectPath, type Item, type JobDetail, type Page, type Volume } from './api';
 import type { Desk } from './useManga';
+import { PreflightResult } from './OCRPreflight';
 
 interface Props {
   api: ApiClient; desk: Desk; volume: Volume; page: Page; rules:string; volumeIndex:number;
-  locate(page:Page,id?:string):void; preview(page:Page,items:Item[]):void;
+  locate(page:Page,id?:string,review?:boolean):void; preview(page:Page,items:Item[]):void;
 }
 
 function Terms({api,job,rules,volumeIndex}:{api:ApiClient;job:JobDetail;rules:string;volumeIndex:number}) {
@@ -58,7 +59,8 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
   const [changes,choose]=useState<Record<string,boolean>>({});
   const path=projectPath(volume.project.id);
   const {data:job,error,retry}=useResource<JobDetail>(api,path+'/jobs/'+encodeURIComponent(id),!!id);
-  const origin=job?.id===id && job.options?.language?.stage==='ocr' && job.results[page.id]?.state==='recognized'
+  const localReview = desk.caps?.stages.ocr_review?.status === 'ready';
+  const origin=!localReview && job?.id===id && job.options?.language?.stage==='ocr' && job.results[page.id]?.state==='recognized'
     ? path+'/jobs/'+encodeURIComponent(id)+'/original/'+encodeURIComponent(page.id)
     : path+'/pages/'+encodeURIComponent(page.id)+'/transcript';
   const original=useResource<{items:Omit<Item,'target_text'|'locked'>[]}|null>(api,origin,true);
@@ -68,7 +70,8 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
       <summary>{m('lang.source')} · {m('page',{n:volume.pages.indexOf(page)+1})}</summary>
       {original.error && <Feedback message={original.error} retry={original.retry}/>}
       {!original.loading && original.data?.items.map(item=><p key={item.item_id}>{item.reading_order} · {item.source_text}
-        {job?.id === id && job.results[page.id]?.uncertain?.includes(item.item_id) && <small className="mg-warning"> · {m('lang.uncertain')}</small>}</p>)}
+        {job?.id === id && job.results[page.id]?.uncertain?.includes(item.item_id) &&
+          !volume.language?.ocr_resolved?.[page.id]?.includes(item.item_id) && <small className="mg-warning"> · {m('lang.uncertain')}</small>}</p>)}
       {!original.data?.items.length && <p>{m('lang.missing')}</p>}
       {!original.loading&&!page.script&&!!original.data?.items.length&&<button className="mg-tool" disabled={busy} onClick={()=>
         preview(page,original.data!.items.map(item=>({...item,target_text:'',locked:false})))}>{m('traditional.preview')}</button>}
@@ -94,6 +97,8 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
       {volume.pages.map((p,i)=>{
         const row=job.results[p.id];
         if (!row) return null;
+        const resolved = volume.language?.ocr_resolved?.[p.id];
+        const pending = row.uncertain?.filter(key => !resolved?.includes(key));
         const proposal=row.proposal;
         const delta=proposal?.items.filter(it=>!it.locked && it.target_text!==p.script?.items.find(a=>a.item_id===it.item_id)?.target_text)??[];
         const picked=delta.filter(it=>changes[p.id+':'+it.item_id]!==false);
@@ -101,8 +106,10 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
           <div className="mg-row">
             <button className="mg-tool" onClick={()=>locate(p)}>{m('page',{n:i+1})}</button>
             <span>{row.state} · {m('lang.hits',{n:row.hits?.length??0})}</span>
-            {row.issues?.map(k=><small className="mg-warning" key={k}>{mangaMessage(k,k)}</small>)}
+            {row.issues?.filter(k=>k!=='uncertain_ocr'||!row.uncertain?.length||pending?.length)
+              .map(k=><small className="mg-warning" key={k}>{mangaMessage(k,k)}</small>)}
           </div>
+          {row.ocr_preflight && <PreflightResult report={row.ocr_preflight}/>}
           {row.ocr_counts && <small>{m('lang.ocrCounts', {
             primary: row.ocr_counts.primary_blocks ?? 0, lines: row.ocr_counts.v6_lines ?? 0,
             added: row.ocr_counts.supplement_kept ?? 0, sfx: row.ocr_counts.sfx_kept ?? 0,
@@ -112,15 +119,23 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
             reads: row.ocr_counts.charspot_reads, conflicts: row.ocr_counts.charspot_conflicts ?? 0,
             empty: row.ocr_counts.charspot_empty ?? 0,
           })}</small>}
+          {!!row.ocr_counts?.review_candidates && <small>{m('ocrReview.counts', {
+            total: row.ocr_counts.review_candidates, selected: row.ocr_counts.review_selected ?? 0,
+            requests: row.ocr_counts.review_requests ?? 0, retries: row.ocr_counts.review_retries ?? 0,
+          })}</small>}
           {!!row.hits?.length && <details><summary>{m('lang.terms')}</summary>
             {row.hits.map((hit,n)=><button className="mg-tool" key={n} onClick={()=>locate(p,hit.item_id)}>{hit.src} → {hit.dst} · {hit.info}</button>)}
           </details>}
           {row.conflicts?.map((hit,n)=><button type="button" className="mg-tool mg-warning" key={n} onClick={()=>locate(p,hit.item_id)}>
             {hit.src} → {hit.dst} · {p.script?.items.find(it=>it.item_id===hit.item_id)?.target_text} {hit.locked?'🔒':''}
           </button>)}
-          {row.uncertain?.map(key=>{
+          {!!pending?.length && localReview && (!p.script || pending.some(id => !p.script?.items.some(item => item.item_id === id))) &&
+            <button type="button" className="mg-tool" disabled={busy || p.text_presence === 'none_confirmed'}
+              onClick={() => locate(p,pending[0],true)}>{m('ocrReview.open')}</button>}
+          {pending?.map(key=>{
             const current=p.script?.items.find(it=>it.item_id===key);
-            return current && <button key={key} className="mg-tool" onClick={()=>locate(p,key)}>{m('lang.uncertain')} · {current.reading_order}</button>;
+            return current && <button key={key} className="mg-tool" disabled={busy}
+              onClick={()=>locate(p,key,!!row.ocr_counts?.review_candidates)}>{m('lang.uncertain')} · {current.reading_order}</button>;
           })}
           {delta.map(it=>{
             const key=p.id+':'+it.item_id;

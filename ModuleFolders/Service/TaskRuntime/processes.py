@@ -12,6 +12,17 @@ import psutil
 PROCESS_OWNER_ENV = "AINIEE_PROCESS_OWNER_ID"
 
 
+def owned_port_ready(process, port, *, host=None):
+    try:
+        return any(
+            connection.status == psutil.CONN_LISTEN and connection.laddr.port == port
+            and (host is None or connection.laddr.ip == host)
+            for connection in psutil.Process(process.pid).net_connections(kind="inet")
+        )
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
 def mark_worker_environment(env: dict, *, nested: bool = False) -> str:
     marker = secrets.token_hex(32)
     if nested and env.get(PROCESS_OWNER_ENV):

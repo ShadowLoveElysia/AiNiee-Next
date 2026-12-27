@@ -6,6 +6,7 @@ import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { m, type Item, type JobDetail, type Page, type Volume } from './api';
 import { configured, EndpointFields, translationPath, type Endpoint, type Options } from './TranslationSetup';
 import type { Desk } from './useManga';
+import { PreflightResult, useOCRPreflight } from './OCRPreflight';
 
 export function JobDetails({ job }: { job: JobDetail }) {
   const info = job.diagnostic;
@@ -18,6 +19,8 @@ export function JobDetails({ job }: { job: JobDetail }) {
     {info && <p>{m('live.' + info.reason)} {info.http_status && 'HTTP ' + info.http_status} {info.request_id}
       {info.partial && ' · ' + m('live.partial')}</p>}
     <p>{m('budgetHint')}</p>
+    {job.page_id && job.results[job.page_id]?.ocr_preflight &&
+      <PreflightResult report={job.results[job.page_id].ocr_preflight!} />}
   </details>;
 }
 
@@ -43,9 +46,13 @@ export function JobDialog({ api, active, action, desk, managed, close, volumeInd
   const [approved, approve] = useState(false);
   const [allowed, allow] = useState(false);
   const [budget, setBudget] = useState(job?.max_calls ?? 1);
+  const preflight = useOCRPreflight({
+    active, enabled: managed, original: resolving ? undefined : job?.options?.ocr_recheck, caps: desk.caps,
+    cloud: text, total: budget, services: data, context: [volume.snapshot_cursor, job?.id, kind],
+  });
   const exhausted = job && job.calls >= job.max_calls;
   const actionLabel = m(resolving ? 'region.resolve' : 'live.' + kind + 'Action');
-  const disabled = desk.busy || volume.snapshot_cursor !== desk.volume?.snapshot_cursor ||
+  const disabled = desk.busy || preflight.blocked || volume.snapshot_cursor !== desk.volume?.snapshot_cursor ||
     (text && (!approved || (managed && ((!data?.text_model && !preset && !job?.options?.language) || loading || !!error)))) ||
     (images && !allowed) || (remote && managed && !endpoint) ||
     (exhausted && (kind === 'retry' || job.error === 'BUDGET_EXHAUSTED' || !desk.caps?.job_control) &&
@@ -59,7 +66,8 @@ export function JobDialog({ api, active, action, desk, managed, close, volumeInd
         if (action.kind === 'mark') await desk.worker.translateMark(volume, action.page, action.item, data?.revision, volumeIndex);
         else await desk.worker.recover(volume, action.job, action.kind, budget > action.job.max_calls ? budget : undefined,
           data?.revision, remote && endpoint ? { vision: endpoint.source, vision_url: endpoint.url, model: endpoint.model,
-            vision_api_key: endpoint.source === '@input' ? String(fields.get('vision_api_key') ?? '') : undefined } : undefined);
+            vision_api_key: endpoint.source === '@input' ? String(fields.get('vision_api_key') ?? '') : undefined } : undefined,
+          preflight.grant);
         close();
       });
     }}>
@@ -74,6 +82,7 @@ export function JobDialog({ api, active, action, desk, managed, close, volumeInd
         change={v => { select(v); approve(false); allow(false); }} />}
       {exhausted && job && !resolving && <label>{m('maxCalls')}<input type="number" min={job.max_calls} max={100000} required
         value={budget} onChange={e => { setBudget(+e.target.value); approve(false); }} /></label>}
+      {!resolving && job?.options?.ocr_recheck && preflight.fields}
       {images && <label className="mg-consent"><input type="checkbox" checked={allowed} onChange={e => allow(e.target.checked)} />
         {m(job?.options?.language?.ocr_fallback && !job.options.language.visual_api ? 'lang.ocrFallbackConsent'
           : ocr === 'cloud_ocr' ? 'traditional.cropConsent' : 'traditional.pageConsent')}</label>}

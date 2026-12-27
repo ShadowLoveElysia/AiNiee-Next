@@ -32,12 +32,13 @@ export function usePinnedRuns(api: ApiClient, desk: Desk, runtime: Runtime | und
     enabled, traditional, routes, options.volumeIndex, ocr, direction, maxCalls, options.preferences.preset, options.preferences.device,
     options.preferences.hayaiPrecision, desk.caps?.stages['hayai-fp32']?.status, runtime?.build,
     options.preferences.charspotMode, runtime?.charspot_mode, desk.caps?.stages.charspot?.status,
+    runtime?.preset, desk.caps?.ocr_recheck,
     options.preferences.workflow, options.preferences.autoRepair, desk.caps?.unattended,
     options.preferences.lettering, desk.caps?.lettering_options, desk.caps?.font_presets, desk.volume?.language?.language]);
   useEffect(() => { setPins(new Map()); }, [context]);
   function clear() { setPins(new Map()); }
   function remember(request: Submission, launch: Launch) {
-    if (!enabled || launch.local?.queue?.length || launch.local?.vision?.vision_api_key || launch.local?.vision?.vision === '@input') return;
+    if (!enabled || launch.local?.recheck || launch.local?.queue?.length || launch.local?.vision?.vision_api_key || launch.local?.vision?.vision === '@input') return;
     const { budget, local } = launch;
     const entry = { budget, local: local && { ...local, reviewed: undefined } };
     setPins(previous => new Map(previous).set(scopeKey(request), entry));

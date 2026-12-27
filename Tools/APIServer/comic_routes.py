@@ -20,7 +20,7 @@ from ModuleFolders.Service.TaskRuntime.jobs import (
 )
 from ModuleFolders.Service.TaskRuntime.local_images import ImageTooLarge, read_local_image
 from Tools.APIServer.comic_runtime import runtime
-from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, VisionSetup, japanese_quotes
+from Tools.APIServer.comic_settings import ImageSettings, RecheckPlan, TranslationSetup, VisionSetup, japanese_quotes
 
 router = APIRouter(prefix="/api/comic/v1", include_in_schema=False)
 _ID = r"[a-zA-Z0-9_-]{1,128}"
@@ -30,11 +30,12 @@ _IMAGE_LIMIT = 64 * 1024**2
 _ROUTES = {
     "GET": re.compile(
         rf"health|capabilities|bootstrap|events|assets/{_ID}/(?:working|thumbnail)|"
-        rf"{_PROJECT}/(?:bootstrap|events|language|pages/{_ID}/transcript|export\.cbz|jobs/{_ID}(?:/report|/reading\.cbz|/original/{_ID})?)"
+        rf"{_PROJECT}/(?:bootstrap|events|language|pages/{_ID}/(?:transcript|ocr-review)|export\.cbz|jobs/{_ID}(?:/report|/reading\.cbz|/original/{_ID})?)"
     ),
     "POST": re.compile(
         rf"projects|{_PROJECT}/(?:assets|pages:batch|jobs|jobs:resume|jobs/{_ID}/apply/{_ID}|jobs/{_ID}:(?:cancel|pause|terminate))|"
-        rf"{_PAGE}/(?:candidates(?::accept)?|ocr|region-ocr|preview|compose|detect|mask|inpaint)"
+        rf"{_PROJECT}/history:(?:undo|redo)|"
+        rf"{_PAGE}/(?:candidates(?::accept)?|ocr|ocr-review|region-ocr|preview|compose|detect|mask|inpaint)"
     ),
     "PUT": re.compile(rf"{_PAGE}/script"),
     "PATCH": re.compile(rf"{_PROJECT}/languages|{_PAGE}/text-presence"),
@@ -342,13 +343,43 @@ def _prepare_layers(content: bytes) -> bytes:
     return json.dumps(body).encode()
 
 
+def _check_recheck(body, language):
+    if "ocr_recheck" not in body:
+        if "allow_recheck" in body:
+            raise HTTPException(422, "Missing OCR preflight settings")
+        return None, None
+    mode = body.get("traditional") or {}
+    if (mode.get("ocr") not in ("rapidocr", "hayai") or language.get("stage", "run") not in ("run", "ocr")
+            or body.get("action", "run") not in ("run", "replan") or "vision" in body
+            or (language.get("ocr_api") and language.get("ocr_fallback") is not True)
+            or any(body.get(key) for key in ("reviewed", "mark_id", "region_id", "queue"))
+            or (not body.get("job_id") and body.get("max_calls") is None)):
+        raise HTTPException(422, "Invalid OCR preflight scope")
+    try:
+        plan = RecheckPlan.model_validate(body["ocr_recheck"])
+        state = runtime.status()
+        supported = state.get("running") and not state.get("external") and state.get("ocr_recheck")
+        plan.check(preset=state["preset"], supported=supported,
+                   confirmed=body.get("allow_recheck"), total=body.get("max_calls"),
+                   cloud=body.get("allow_cloud"), images=body.get("allow_images"))
+    except JobFailure as exc:
+        raise _unavailable(exc.code, 403) from None
+    except ValueError:
+        raise HTTPException(422, "Invalid OCR preflight settings") from None
+    except OSError:
+        raise _unavailable("RECHECK_DISABLED") from None
+    return plan, state
+
+
 def _prepare_job(content: bytes, *, quotes=False) -> bytes:
     body = _request_object(content)
-    if "vision_service" in body or "visual_service" in body:
+    if any(k in body for k in ("vision_service", "visual_service", "recheck_service", "recheck_target")):
         raise HTTPException(422, "Invalid job request")
     plan=body.get("language") or {}
     if not isinstance(plan,dict) or (body.get("traditional") is not None and not isinstance(body["traditional"],dict)):
         raise HTTPException(422,"Invalid language plan")
+    recheck, state = _check_recheck(body, plan)
+    remote_preflight = recheck and recheck.provider == "cloud"
     fallback = plan.get("ocr_fallback") is True
     resolving = body.get("decision") == "skip" and not body.get("allow_cloud") and not body.get("allow_images")
     if fallback and not resolving and (
@@ -369,7 +400,7 @@ def _prepare_job(content: bytes, *, quotes=False) -> bytes:
             return json.dumps(body).encode()
         return content
     try:
-        state = runtime.status()
+        state = state or runtime.status()
         settings = ImageSettings(state)
     except (JobFailure, OSError, ValueError):
         raise _unavailable("MANGA_PROVIDER", 409) from None
@@ -382,6 +413,8 @@ def _prepare_job(content: bytes, *, quotes=False) -> bytes:
         _bind_quotes(body["traditional"], settings)
     if body.get("allow_images") is True:
         try:
+            if remote_preflight:
+                body["recheck_service"] = recheck.service_identity(settings)
             if plan.get("visual_api"):
                 body["visual_service"]=settings.vision_preset(plan["visual_api"])
             if plan.get("ocr_api") and (
@@ -389,7 +422,7 @@ def _prepare_job(content: bytes, *, quotes=False) -> bytes:
             ):
                 body["vision_service"]=settings.vision_preset(plan["ocr_api"])
                 body.pop("vision",None)
-            elif body.get("traditional") and (not body.get("visual_service") or body.get("vision")):
+            elif not remote_preflight and body.get("traditional") and (not body.get("visual_service") or body.get("vision")):
                 body["vision_service"] = settings.recognition(VisionSetup.model_validate(body.pop("vision", None)))
         except JobFailure as exc:
             raise _unavailable(exc.code, 409) from None
@@ -415,6 +448,8 @@ async def _forward(request: Request, path: str, image: bytes | None = None):
         # Recovery must preserve the original job snapshot even if the profile was edited meanwhile.
         quotes = path.endswith("/jobs") and runtime.quotes_available()
         content = await run_in_threadpool(_prepare_job, content, quotes=quotes)
+    elif submitting and _request_object(content).keys() & {"ocr_recheck", "allow_recheck", "recheck_service", "recheck_target"}:
+        raise _unavailable("RECHECK_DISABLED", 403)
     elif request.method == "POST" and path.endswith(("/preview", "/compose")) and runtime.quotes_available():
         content = await run_in_threadpool(_prepare_layers, content)
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}

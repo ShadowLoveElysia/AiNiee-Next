@@ -3,8 +3,9 @@ import type { ApiClient } from '../../api/client';
 import { useResource } from '../../api/useResource';
 import { Feedback, Loading } from '../../components/Feedback';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
-import { hayaiLabel, imagePath, key, m, problem, type Box, type Item, type JobDetail, type LocalOCR, type Page, type Volume } from './api';
+import { hayaiLabel, imagePath, key, m, problem, type Box, type Item, type JobDetail, type LocalOCR, type OCRConflict, type Page, type Volume } from './api';
 import { setBox } from './BoxEditor';
+import { Crop, ReadingOptions } from './OCRReview';
 import { translationPath, type Options } from './TranslationSetup';
 import type { Desk } from './useManga';
 
@@ -59,6 +60,9 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
   const [ocr, choose] = useState<LocalOCR>(hayai && !preferRapid ? 'hayai' : 'rapidocr');
   const [text, write] = useState(current?.source_text ?? '');
   const [reading, setReading] = useState(!current);
+  const [review, setReview] = useState<OCRConflict>();
+  const [unresolved, requireChoice] = useState(false);
+  const supportsReview = desk.caps?.stages.ocr_review?.status === 'ready';
   const [attempt, setAttempt] = useState(current ? 0 : 1);
   const [failure, setFailure] = useState('');
   const [consent, approve] = useState('');
@@ -72,28 +76,46 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
   const [replace, setReplace] = useState(!!current || hits.length === 1);
   const stale = page.revision !== desk.volume?.pages.find(p => p.id === page.id)?.revision ||
     volume.snapshot_cursor !== desk.volume?.snapshot_cursor;
-  const invalid = protectedArea || stale || !text.trim() || reading || desk.busy || (!replace && items.length >= 1000);
+  const invalid = protectedArea || stale || !text.trim() || unresolved || reading || desk.busy || (!replace && items.length >= 1000);
+  function confirmText(value: string) {
+    write(value);
+    requireChoice(false);
+    approve('');
+  }
   useEffect(() => {
     if (!attempt || protectedArea || stale) return;
     const controller = new AbortController();
     approve('');
     setFailure('');
     setReading(true);
-    desk.worker.regionOCR(volume, page, box, ocr, controller.signal).then(value => {
+    setReview(undefined);
+    requireChoice(true);
+    desk.worker.regionOCR(volume, page, box, ocr, controller.signal, supportsReview).then(value => {
       if (controller.signal.aborted) return;
-      if (value.text.trim()) write(value.text);
+      if (value.review) {
+        if (value.review.bounds.some((v,i) => v !== box[i])) { setFailure(m('conflict')); return; }
+        setReview(value.review);
+      }
+      if (value.text.trim()) {
+        write(value.text);
+        requireChoice(!!value.review);
+      }
       else setFailure(m('region.empty'));
     }).catch(e => { if (!controller.signal.aborted) setFailure(problem(e)); })
       .finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [attempt, desk.worker, volume, page, box, ocr, protectedArea, stale]);
+  }, [attempt, desk.worker, volume, page, box, ocr, protectedArea, stale, supportsReview]);
 
   function prepare() {
     const first = replace ? hits[0] : undefined;
     const item = setBox(first ?? { item_id: key(), source_text: '', target_text: '', speaker: '', tone: '',
       block_type: 'dialogue', locked: false, approx_bbox: box, reading_order: items.length + 1 }, box);
     item.source_text = text.trim();
-    if (replace && hits.length > 1) {
+    if (first && item.source_text !== first.source_text) {
+      item.target_text = '';
+      item.keep_original = true;
+      item.layout = undefined;
+    } else if (replace && hits.length > 1) {
       item.target_text = hits.filter(it => !it.keep_original && it.target_text.trim()).map(it => it.target_text).join('\n');
       item.keep_original = !item.target_text;
     }
@@ -114,10 +136,14 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
         close();
       });
     }}>
-      <svg className="mg-region-crop" viewBox={box[0]+' '+box[1]+' '+(r-x)+' '+(b-y)}
+      {review ? <div className="mg-ocr-review">
+        <Crop key={review.binding} page={page} entry={review} />
+        <ReadingOptions item={review} disabled={desk.busy || reading} use={choice => confirmText(choice.text)} />
+        {unresolved && <p className="mg-note">{m('ocrReview.select')}</p>}
+      </div> : <svg className="mg-region-crop" viewBox={box[0]+' '+box[1]+' '+(r-x)+' '+(b-y)}
         width={r-x} height={b-y} role="img" aria-label={m('source')}>
         <image href={imagePath(page.source.id)} width={page.size.width} height={page.size.height} />
-      </svg>
+      </svg>}
       <div className="mg-row">
         <select value={ocr} disabled={reading || desk.busy} aria-label={m('traditional.ocr')}
           onChange={e => { choose(e.target.value as LocalOCR); setAttempt(n => n + 1); }}>
@@ -130,7 +156,7 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
       </div>
       {failure && <p className="mg-warning">{failure}</p>}
       <label>{m('original')}<textarea rows={3} maxLength={16384} value={text} disabled={reading || desk.busy}
-        onChange={e => { write(e.target.value); approve(''); }} /></label>
+        onChange={e => confirmText(e.target.value)} /></label>
       {hits.length > 0 && !current && <label className="mg-consent">
         <input type="checkbox" checked={replace} disabled={desk.busy}
           onChange={e => { setReplace(e.target.checked); approve(''); }} />

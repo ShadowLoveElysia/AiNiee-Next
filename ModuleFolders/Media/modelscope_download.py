@@ -37,12 +37,14 @@ def model_files(repo: str, revision: str, filename: str = "") -> list[dict]:
     return files
 
 
-def verified(path: Path, size: int, digest: str) -> bool:
+def verified(path: Path, size: int, digest: str, *, checkpoint=None) -> bool:
     if not path.is_file() or path.stat().st_size != size:
         return False
     checksum = hashlib.sha256()
     with path.open("rb") as stream:
-        for data in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+        for index, data in enumerate(iter(lambda: stream.read(8 * 1024 * 1024), b"")):
+            if checkpoint is not None and index % 16 == 0:
+                checkpoint()
             checksum.update(data)
     return checksum.hexdigest() == digest.lower()
 
