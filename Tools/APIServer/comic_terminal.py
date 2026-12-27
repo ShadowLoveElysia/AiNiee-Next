@@ -6,11 +6,25 @@ from pathlib import Path
 
 from rich.prompt import Confirm, IntPrompt, Prompt
 
+from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, HAYAI_MODELS
+
+
+def _local_options(args, *, hayai=False):
+    preset = Prompt.ask("模型预设", choices=list(BUNDLES), default=DEFAULT_PRESET)
+    args.extend(["--preset", preset])
+    if preset != "light":
+        args.extend(["--device", Prompt.ask("设备", choices=["auto", "cpu", "cuda"], default="auto")])
+    if hayai and "hayai" in BUNDLES[preset]:
+        precision = Prompt.ask(
+            "Hayai 精度（FP32 需单独安装 hayai-fp32）",
+            choices=[model.precision for model in HAYAI_MODELS.values()], default="int8",
+        )
+        args.extend(["--hayai-precision", precision])
+
 
 def _language_form():
     from .comic_settings import ImageSettings
     from .comic_language_cli import STAGES
-    from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET
     from rich import print as render
     from rich.text import Text
 
@@ -69,6 +83,7 @@ def _language_form():
     if direct:
         args += ["--engine", "direct", "--use-profile-images"]
     images = False
+    ocr = None
     remote = stage not in {"ocr", "render", "audit"}
     if stage in {"ocr", "bilingual", "run"}:
         ocr = (
@@ -117,17 +132,12 @@ def _language_form():
             "--max-calls",
             str(IntPrompt.ask("每卷调用上限", default=500)),
         ]
-    return [
-        *args,
-        "--preset",
-        Prompt.ask("模型预设", choices=list(BUNDLES), default=DEFAULT_PRESET),
-    ]
+    _local_options(args, hayai=ocr == "hayai")
+    return args
 
 
 def interactive():
     from ModuleFolders.Infrastructure.MangaModelCatalog import (
-        BUNDLES,
-        DEFAULT_PRESET,
         RESOURCES,
         WEIGHTS,
     )
@@ -223,7 +233,7 @@ def interactive():
                 )
             name = Prompt.ask(
                 "组件或模型组合",
-                choices=[*BUNDLES, "cuda", "gpu", "dependencies", "hayai", *WEIGHTS],
+                choices=[*BUNDLES, "cuda", "gpu", "dependencies", *HAYAI_MODELS, *WEIGHTS],
                 default=DEFAULT_PRESET,
             )
             operation = Prompt.ask(
@@ -294,14 +304,7 @@ def interactive():
                 else:
                     args += ["--vision-model", Prompt.ask("环境变量接口的视觉模型")]
         if action == "4" or engine == "traditional":
-            args += [
-                "--preset",
-                Prompt.ask("模型预设", choices=list(BUNDLES), default=DEFAULT_PRESET),
-            ]
-            args += [
-                "--device",
-                Prompt.ask("设备", choices=["auto", "cpu", "cuda"], default="auto"),
-            ]
+            _local_options(args, hayai=action == "4" or ocr in {"auto", "hayai"})
         if "--allow-images" in args or Confirm.ask(
             "使用当前 API 翻译文本和上下文，可能产生费用？", default=False
         ):

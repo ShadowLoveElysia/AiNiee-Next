@@ -138,7 +138,7 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
         </>}
       </>}
       {translate && !reviewed && <>
-        <OCRField value={preferences} hayai={hayai} remote={remote} disabled={desk.busy || installing}
+        <OCRField value={preferences} hayai={hayai} caps={desk.caps} remote={remote} disabled={desk.busy || installing}
           change={next => { savePreferences(next); setAllowImages(false); setVisualCheck(false); setConsent(''); desk.clearError(); }} />
         {managed && localReady && !hayai && !cloud && preferences.preset !== 'light' && <div className="mg-row">
           {installing ? <>

@@ -57,15 +57,32 @@ def _wait_for_parent():
         return
 
 
+def active_hayai():
+    from ainiee_manga import hayai, local_ocr
+
+    if not local_ocr.available() or not hayai.available():
+        return None
+    # Workers before 0.12 expose only the INT8 reader.
+    return hayai.selection().precision if hasattr(hayai, "selection") else "int8"
+
+
 @contextmanager
-def unpack_worker(archive, data, device="auto"):
+def unpack_worker(archive, data, device="auto", *, hayai_home=None):
+    if hayai_home is None:
+        from .comic_hayai import directory as hayai_directory
+
+        hayai_home = hayai_directory(archive.parent)
+        os.environ["AINIEE_MANGA_HAYAI_PRECISION"] = "int8"
     with TemporaryDirectory(dir=archive.parent) as directory:
         with ZipFile(archive) as package:
             for name in package.namelist():
                 if name in FONT_RESOURCES or (name.startswith("ainiee_manga/") and name.endswith(".py")):
                     package.extract(name, directory)
-        os.environ["AINIEE_MANGA_HAYAI_HOME"] = str(archive.parent / "hayai" / "v2.7-int8")
+        os.environ["AINIEE_MANGA_HAYAI_HOME"] = str(hayai_home)
+        os.environ.pop("AINIEE_MANGA_HAYAI_MODEL", None)
         os.environ["AINIEE_MANGA_HOME"] = str(archive.parent)
+        os.environ["AINIEE_MANGA_REQUESTED_DEVICE"] = device
+        os.environ["AINIEE_MANGA_DEVICE"] = device
         deps = archive.parent / "runtimes/python"
         added = deps.is_dir() and not any(p.is_symlink() or p.is_junction() for p in (deps, deps.parent))
         if added:
@@ -96,7 +113,8 @@ def unpack_worker(archive, data, device="auto"):
 
 def main():
     archive, data = map(Path, sys.argv[1:])
-    with unpack_worker(archive, data, os.environ.get("AINIEE_MANGA_DEVICE", "auto")) as directory:
+    with unpack_worker(archive, data, os.environ.get("AINIEE_MANGA_DEVICE", "auto"),
+                       hayai_home=os.environ["AINIEE_MANGA_HAYAI_HOME"]) as directory:
         sys.path.insert(0, directory)
         from ainiee_manga import __version__, providers
 
@@ -121,7 +139,8 @@ def main():
                 if not service.is_alive():
                     return 1
                 sleep(0.04)
-            print(json.dumps({"port": channel.getsockname()[1], "ready": bool(model)}), flush=True)
+            print(json.dumps({"port": channel.getsockname()[1], "ready": bool(model),
+                              "hayai_precision": active_hayai(), "version": __version__}), flush=True)
             # Closing the control pipe also shuts down a worker whose parent has crashed.
             _wait_for_parent()
             server.should_exit = True

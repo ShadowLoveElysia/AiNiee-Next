@@ -4,7 +4,7 @@ import type { ApiClient } from '../../api/client';
 import { useGlossary } from '../../api/useGlossary';
 import type { ImportPreview } from '../../api/glossaryContracts';
 import { useResource } from '../../api/useResource';
-import { m, projectPath, type Item, type JobDetail, type Page, type Volume } from './api';
+import { m, mangaMessage, projectPath, type Item, type JobDetail, type Page, type Volume } from './api';
 import type { Desk } from './useManga';
 
 interface Props {
@@ -67,7 +67,8 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
     <details className="mg-language-original">
       <summary>{m('lang.source')} · {m('page',{n:volume.pages.indexOf(page)+1})}</summary>
       {original.error && <Feedback message={original.error} retry={original.retry}/>}
-      {!original.loading && original.data?.items.map(item=><p key={item.item_id}>{item.reading_order} · {item.source_text}</p>)}
+      {!original.loading && original.data?.items.map(item=><p key={item.item_id}>{item.reading_order} · {item.source_text}
+        {job?.id === id && job.results[page.id]?.uncertain?.includes(item.item_id) && <small className="mg-warning"> · {m('lang.uncertain')}</small>}</p>)}
       {!original.data?.items.length && <p>{m('lang.missing')}</p>}
       {!original.loading&&!page.script&&!!original.data?.items.length&&<button className="mg-tool" disabled={busy} onClick={()=>
         preview(page,original.data!.items.map(item=>({...item,target_text:'',locked:false})))}>{m('traditional.preview')}</button>}
@@ -100,15 +101,23 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
           <div className="mg-row">
             <button className="mg-tool" onClick={()=>locate(p)}>{m('page',{n:i+1})}</button>
             <span>{row.state} · {m('lang.hits',{n:row.hits?.length??0})}</span>
-            {row.issues?.map(k=><small className="mg-warning" key={k}>{k}</small>)}
+            {row.issues?.map(k=><small className="mg-warning" key={k}>{mangaMessage(k,k)}</small>)}
           </div>
+          {row.ocr_counts && <small>{m('lang.ocrCounts', {
+            primary: row.ocr_counts.primary_blocks ?? 0, lines: row.ocr_counts.v6_lines ?? 0,
+            added: row.ocr_counts.supplement_kept ?? 0, sfx: row.ocr_counts.sfx_kept ?? 0,
+            retries: row.ocr_counts.recrops ?? 0,
+          })}</small>}
           {!!row.hits?.length && <details><summary>{m('lang.terms')}</summary>
             {row.hits.map((hit,n)=><button className="mg-tool" key={n} onClick={()=>locate(p,hit.item_id)}>{hit.src} → {hit.dst} · {hit.info}</button>)}
           </details>}
           {row.conflicts?.map((hit,n)=><button type="button" className="mg-tool mg-warning" key={n} onClick={()=>locate(p,hit.item_id)}>
             {hit.src} → {hit.dst} · {p.script?.items.find(it=>it.item_id===hit.item_id)?.target_text} {hit.locked?'🔒':''}
           </button>)}
-          {row.uncertain?.map(key=><button key={key} className="mg-tool" onClick={()=>locate(p,key)}>{m('lang.uncertain')} · {key}</button>)}
+          {row.uncertain?.map(key=>{
+            const current=p.script?.items.find(it=>it.item_id===key);
+            return current && <button key={key} className="mg-tool" onClick={()=>locate(p,key)}>{m('lang.uncertain')} · {current.reading_order}</button>;
+          })}
           {delta.map(it=>{
             const key=p.id+':'+it.item_id;
             return <label className="mg-language-pair" key={key}>

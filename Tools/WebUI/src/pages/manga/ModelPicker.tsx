@@ -13,11 +13,12 @@ interface ModelFile { name: string; size: number; sha256: string; url: string }
 type Operation = 'install' | 'verify' | 'repair' | 'remove';
 interface Catalog {
   dependencies?: Record<string, boolean>; running?: boolean; full_gpu?: boolean; managed_dependencies?: boolean;
-  models: { name: string; display_name?: string; size: number; installed: boolean; present?: boolean; files?: ModelFile[] }[];
+  models: { name: string; display_name?: string; size: number; installed: boolean; present?: boolean; files?: ModelFile[]; license?: string }[];
   bundles: Record<string, string[]>;
   resources?: Record<string, { ram_gib: number; vram_gib: number }>;
   offline_dir?: string;
   active_preset?: string; active_device?: string; external?: boolean;
+  hayai_fp32?: boolean; hayai_fp32_minimum?: string; active_hayai?: 'int8' | 'fp32' | null;
 }
 interface Hardware {
   adapters: { name: string; vendor: string }[];
@@ -71,6 +72,7 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
   const size = mb(missing.reduce((sum, item) => sum + item.size, 0));
   const progress = install.job?.progress;
   const resource = data?.resources?.[value.preset];
+  const fp32 = data?.models.find(model => model.name === 'hayai-fp32');
   const present = deps ? data?.managed_dependencies : !!individual && items.some(item => item.present);
   const offline = source === 'offline';
   const label = deps || gpu ? m('manage.' + name) : individual ? items[0]?.display_name ?? name : m('models.' + name);
@@ -97,16 +99,31 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
         </label>
         <label>{m('device')}
           <select value={value.preset === 'light' ? 'cpu' : value.device} disabled={install.busy || value.preset === 'light'}
-            onChange={e => change({ ...value, device: e.target.value === 'cpu' ? 'cpu' : 'auto' })}>
+            onChange={e => change({ ...value, device: e.target.value as MangaPreferences['device'] })}>
             <option value="auto">{t('gui.common.automatic')} · CUDA / CPU</option><option value="cpu">CPU</option>
+            {data.hayai_fp32 !== undefined && <option value="cuda">CUDA</option>}
           </select>
         </label>
+        {fp32 && !data.external && <label>{m('precision.title')}
+          <select value={value.hayaiPrecision} disabled={install.busy || value.preset === 'light'}
+            onChange={e => change({ ...value, hayaiPrecision: e.target.value === 'fp32' ? 'fp32' : 'int8' })}>
+            <option value="int8">INT8</option>
+            <option value="fp32" disabled={!data.hayai_fp32}>FP32 · {mb(fp32.size)} MB{!fp32.installed && ' · ' + m('runtime.missing')}</option>
+          </select>
+        </label>}
       </div>
+      {fp32 && !data.external && value.preset !== 'light' && <>
+        {!data.hayai_fp32 && <p className="mg-note">{m('precision.requires', { version: data.hayai_fp32_minimum ?? '' })}</p>}
+        {value.hayaiPrecision === 'fp32' && !fp32.installed && <p className="mg-warning">{m('precision.missing')}
+          <button className="mg-tool" type="button" disabled={install.busy} onClick={() => choose(fp32.name)}>{m('precision.select')}</button>
+        </p>}
+      </>}
       {resource && <p className="mg-note">{m('suggested')} · {m('ram')} {resource.ram_gib} GiB · {value.device === 'cpu' || !resource.vram_gib
         ? 'CPU' : m('vram') + ' ' + resource.vram_gib + ' GiB'}</p>}
       <p className="mg-note">{m('restartHint')}</p>
       {data.active_preset && <p className="mg-note">{m('activePreset')} · {m('models.' + data.active_preset)}
-        {' · '}{data.active_device === 'cpu' || data.active_preset === 'light' ? 'CPU' : t('gui.common.automatic')}</p>}
+        {' · '}{data.active_device === 'cpu' || data.active_preset === 'light' ? 'CPU' : data.active_device === 'cuda' ? 'CUDA' : t('gui.common.automatic')}
+        {data.active_hayai && ' · Hayai ' + data.active_hayai.toUpperCase()}</p>}
       {data.resources && <HardwareGuide api={api} active={active && open} data={data} />}
       <label>{m('downloadTarget')}
         <select value={individual} disabled={install.busy} onChange={e => choose(e.target.value)}>
@@ -118,6 +135,7 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
       </label>
       {deps && <p className="mg-note">{Object.entries(data.dependencies ?? {}).map(([k, v]) => k + (v ? ' ✓' : ' ×')).join(' · ')}</p>}
       {gpu && <p className="mg-note">{m('manage.gpuHint')}{data.full_gpu && ' ✓'}</p>}
+      {items.some(item => item.license === 'check-upstream') && <p className="mg-note">{m('precision.license')}</p>}
       {supported && !data.external && <label>{m('runtime.source')}
         <select disabled={install.busy} value={source} onChange={e => setSource(e.target.value as typeof source)}>
           <option value="mirror">{m('manage.mirror')}</option>

@@ -30,6 +30,7 @@ export function usePinnedRuns(api: ApiClient, desk: Desk, runtime: Runtime | und
   const { ocr, direction, maxCalls } = options.preferences;
   const context = JSON.stringify([project?.id, project?.source_language, project?.target_language,
     enabled, traditional, routes, options.volumeIndex, ocr, direction, maxCalls, options.preferences.preset, options.preferences.device,
+    options.preferences.hayaiPrecision, desk.caps?.stages['hayai-fp32']?.status, runtime?.build,
     options.preferences.workflow, options.preferences.autoRepair, desk.caps?.unattended,
     options.preferences.lettering, desk.caps?.lettering_options, desk.caps?.font_presets, desk.volume?.language?.language]);
   useEffect(() => { setPins(new Map()); }, [context]);

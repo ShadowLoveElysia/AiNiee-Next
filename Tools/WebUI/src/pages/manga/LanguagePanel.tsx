@@ -3,7 +3,7 @@ import { Play } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
-import { base, languageStages, letteringFor, m, type Item, type LanguagePlan, type LanguageStage, type Page, type Recognition, type RoleSlot, type Volume } from './api';
+import { base, hayaiLabel, languageStages, letteringFor, m, type Item, type LanguagePlan, type LanguageStage, type Page, type Recognition, type RoleSlot, type Volume } from './api';
 import { translationPath, type Options } from './TranslationSetup';
 import { LanguageResults } from './LanguageResults';
 import type { RunPreferences } from './MangaSettings';
@@ -72,6 +72,8 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
   const selectedOCR = !cloud && (ocr==='cloud_ocr'||ocr==='vision') ? 'auto' : ocr;
   const mode = stage === 'bilingual' ? 'vision' : usesOCR ? (selectedOCR==='auto'?localOCR:selectedOCR) : 'rapidocr';
   const imageEdit=!!direct && stage==='run';
+  const missingHayai = !imageEdit && mode === 'hayai' && localOCR !== 'hayai' &&
+    (ready < pages.length || (stage === 'ocr' && !!plan.refresh_ocr));
   const images = imageEdit || ['vision','cloud_ocr'].includes(mode);
   const canFallback = cloud && usesOCR && !direct && !images && !!desk.caps?.ocr_fallback && preferences.preset !== 'light';
   const fallback = canFallback && !!ocr_fallback;
@@ -89,7 +91,7 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
   const missing = (imageEdit && desk.caps?.stages.render.status!=='ready') || ((images || fallback) && !visionReady(plan.ocr_api)) || (proof && !visionReady(plan.visual_api)) ||
     ((autoReview || stage === 'review') && !valid(plan.review_api || inheritedReview?.id)) ||
     (usesText && !valid(plan.text_api || data.text_api));
-  const blocked = disabled || desk.busy || missing || !active || desk.detail?.status === 'outcome_unknown' ||
+  const blocked = disabled || desk.busy || missing || missingHayai || !active || desk.detail?.status === 'outcome_unknown' ||
     (remote && !approve) || ((images || fallback || proof) && !imageOK) || !Number.isInteger(budget) || budget < 1 || budget > 100000 ||
     !Number.isInteger(options.volumeIndex) || options.volumeIndex < 1 || options.volumeIndex > 1000000;
 
@@ -153,8 +155,10 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
           <option value="page">{m('page',{n:volume.pages.indexOf(page)+1})}</option>
           <option value="all">{m('studio.all')} · {volume.pages.length}</option></select></label>
         {usesOCR && !imageEdit && stage!=='bilingual' && <label>{m('traditional.ocr')}<select value={selectedOCR} onChange={e=>engine(e.target.value as Recognition|'auto')}>
-          <option value="auto">{m('lang.autoLocal')} · {m('traditional.'+localOCR)}</option>
-          {(cloud?['rapidocr','hayai','cloud_ocr','vision']:['rapidocr','hayai']).map(id=><option key={id} value={id}>{m('traditional.'+id)}</option>)}</select></label>}
+          <option value="auto">{m('lang.autoLocal')} · {localOCR === 'hayai' ? hayaiLabel(desk.caps) : m('traditional.rapidocr')}</option>
+          {(cloud?['rapidocr','hayai','cloud_ocr','vision']:['rapidocr','hayai']).map(id=><option key={id} value={id} disabled={id === 'hayai' && localOCR !== 'hayai'}>
+            {id === 'hayai' ? hayaiLabel(desk.caps) : m('traditional.'+id)}</option>)}</select></label>}
+        {missingHayai && <p className="mg-warning">{m('error.HAYAI_MISSING')}</p>}
         {canFallback && <label className="mg-consent"><input type="checkbox" checked={!!ocr_fallback}
           onChange={e=>update({...plan,ocr_fallback:e.target.checked})}/>{m('lang.ocrFallback')}</label>}
         {(images || fallback) && preset('ocr')}

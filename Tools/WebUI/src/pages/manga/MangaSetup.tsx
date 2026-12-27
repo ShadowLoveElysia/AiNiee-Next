@@ -14,6 +14,7 @@ export interface Runtime {
   preset?: MangaPreset; device?: MangaPreferences['device'];
   channel: 'stable' | 'beta' | 'dev'; source: 'github' | 'cnb';
   compatible?: boolean; minimum_version?: string; build?: string;
+  hayai_fp32?: boolean; hayai_fallback?: 'light' | 'extension' | 'missing' | 'invalid' | 'dependencies' | '';
   installed: boolean; running: boolean; stopping: boolean; installing: boolean; external: boolean;
   version: string; directory: string; routing?: Routing;
 }
@@ -38,7 +39,13 @@ export function useMangaRuntime(api: ApiClient, active: boolean, preferences: Ma
   async function perform(action: 'install' | 'verify' | 'start' | 'stop') {
     if (!data || data.external || busy) return;
     const body = { confirmed: true, channel: data.channel, source: data.source,
-      ...(action === 'start' && data.preset && { preset: preferences.preset, device: preferences.device }) };
+      ...(action === 'start' && data.preset && {
+        preset: preferences.preset,
+        device: preferences.preset === 'light' ? 'cpu'
+          : preferences.device === 'cuda' && data.hayai_fp32 === undefined ? 'auto' : preferences.device,
+        ...(data.hayai_fp32 && preferences.preset !== 'light' && preferences.hayaiPrecision === 'fp32'
+          && { hayai_precision: 'fp32' }),
+      }) };
     setFailure('');
     setPending(true);
     try {
@@ -87,6 +94,8 @@ export function MangaSetup({ runtime, readOnly, api, active, preferences, change
       </dl>
       <span className="mg-note">{m('runtime.settings')}</span>
       {!readOnly && <ModelPicker api={api} active={active} value={preferences} change={change} />}
+      {preferences.hayaiPrecision === 'fp32' && preferences.preset !== 'light' && data.installed && !data.hayai_fp32 &&
+        <p className="mg-warning">{m('precision.extension')}</p>}
       {runtime.error && <Feedback message={runtime.error} />}
       {(install.busy || data.installing) && <div className="mg-row" role="status">
         {m('runtime.installing')}

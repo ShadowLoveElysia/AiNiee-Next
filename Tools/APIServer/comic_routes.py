@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
-from ModuleFolders.Infrastructure.MangaModelCatalog import Preset, DEFAULT_PRESET
+from ModuleFolders.Infrastructure.MangaModelCatalog import Preset, DEFAULT_PRESET, HAYAI_FP32
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Service.TaskRuntime.jobs import (
     JobConflict,
@@ -143,7 +143,8 @@ class RuntimeRequest(BaseModel):
     channel: Literal["stable", "beta", "dev"]
     source: Literal["github", "cnb"]
     preset: Preset = DEFAULT_PRESET
-    device: Literal["auto", "cpu"] = "auto"
+    device: Literal["auto", "cpu", "cuda"] = "auto"
+    hayai_precision: Literal["int8", "fp32"] = "int8"
 
 
 @router.get("/runtime")
@@ -191,7 +192,7 @@ class ModelInstall(HayaiInstall):
     action: Literal["install", "verify", "repair", "remove"] = "install"
     source: Literal["upstream", "mirror", "offline"] = "mirror"
     name: Literal[
-        "light", "recommended", "quality", "highres", "hayai", "ctd", "bubble-seg", "lama", "cuda",
+        "light", "recommended", "quality", "highres", "hayai", HAYAI_FP32, "ctd", "bubble-seg", "lama", "cuda",
         "koharu_layout_highres", "ppocr-v6-det", "dependencies", "gpu",
     ]
 
@@ -205,6 +206,9 @@ def model_inventory(request: Request):
         **inventory(runtime.home),
         "active_preset": state["preset"] if state["running"] else None,
         "active_device": state["device"] if state["running"] else None,
+        "hayai_fp32": state["hayai_fp32"],
+        "hayai_fp32_minimum": state["hayai_fp32_minimum"],
+        "active_hayai": state["active_hayai"],
         "external": state["external"],
         "running": state["running"],
     }
@@ -263,7 +267,7 @@ def runtime_action(request: Request, action: Literal["install", "verify", "start
         if runtime.external():
             raise _unavailable("MANGA_EXTERNAL", 409)
         if action == "start":
-            runtime.start(preset=body.preset, device=body.device)
+            runtime.start(preset=body.preset, device=body.device, hayai_precision=body.hayai_precision)
         else:
             runtime.stop()
         return runtime.status()

@@ -6,7 +6,7 @@ import type { ApiClient } from '../../api/client';
 import { useTasks } from '../../api/useTasks';
 import { Feedback, QuietLoading } from '../../components/Feedback';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
-import { imagePath, key, letteringFor, m, mangaMessage, pageState, projectPath, type Item, type JobDetail, type MangaMode, type Page, type Project, type Volume } from './api';
+import { imagePath, key, letteringFor, m, mangaMessage, pageState, projectPath, protectedItems, type Item, type JobDetail, type MangaMode, type Page, type Project, type Volume } from './api';
 import { useManga, type Desk } from './useManga';
 import { MangaSetup, useMangaRuntime } from './MangaSetup';
 import { Compare } from './Compare';
@@ -126,7 +126,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const stale = new Set(volume?.stale_pages);
   const outdated = page?.language_stale || stale.has(page?.id);
   const report = candidate && !outdated ? detail?.reports.slice().reverse().find(r => r.candidate_id === candidate.id) : undefined;
-  const issues = report?.issues ?? detail?.results[page?.id]?.issues ?? outcome?.issues;
+  const issues = [...new Set([...(report?.issues ?? []), ...(detail?.results[page?.id]?.issues ?? []), ...(outcome?.issues ?? [])])];
   const states = pages.map(p => pageState(p, stale.has(p.id)));
   const ready = (i: number) => ['accepted', 'noText'].includes(states[i]);
   const approved = states.filter((_, i) => ready(i)).length;
@@ -239,10 +239,12 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const autoRepair = caps?.unattended ? preferences.autoRepair !== false : undefined;
   const lettering = letteringFor(caps, preferences.lettering);
   const interactive = !!(layered && caps?.region_editing && !focus && !choosing && !request);
-  const hiddenOldMark = !candidateId && !page?.active_page_final && page?.script?.items.some(it => !it.is_mark && marks.includes(it.item_id));
+  const protectedText = page && protectedItems(page, marks);
+  const hiddenOldMark = protectedText?.some(it => (!candidate?.ink?.length && !it.is_mark && marks.includes(it.item_id)) ||
+    candidate?.ink?.some(ink => ink.item_id === it.item_id));
   const live = useLettering(!!(active && layered && !choosing && !outdated && !conflict && (!candidateId || candidate || dirty) &&
     (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items, autoRepair, lettering);
-  const activeCandidate = live ? undefined : candidate;
+  const activeCandidate = live || hiddenOldMark ? undefined : candidate;
   const showEditor = !request && proofing && (traditional || !!page?.script || dirty);
   const precise = !!(interactive && caps?.precise_layout && caps.can_edit_layout && current && !current.is_mark);
   const actual = live?.letters.find(it => it.id === current?.item_id);
@@ -362,6 +364,8 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
         </div>
       </>}
     </header>
+    {managed && runtime.data?.hayai_fallback && <p role="status" className="mg-warning">
+      {m('precision.' + runtime.data.hayai_fallback)}</p>}
     {importer.picker}
     {region && <RegionDialog volumeIndex={options.volumeIndex} api={api} active={active} desk={desk} selection={region} close={close}
       managed={managed} preferRapid={preferences.ocr === 'rapidocr'} apply={applyRegion} />}
@@ -472,12 +476,13 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
             {live && detail?.options?.region_id && !!issues?.length && <div className="mg-verdict">
               <p className="mg-warning" role="alert">{issues.map(code => mangaMessage(code)).join(' / ')}</p>
             </div>}
-            {live && !detail?.options?.region_id && detail?.results[page.id]?.issues?.includes('outcome_unknown_skipped') &&
-              <p className="mg-warning">{mangaMessage('outcome_unknown_skipped')}</p>}
+            {live && !detail?.options?.region_id && issues.filter(code =>
+              ['outcome_unknown_skipped', 'uncertain_ocr', 'ocr_supplement_failed', 'ocr_review_limit'].includes(code))
+              .map(code => <p className="mg-warning" key={code}>{mangaMessage(code)}</p>)}
             {(!live && (outdated || report || issues?.length)) ? <div className="mg-verdict">
               {outdated && <p className="mg-warning">{m(page.language_stale ? 'languageStale' : 'outdatedHint')}</p>}
               {report?.size_adjusted && <p className="mg-note">{m('direct.adjusted')}</p>}
-              {report?.passed ? <p className="mg-note">{m('passed')}</p>
+              {report?.passed && !issues.length ? <p className="mg-note">{m('passed')}</p>
                 : !outdated && (report || !!issues?.length) && <p className="mg-warning" title={issues?.join(' / ')}>
                   {report && m('inspect')}{report && !!issues?.length && ' · '}
                   {issues?.map(code => mangaMessage(code)).join(' / ')}

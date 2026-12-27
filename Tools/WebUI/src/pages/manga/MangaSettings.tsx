@@ -1,7 +1,7 @@
 import type { ApiClient } from '../../api/client';
 import { defaultManga, type MangaPreferences } from '../../appearance/preferences';
 import { t } from '../../i18n';
-import { availableFonts, letteringFor, m, punctuationModes, type Capabilities, type TextDirection } from './api';
+import { availableFonts, hayaiLabel, letteringFor, m, punctuationModes, type Capabilities, type TextDirection } from './api';
 import { ModelPicker } from './ModelPicker';
 
 export interface RunPreferences {
@@ -25,12 +25,12 @@ export function PinField({ value, change }: { value: boolean; change(value: bool
   </div>;
 }
 
-export function OCRField({ value, change, disabled, hayai, remote = true }: Fields & { hayai?: boolean; remote?: boolean }) {
+export function OCRField({ value, change, disabled, hayai, caps, remote = true }: Fields & { hayai?: boolean; caps?: Capabilities; remote?: boolean }) {
   return <label>{m('traditional.ocr')}
     <select disabled={disabled} value={value.ocr} onChange={e => change({ ...value, ocr: e.target.value as MangaPreferences['ocr'] })}>
-      <option value="auto">{t('gui.common.automatic')} · {hayai === undefined ? 'Hayai / RapidOCR' : hayai ? 'Hayai' : 'RapidOCR'}</option>
+      <option value="auto">{t('gui.common.automatic')} · {hayai === undefined ? 'Hayai / RapidOCR' : hayai ? hayaiLabel(caps) : 'RapidOCR'}</option>
       <option value="rapidocr">{m('traditional.rapidocr')}</option>
-      <option value="hayai" disabled={hayai === false}>{m('traditional.hayai')}{hayai === false && ' · ' + m('runtime.missing')}</option>
+      <option value="hayai" disabled={hayai === false}>{hayai ? hayaiLabel(caps) : m('traditional.hayai')}{hayai === false && ' · ' + m('runtime.missing')}</option>
       {(['cloud_ocr', 'vision'] as const).map(id => (remote || value.ocr === id) &&
         <option key={id} disabled={!remote} value={id}>{m('traditional.' + id)}</option>)}
     </select>

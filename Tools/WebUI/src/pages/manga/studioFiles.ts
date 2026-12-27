@@ -1,11 +1,11 @@
 import { writePsdUint8Array, type Layer } from 'ag-psd';
 import { strToU8, Zip, ZipPassThrough } from 'fflate';
-import { m, type Candidate, type Page } from './api';
+import { m, type Box, type Candidate, type Page } from './api';
 import type { Desk } from './useManga';
 import { dialogue, photoshopScript, textLayers, type Dialogue } from './photoshop';
 
 export type Format = 'package' | 'psd' | 'jsx' | 'png';
-export interface Sheet { page: Page; candidate?: Candidate; number: number }
+export interface Sheet { page: Page; candidate?: Candidate; number: number; protectedBoxes?: Box[] }
 type AddFile = (name: string, data: Uint8Array) => void;
 type Worker = Desk['worker'];
 
@@ -24,6 +24,17 @@ async function pixels(file: Blob, width: number, height: number) {
   } finally { bitmap.close(); }
 }
 
+function checkProtected(sheet: Sheet, source: ImageData, layer: ImageData) {
+  for (const [left, top, right, bottom] of sheet.protectedBoxes ?? []) {
+    for (let y = top; y < bottom; y++) {
+      const end = (y * source.width + right) * 4;
+      for (let i = (y * source.width + left) * 4; i < end; i++) {
+        if (source.data[i] !== layer.data[i]) throw new Error(m('studio.protected', { n: sheet.number }));
+      }
+    }
+  }
+}
+
 async function sheetFiles(sheet: Sheet, format: Format, worker: Worker, signal: AbortSignal, add: AddFile) {
   const { page, candidate, number } = sheet;
   const { width, height } = page.size;
@@ -36,6 +47,14 @@ async function sheetFiles(sheet: Sheet, format: Format, worker: Worker, signal: 
   const original = await get(page.source.id);
   const clean = candidate?.clean_plate ? await get(candidate.clean_plate) : original;
   const final = candidate ? await get(candidate.asset_id) : original;
+  const verify = candidate && sheet.protectedBoxes?.length;
+  const sourcePixels = psd || verify ? await pixels(original, width, height) : undefined;
+  const cleanPixels = psd || verify ? await pixels(clean, width, height) : undefined;
+  const finalPixels = psd || verify ? await pixels(final, width, height) : undefined;
+  if (verify && sourcePixels && cleanPixels && finalPixels) {
+    checkProtected(sheet, sourcePixels, cleanPixels);
+    checkProtected(sheet, sourcePixels, finalPixels);
+  }
   const raster: Layer[] = [], rows: Dialogue[] = [];
   const items = new Map(page.script?.items.map(item => [item.item_id, item]));
   if (png) {
@@ -56,17 +75,17 @@ async function sheetFiles(sheet: Sheet, format: Format, worker: Worker, signal: 
   }
   if (png) add(prefix + 'layout.json', strToU8(JSON.stringify({ width, height, rows }, null, 2)));
   if (format === 'package' || format === 'jsx') add(prefix + 'Edit.jsx', strToU8(photoshopScript(rows)));
-  if (psd) {
+  if (psd && sourcePixels && cleanPixels && finalPixels) {
     const editable = rows.flatMap(textLayers);
     if (editable.length + raster.length > 7900) throw new Error(m('studio.limit'));
     const children: Layer[] = [
-      { name: 'Original', hidden: true, imageData: await pixels(original, width, height) },
-      { name: 'Clean', imageData: await pixels(clean, width, height) },
+      { name: 'Original', hidden: true, imageData: sourcePixels },
+      { name: 'Clean', imageData: cleanPixels },
     ];
     if (raster.length) children.push({ name: 'Ink', children: raster });
     if (editable.length) children.push({ name: 'Editable text', hidden: true, children: editable });
     add(prefix + 'Layers.psd', writePsdUint8Array({
-      width, height, children, imageData: await pixels(final, width, height),
+      width, height, children, imageData: finalPixels,
     }, { invalidateTextLayers: true }));
   }
 }

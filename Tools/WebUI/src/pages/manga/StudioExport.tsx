@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Layers } from 'lucide-react';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
 import { Feedback } from '../../components/Feedback';
-import { m, problem, type Candidate, type Delivery, type Page, type Volume } from './api';
+import { m, problem, protectedItems, type Candidate, type Delivery, type Page, type Volume } from './api';
 import type { Desk } from './useManga';
 import type { Format, Sheet } from './studioFiles';
 
@@ -23,7 +23,11 @@ function collect(volume: Volume, page: Page, selected: Candidate | undefined, st
       candidate.script_revision !== p.script_revision || !candidate.ink?.length))) {
       throw new Error(m('studio.missing', { n: number }));
     }
-    return { page: p, candidate: blank ? undefined : candidate, number };
+    const protectedText = protectedItems(p, volume.margin_ids?.[p.id]);
+    if (!blank && protectedText.some(item => candidate?.ink?.some(ink => ink.item_id === item.item_id))) {
+      throw new Error(m('studio.protected', { n: number }));
+    }
+    return { page: p, candidate: blank ? undefined : candidate, number, protectedBoxes: protectedText.map(item => item.approx_bbox) };
   });
 }
 

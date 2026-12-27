@@ -9,17 +9,23 @@ _HF = (
     "resolve/22f62c732573c18a5d8cc4c19fd6caab8e93178b/"
 )
 _PYPI = "https://files.pythonhosted.org/packages/"
-_WEIGHTS = (
+_HAYAI_SHARED = (
     ("hayai_onnx_config.json", 193, "f864080a1a5e77fc904165ec8891b13200007c0b674b6d97e2c3937c3400d600"),
     ("tokenizer_config.json", 273, "9759e9764a4cd4474f6d877b63f39b5843fd270798f103f2fd4fc9b8923c3712"),
     ("tokenizer.json", 1247253, "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"),
     ("pos_embedding.npy", 786560, "1f17badc2e3b79ce56ba095ea1b9b3cd1ed4edbeaffd03f9c230a5b4d803394f"),
+)
+_WEIGHTS = _HAYAI_SHARED + (
     ("hayai_decode_int8.onnx", 87780429, "912ac589f2e537295be6a57b84dce64950a2f67b2c92125b665aea9bf543a930"),
     (
         "hayai_prefill_int8.onnx",
         179811173,
         "a4c122a620742d55ecdf8d01dd5c658a91dd2be8e49472c68fb8cfdea81de65b",
     ),
+)
+_FP32_WEIGHTS = _HAYAI_SHARED + (
+    ("hayai_decode.onnx", 248763795, "155d884515c202cd00ef3f6c83b705480c1f6e5f6c265d2324db021925689605"),
+    ("hayai_prefill.onnx", 605592162, "ca8ddaa99e8107b4ea0ffe5670520ed8ba74f35d283d8d48ab06ea7052a55710"),
 )
 _WHEELS = (
     (
@@ -43,6 +49,27 @@ _WHEELS = (
         "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
     ),
 )
+
+
+@dataclass(frozen=True)
+class HayaiModel:
+    precision: Literal["int8", "fp32"]
+    files: tuple[tuple[str, int, str], ...]
+
+    @property
+    def version(self) -> str:
+        return f"2.7-{self.precision}"
+
+
+HAYAI_FP32 = "hayai-fp32"
+HAYAI_MODELS = {
+    "hayai": HayaiModel("int8", _WHEELS + _WEIGHTS),
+    HAYAI_FP32: HayaiModel("fp32", _WHEELS + _FP32_WEIGHTS),
+}
+
+
+def hayai_url(name: str) -> str:
+    return (_PYPI if name.endswith(".whl") else _HF) + name
 
 
 @dataclass(frozen=True)
@@ -157,7 +184,7 @@ CUDA_WHEELS = {
 
 
 def manifest():
-    return {
+    catalog = {
         "schema": 1,
         "minimum_extension": MINIMUM_EXTENSION,
         "runtime": "onnxruntime",
@@ -166,12 +193,14 @@ def manifest():
         "resources": {key: {"ram_gib": RESOURCES[key][0], "vram_gib": RESOURCES[key][1]} for key in get_args(Preset)},
         "cuda": CUDA_WHEELS,
         "models": {key: {**weight_metadata(weight), "url": weight_url(weight)} for key, weight in WEIGHTS.items()},
-        "hayai": {
+    }
+    for key, model in HAYAI_MODELS.items():
+        catalog[key] = {
             "revision": _HF,
             "license": "check-upstream",
             "files": [
-                {"name": Path(n).name, "size": size, "sha256": sha,
-                 "url": (_PYPI if n.endswith(".whl") else _HF) + n} for n, size, sha in _WHEELS + _WEIGHTS
+                {"name": Path(n).name, "size": size, "sha256": sha, "url": hayai_url(n)}
+                for n, size, sha in model.files
             ],
-        },
-    }
+        }
+    return catalog

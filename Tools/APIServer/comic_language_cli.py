@@ -155,13 +155,24 @@ def bind_vision(parsed, plan, args):
 
 
 def result_for(project, job_id):
+    from collections import Counter
+
     from ainiee_manga.jobs import Journal
 
     detail = Journal(project).details(job_id)
+    counts = Counter()
+    warnings = {}
+    for page_id, row in detail["results"].items():
+        counts.update(row.get("ocr_counts", {}))
+        if issues := [code for code in row.get("issues", []) if code.startswith("ocr_")]:
+            warnings[page_id] = issues
     return {
         "job_id": job_id,
         "status": detail["status"],
         "project": str(project.root),
+        **({"devices": detail["devices"]} if detail.get("devices") else {}),
+        **({"ocr_counts": dict(counts)} if counts else {}),
+        **({"ocr_warnings": warnings} if warnings else {}),
         "usage": detail["usage"],
         "pages_processed": len(detail["results"]),
         "conflicts": sum(

@@ -12,15 +12,15 @@ from threading import Event
 from ModuleFolders.Infrastructure.MangaModelCatalog import (
     BUNDLES,
     DEFAULT_PRESET,
-    model_environment,
+    HAYAI_MODELS,
 )
 
-from .comic_runtime import runtime, verified_package
+from .comic_runtime import runtime, worker_package
 from . import comic_language_cli as language_cli
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import (
     ConfigConflictError,
 )
-from .comic_worker import unpack_worker
+from .comic_worker import active_hayai, unpack_worker
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -111,6 +111,10 @@ def parser():
                 help="parent directory for new delivery folders",
             )
             p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+            p.add_argument(
+                "--hayai-precision", choices=[m.precision for m in HAYAI_MODELS.values()],
+                default="int8", help="本地 Hayai 精度。FP32 需单独安装 hayai-fp32，默认 INT8。",
+            )
             p.add_argument("--preset", choices=tuple(BUNDLES), default=DEFAULT_PRESET)
             p.add_argument(
                 "--allow-cloud",
@@ -139,16 +143,37 @@ def parser():
 
 
 @contextmanager
-def _extension(device, preset=DEFAULT_PRESET):
-    os.environ.update(model_environment(preset, device))
-    device = os.environ["AINIEE_MANGA_DEVICE"]
-    with unpack_worker(verified_package(runtime), runtime.data, device) as directory:
-        os.environ["AINIEE_MANGA_MANAGED_ROOT"] = str(ROOT)
-        sys.path.insert(0, directory)
-        try:
-            yield
-        finally:
-            sys.path.remove(directory)
+def _extension(device, preset=DEFAULT_PRESET, hayai_precision="int8"):
+    path, env, reason = worker_package(runtime, preset, device, hayai_precision)
+    if reason:
+        notice = {
+            "light": "轻量预设不启用 Hayai。",
+            "extension": "当前扩展不支持 FP32，沿用 INT8 配置。",
+            "missing": "未找到完整的 hayai-fp32 组件，沿用 INT8 配置。",
+            "invalid": "Hayai 文件校验失败，已禁用，请修复所选组件。",
+        }
+        print(notice[reason], file=sys.stderr)
+    env["AINIEE_MANGA_MANAGED_ROOT"] = str(ROOT)
+    keys = {*env, "AINIEE_MANGA_HOME", "AINIEE_MANGA_HAYAI_MODEL", "AINIEE_MANGA_REQUESTED_DEVICE"}
+    before = {key: os.environ.get(key) for key in keys}
+    os.environ.update(env)
+    try:
+        with unpack_worker(path, runtime.data, env["AINIEE_MANGA_DEVICE"],
+                           hayai_home=env["AINIEE_MANGA_HAYAI_HOME"]) as directory:
+            sys.path.insert(0, directory)
+            try:
+                if hayai_precision == "fp32":
+                    precision = active_hayai()
+                    print(f"Hayai · {precision.upper() if precision else '不可用，请检查模型和基础依赖'}", file=sys.stderr)
+                yield
+            finally:
+                sys.path.remove(directory)
+    finally:
+        for key, value in before.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 @contextmanager
@@ -500,6 +525,8 @@ def _print(data, machine=False):
     print(
         f"{data['job_id']}  共 {len(data['pages'])} 页，建议精修 {data['warnings']} 页，保留原图 {data['originals']} 页"
     )
+    if data.get("devices"):
+        print("实际设备", " / ".join(f"{name} · {device}" for name, device in data["devices"].items()))
     for page in data["pages"]:
         if page["issues"]:
             name = json.dumps(page["filename"], ensure_ascii=False)
@@ -706,7 +733,8 @@ def main(argv):
         with (
             _image_routes(args),
             _extension(
-                getattr(args, "device", "auto"), getattr(args, "preset", DEFAULT_PRESET)
+                getattr(args, "device", "auto"), getattr(args, "preset", DEFAULT_PRESET),
+                getattr(args, "hayai_precision", "int8"),
             ),
         ):
             from ainiee_manga.errors import DomainError

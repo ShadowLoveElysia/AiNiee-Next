@@ -9,10 +9,10 @@ export interface MangaPreferences {
   lettering: LetteringOptions;
   autoRepair: boolean; workflow: Workflow;
   ocr: 'auto' | Recognition; direction: TextDirection; maxCalls: number;
-  preset: MangaPreset; device: 'auto' | 'cpu';
+  preset: MangaPreset; device: 'auto' | 'cpu' | 'cuda'; hayaiPrecision: 'int8' | 'fp32';
 }
 export const defaultManga: MangaPreferences = { ocr: 'auto', direction: 'auto', maxCalls: 0, preset: 'recommended', device: 'auto', autoRepair: true, workflow: 'smart',
-  lettering: { font: 'auto', punctuation: 'breaks' } };
+  hayaiPrecision: 'int8', lettering: { font: 'auto', punctuation: 'breaks' } };
 export interface Preferences { theme: Theme; sidebar: SidebarMode; uiAnimations: boolean; language: Locale; manga?: MangaPreferences }
 export const PREFERENCES_KEY = 'ainiee.webui.appearance.v1';
 const defaults: Preferences = { theme: 'system', sidebar: 'auto', uiAnimations: true, language: DEFAULT_LOCALE };
@@ -36,7 +36,8 @@ export function readPreferences(storage: PreferenceStorage = browserPlatform.pre
         },
         workflow: manga.workflow === 'auto' || manga.workflow === 'manual' ? manga.workflow : defaultManga.workflow,
         preset: ['light', 'recommended', 'quality', 'highres'].includes(manga.preset) ? manga.preset : defaultManga.preset,
-        device: manga.device === 'cpu' ? 'cpu' : 'auto',
+        device: manga.device === 'cpu' || manga.device === 'cuda' ? manga.device : 'auto',
+        hayaiPrecision: manga.hayaiPrecision === 'fp32' ? 'fp32' : 'int8',
         ocr: ['rapidocr', 'hayai', 'cloud_ocr', 'vision'].includes(manga.ocr) ? manga.ocr : defaultManga.ocr,
         direction: manga.direction === 'horizontal' || manga.direction === 'vertical' ? manga.direction : 'auto',
         maxCalls: Number.isInteger(manga.maxCalls) && manga.maxCalls > 0 && manga.maxCalls <= 100000 ? manga.maxCalls : 0,

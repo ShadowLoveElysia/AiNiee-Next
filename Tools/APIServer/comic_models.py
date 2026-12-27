@@ -15,7 +15,7 @@ from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
 from ModuleFolders.Media.modelscope_download import verified
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, CommittedResult, JobFailure
 from ModuleFolders.Infrastructure.MangaModelCatalog import (
-    BUNDLES, DEFAULT_PRESET, WEIGHTS, _PYPI, manifest, weight_metadata, weight_url,
+    BUNDLES, DEFAULT_PRESET, HAYAI_MODELS, WEIGHTS, _PYPI, manifest, weight_metadata, weight_url,
 )
 from . import comic_environment as environment, comic_hayai
 
@@ -42,14 +42,15 @@ def inventory(home):
         if key in _DISPLAY_NAMES:
             item["display_name"] = _DISPLAY_NAMES[key]
         models.append(item)
-    models.append(
-        dict(
-            name="hayai",
-            files=catalog["hayai"]["files"],
-            size=sum(n for _, n, _ in comic_hayai._WHEELS + comic_hayai._WEIGHTS),
-            installed=comic_hayai.present(home),
+    for key, model in HAYAI_MODELS.items():
+        files = catalog[key]["files"]
+        models.append(
+            dict(
+                name=key, display_name=f"Hayai {model.precision.upper()}", files=files,
+                size=sum(item["size"] for item in files), installed=comic_hayai.present(home, key),
+                license=catalog[key]["license"], precision=model.precision, version=model.version,
+            )
         )
-    )
     from .comic_cuda import compatible, CUDA_WHEELS
 
     if compatible():
@@ -170,8 +171,8 @@ def transfer(home, url, filename, size, digest, cancel, emit, offline=None):
 def _directory(home, key):
     if key in WEIGHTS:
         return home / "models" / key / WEIGHTS[key].sha256
-    if key == "hayai":
-        return home / "hayai/v2.7-int8"
+    if key in HAYAI_MODELS:
+        return comic_hayai.directory(home, key)
     if key in ("cuda", "gpu"):
         return home / "runtimes/cuda-1.21.0"
     if key == "dependencies":
@@ -269,7 +270,7 @@ def _install(home, name, cancel, report, *, offline=None, action="install"):
     if action not in ("install", "verify", "repair", "remove") or (action == "remove" and name in BUNDLES):
         raise JobFailure("MANGA_MODEL", "Choose one managed component")
     check, repair = action == "verify", action == "repair"
-    if name not in {*BUNDLES, *WEIGHTS, "hayai", "cuda", "dependencies", "gpu"}:
+    if name not in {*BUNDLES, *WEIGHTS, *HAYAI_MODELS, "cuda", "dependencies", "gpu"}:
         raise JobFailure("MANGA_MODEL", "Unknown model")
     if not _LOCK.acquire(blocking=False):
         raise JobFailure("MANGA_BUSY", "A model operation is already running")
@@ -310,11 +311,11 @@ def _install(home, name, cancel, report, *, offline=None, action="install"):
 
                 prepare(home, cancel, report, offline, check, repair=repair, full=key == "gpu", source=_SOURCE.get())
                 continue
-            if key == "hayai":
-                if check or (not repair and comic_hayai.present(home)):
-                    comic_hayai.verify(home)
+            if key in HAYAI_MODELS:
+                if check or (not repair and comic_hayai.present(home, key)):
+                    comic_hayai.verify(home, key, cancel)
                 else:
-                    comic_hayai.install(home, cancel, report, offline=offline, managed=True, repair=repair)
+                    comic_hayai.install(home, cancel, report, key=key, offline=offline, managed=True, repair=repair)
                 continue
             _activate(
                 home,
@@ -333,8 +334,8 @@ def _install(home, name, cancel, report, *, offline=None, action="install"):
                 repair,
             )
         result = {"models": list(keys), "action": action}
-        if name == "hayai":
-            result["version"] = "2.7-int8"
+        if name in HAYAI_MODELS:
+            result["version"] = HAYAI_MODELS[name].version
         return CommittedResult(result)
     except (JobFailure, CancelledJob):
         raise

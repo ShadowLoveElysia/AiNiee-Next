@@ -3,7 +3,7 @@ import type { ApiClient } from '../../api/client';
 import { useResource } from '../../api/useResource';
 import { Feedback, Loading } from '../../components/Feedback';
 import { GlossaryDialog } from '../../components/GlossaryDialog';
-import { imagePath, key, m, problem, type Box, type Item, type JobDetail, type LocalOCR, type Page, type Volume } from './api';
+import { hayaiLabel, imagePath, key, m, problem, type Box, type Item, type JobDetail, type LocalOCR, type Page, type Volume } from './api';
 import { setBox } from './BoxEditor';
 import { translationPath, type Options } from './TranslationSetup';
 import type { Desk } from './useManga';
@@ -122,7 +122,7 @@ export function RegionDialog({ api, active, desk, managed, selection, close, app
         <select value={ocr} disabled={reading || desk.busy} aria-label={m('traditional.ocr')}
           onChange={e => { choose(e.target.value as LocalOCR); setAttempt(n => n + 1); }}>
           <option value="rapidocr">{m('traditional.rapidocr')}</option>
-          <option value="hayai" disabled={!hayai}>{m('traditional.hayai')}</option>
+          <option value="hayai" disabled={!hayai}>{hayaiLabel(desk.caps)}</option>
         </select>
         <button className="mg-tool" type="button" disabled={reading || desk.busy}
           onClick={() => setAttempt(n => n + 1)}>{m('region.ocr')}</button>

@@ -20,7 +20,9 @@ from zipfile import BadZipFile, ZipFile
 import requests
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
-from ModuleFolders.Infrastructure.MangaModelCatalog import DEFAULT_PRESET, MINIMUM_EXTENSION, model_environment
+from ModuleFolders.Infrastructure.MangaModelCatalog import (
+    BUNDLES, DEFAULT_PRESET, HAYAI_FP32, HAYAI_MODELS, MINIMUM_EXTENSION, model_environment,
+)
 from ModuleFolders.Infrastructure.Update.GuiUpdateArchive import iter_member_paths
 from ModuleFolders.Service.TaskRuntime.activities import register_activity
 from ModuleFolders.Service.TaskRuntime.GuiUpdateService import (
@@ -40,6 +42,7 @@ _MAX_CODE = 16 * 1024**2
 _MAX_FONTS = 96 * 1024**2
 _MAX_PACKAGE = _MAX_CODE + _MAX_FONTS
 _ROOT = Path(__file__).resolve().parents[2]
+FP32_EXTENSION = "0.12.0"
 
 
 def _inspect(path: Path) -> str:
@@ -88,12 +91,12 @@ def _inspect(path: Path) -> str:
         return versions[0]
 
 
-def compatible(version):
+def compatible(version, minimum=MINIMUM_EXTENSION):
     return (isinstance(version, str) and bool(re.fullmatch(r"\d{1,5}\.\d{1,5}\.\d{1,5}", version))
-            and tuple(map(int, version.split("."))) >= tuple(map(int, MINIMUM_EXTENSION.split("."))))
+            and tuple(map(int, version.split("."))) >= tuple(map(int, minimum.split("."))))
 
 
-def verified_package(manager):
+def _verified_installation(manager):
     installed = manager._installed()
     if not installed:
         raise JobFailure("MANGA_MISSING", "请先下载漫画扩展。")
@@ -109,7 +112,41 @@ def verified_package(manager):
         raise JobFailure("MANGA_ARCHIVE", "漫画扩展损坏，请修复。") from None
     if version != receipt.get("version"):
         raise JobFailure("MANGA_VERSION", "扩展版本与安装记录不一致，请修复。")
-    return path
+    return path, version
+
+
+def verified_package(manager):
+    return _verified_installation(manager)[0]
+
+
+def worker_package(manager, preset, device, hayai_precision):
+    """Resolve the archive and the local reader together before importing any worker modules."""
+    from . import comic_hayai
+
+    path, version = _verified_installation(manager)
+    env = model_environment(preset, device)
+    if hayai_precision not in ("int8", "fp32"):
+        raise ValueError("Invalid Hayai precision")
+    key, reason = "hayai", ""
+    if hayai_precision == "fp32":
+        if "hayai" not in BUNDLES[preset]:
+            reason = "light"
+        elif not compatible(version, FP32_EXTENSION):
+            reason = "extension"
+        elif not comic_hayai.present(manager.home, HAYAI_FP32):
+            reason = "missing"
+        else:
+            key = HAYAI_FP32
+    if "hayai" in BUNDLES[preset] and comic_hayai.directory(manager.home, key).exists():
+        try:
+            comic_hayai.verify_files(manager.home, key)
+        except (OSError, ValueError, BadZipFile, JobFailure, KeyError):
+            # Never import a damaged adapter. Leave the original automatic RapidOCR path available.
+            reason = "invalid"
+            env["AINIEE_MANGA_ENABLED_MODELS"] = ",".join(k for k in BUNDLES[preset] if k != "hayai")
+    env["AINIEE_MANGA_HAYAI_HOME"] = str(comic_hayai.directory(manager.home, key))
+    env["AINIEE_MANGA_HAYAI_PRECISION"] = HAYAI_MODELS[key].precision
+    return path, env, reason
 
 
 class MangaRuntime:
@@ -126,6 +163,9 @@ class MangaRuntime:
         self._installing = False
         self._preset = DEFAULT_PRESET
         self._device = "auto"
+        self._hayai_precision = "int8"
+        self._active_hayai = None
+        self._hayai_fallback = ""
 
     @staticmethod
     def external():
@@ -170,6 +210,10 @@ class MangaRuntime:
                 "installed": bool(installed), "version": installed[1].get("version", "") if installed else "",
                 "minimum_version": MINIMUM_EXTENSION,
                 "compatible": bool(installed and compatible(installed[1].get("version"))),
+                "hayai_fp32": bool(installed and compatible(installed[1].get("version"), FP32_EXTENSION)),
+                "hayai_fp32_minimum": FP32_EXTENSION,
+                "hayai_fallback": self._hayai_fallback if running else "",
+                "active_hayai": self._active_hayai if running else None,
                 "build": installed[1]["sha256"][:12] if installed else "",
                 "external": self.external(), "running": running and bool(self._connection),
                 "preset": self._preset, "device": self._device,
@@ -292,20 +336,21 @@ class MangaRuntime:
                     raise JobFailure("MANGA_SAVE", "无法写入当前配置文件。") from None
             if not self.stop():
                 raise JobFailure("MANGA_BUSY", "请等待漫画扩展停止后重试。")
-            self.start(translation=translation, preset=self._preset, device=self._device)
+            self.start(translation=translation, preset=self._preset, device=self._device,
+                       hayai_precision=self._hayai_precision)
             self._profile = settings.profile
 
-    def start(self, *, translation=None, preset=DEFAULT_PRESET, device="auto"):
+    def start(self, *, translation=None, preset=DEFAULT_PRESET, device="auto", hayai_precision="int8"):
         with self._lock:
             self._ensure_idle()
-            path = verified_package(self)
+            path, models, reason = worker_package(self, preset, device, hayai_precision)
             token = secrets.token_urlsafe(40)
             env = {k: v for k, v in os.environ.items() if k.upper() in {
                 "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA",
                 "APPDATA", "LANG", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
             }}
             env["AINIEE_MANGA_TOKEN"] = token
-            env.update(model_environment(preset, device))
+            env.update(models)
             if translation is None:
                 translation = environment_settings(os.environ)
             if translation:
@@ -328,6 +373,9 @@ class MangaRuntime:
                     raise ValueError("Invalid startup response")
                 if startup["ready"] is not bool(translation):
                     raise ValueError("Unexpected worker configuration")
+                active = startup.get("hayai_precision")
+                if active is not None and active != models["AINIEE_MANGA_HAYAI_PRECISION"]:
+                    raise ValueError("Unexpected Hayai precision")
             except (TypeError, KeyError, ValueError, queue.Empty):
                 process.kill()
                 process.wait()
@@ -336,6 +384,10 @@ class MangaRuntime:
                 raise JobFailure("MANGA_START", "扩展未能启动，请检查主程序依赖和工程目录权限。") from None
             self._process = process
             self._preset, self._device = preset, device
+            self._active_hayai = active
+            if not active and not reason and hayai_precision == "fp32":
+                reason = "dependencies"
+            self._hayai_precision, self._hayai_fallback = hayai_precision, reason
             self._connection = token, str(port)
             self._routing = {role.lower(): {"url": env[f"AINIEE_MANGA_{role}_URL"],
                                             "model": env[f"AINIEE_MANGA_{role}_MODEL"]}

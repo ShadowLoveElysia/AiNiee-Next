@@ -67,6 +67,7 @@ export interface LanguagePlan {
   refresh_ocr?: boolean; auto_review?: boolean; affected?: string[]; cost_per_call?: Partial<Record<RoleSlot,number>>;
 }
 export interface LanguageReport {
+  ocr_counts?: Partial<Record<'primary_blocks' | 'v6_lines' | 'split_blocks' | 'sfx_kept' | 'supplement_kept' | 'recrops', number>>;
   hits?: TermHit[]; conflicts?: TermHit[]; proposal?: Script; revision?: number; uncertain?: string[];
   terms?: {src: string;dst: string;info: string}[]; characters?: Record<string,unknown>[];
 }
@@ -131,8 +132,14 @@ export interface Capabilities {
   unattended?: boolean;
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   precise_layout?: boolean;
-  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'vision_ocr', { status: string }>>;
+  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'hayai-int8' | 'hayai-fp32' | 'vision_ocr', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
+}
+
+export function hayaiLabel(caps?: Capabilities) {
+  if (caps?.stages['hayai-fp32']?.status === 'ready') return 'Hayai FP32';
+  if (caps?.stages['hayai-int8']?.status === 'ready') return 'Hayai INT8';
+  return 'Hayai';
 }
 
 export function availableFonts(caps?: Capabilities) {
@@ -172,19 +179,30 @@ export function pageState(page: Page, stale: boolean) {
 
 export function buildScript(page: Page, items: Item[]): Script {
   const prior = page.script?.items;
+  const locked = new Map(prior?.filter(item => item.locked).map(item => [item.item_id, item]));
   const sameOrder = prior?.length === items.length && prior.every((item, i) => item.item_id === items[i].item_id);
   return {
     ...(page.script ?? {
       page_id: page.id, source_sha256: page.source.content_hash,
       rules_digest: '0'.repeat(64), page_summary: '',
     }),
-    items: items.map((item, i) => ({ ...item, reading_order: sameOrder ? prior[i].reading_order : i + 1 })),
+    items: items.map((item, i) => {
+      const original = item.locked && locked.get(item.item_id);
+      // Older locked drafts can have a display-only mark inferred by the worker.
+      return { ...item, ...(original && { is_mark: original.is_mark }), reading_order: sameOrder ? prior[i].reading_order : i + 1 };
+    }),
   };
+}
+
+export function protectedItems(page: Page, marks: string[] = []) {
+  const inferred = new Set(marks);
+  return page.script?.items.filter(item => item.keep_original ||
+    (!item.mark_translated && (item.is_mark || inferred.has(item.item_id)))) ?? [];
 }
 
 export function draftScript(page: Page, items: Item[]) {
   return buildScript(page, items.map(item => {
-    if (item.is_mark && !item.mark_translated) return { ...item, target_text: item.locked ? item.target_text : item.source_text };
+    if (item.is_mark && !item.mark_translated) return { ...item, target_text: item.target_text.trim() ? item.target_text : item.source_text };
     return item.target_text.trim() ? item : { ...item, target_text: item.source_text, keep_original: true };
   }));
 }
