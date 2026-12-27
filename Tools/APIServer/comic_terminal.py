@@ -6,7 +6,9 @@ from pathlib import Path
 
 from rich.prompt import Confirm, IntPrompt, Prompt
 
-from ModuleFolders.Infrastructure.MangaModelCatalog import BUNDLES, DEFAULT_PRESET, HAYAI_MODELS
+from ModuleFolders.Infrastructure.MangaModelCatalog import (
+    BUNDLES, CHARSPOT, CHARSPOT_MODES, CHARSPOT_PRESETS, DEFAULT_PRESET, HAYAI_MODELS,
+)
 
 
 def _local_options(args, *, hayai=False):
@@ -20,6 +22,14 @@ def _local_options(args, *, hayai=False):
             choices=[model.precision for model in HAYAI_MODELS.values()], default="int8",
         )
         args.extend(["--hayai-precision", precision])
+        if preset in CHARSPOT_PRESETS:
+            mode = Prompt.ask(
+                "日文 CharSpot 交叉识别（需单独安装 charspot，off 关闭、auto 按需、all 全量）",
+                choices=list(CHARSPOT_MODES), default="off",
+            )
+            args.extend(["--charspot-mode", mode])
+            return mode
+    return "off"
 
 
 def _language_form():
@@ -132,7 +142,8 @@ def _language_form():
             "--max-calls",
             str(IntPrompt.ask("每卷调用上限", default=500)),
         ]
-    _local_options(args, hayai=ocr == "hayai")
+    if _local_options(args, hayai=ocr == "hayai") != "off":
+        args += ["--source", Prompt.ask("新工程原文语言（交叉识别须明确为日文）", default="auto")]
     return args
 
 
@@ -233,7 +244,7 @@ def interactive():
                 )
             name = Prompt.ask(
                 "组件或模型组合",
-                choices=[*BUNDLES, "cuda", "gpu", "dependencies", *HAYAI_MODELS, *WEIGHTS],
+                choices=[*BUNDLES, "cuda", "gpu", "dependencies", *HAYAI_MODELS, CHARSPOT, *WEIGHTS],
                 default=DEFAULT_PRESET,
             )
             operation = Prompt.ask(

@@ -21,7 +21,8 @@ import requests
 
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Infrastructure.MangaModelCatalog import (
-    BUNDLES, DEFAULT_PRESET, HAYAI_FP32, HAYAI_MODELS, MINIMUM_EXTENSION, model_environment,
+    BUNDLES, CHARSPOT, CHARSPOT_MODES, CHARSPOT_PRESETS, DEFAULT_PRESET, HAYAI_FP32,
+    HAYAI_MODELS, MINIMUM_EXTENSION, model_environment,
 )
 from ModuleFolders.Infrastructure.Update.GuiUpdateArchive import iter_member_paths
 from ModuleFolders.Service.TaskRuntime.activities import register_activity
@@ -43,6 +44,8 @@ _MAX_FONTS = 96 * 1024**2
 _MAX_PACKAGE = _MAX_CODE + _MAX_FONTS
 _ROOT = Path(__file__).resolve().parents[2]
 FP32_EXTENSION = "0.12.0"
+CHARSPOT_EXTENSION = "0.13.0"
+QUOTE_EXTENSION = "0.14.0"
 
 
 def _inspect(path: Path) -> str:
@@ -119,7 +122,34 @@ def verified_package(manager):
     return _verified_installation(manager)[0]
 
 
-def worker_package(manager, preset, device, hayai_precision):
+def _charspot_environment(home, version, env, mode, hayai_key):
+    from . import comic_hayai, comic_models
+
+    if mode not in CHARSPOT_MODES:
+        raise ValueError("Invalid CharSpot mode")
+    reason = ""
+    if mode != "off":
+        if env["AINIEE_MANGA_PRESET"] not in CHARSPOT_PRESETS:
+            reason = "preset"
+        elif not compatible(version, CHARSPOT_EXTENSION):
+            reason = "extension"
+        elif not comic_models.charspot_ready(home):
+            reason = "missing"
+        elif "hayai" not in env["AINIEE_MANGA_ENABLED_MODELS"].split(",") or not comic_hayai.present(home, hayai_key):
+            reason = "hayai"
+        elif not comic_models.charspot_ready(home, verify=True):
+            reason = "invalid"
+        else:
+            env["AINIEE_MANGA_ENABLED_MODELS"] += "," + CHARSPOT
+    effective = "off" if reason else mode
+    env["AINIEE_MANGA_CHARSPOT_MODE"] = effective
+    env["AINIEE_MANGA_CHARSPOT_FALLBACK"] = reason
+    env["AINIEE_MANGA_CHARSPOT_DIR"] = (
+        str(comic_models._directory(home, CHARSPOT).absolute()) if effective != "off" else ""
+    )
+
+
+def worker_package(manager, preset, device, hayai_precision, charspot_mode="off"):
     """Resolve the archive and the local reader together before importing any worker modules."""
     from . import comic_hayai
 
@@ -146,6 +176,8 @@ def worker_package(manager, preset, device, hayai_precision):
             env["AINIEE_MANGA_ENABLED_MODELS"] = ",".join(k for k in BUNDLES[preset] if k != "hayai")
     env["AINIEE_MANGA_HAYAI_HOME"] = str(comic_hayai.directory(manager.home, key))
     env["AINIEE_MANGA_HAYAI_PRECISION"] = HAYAI_MODELS[key].precision
+    env["AINIEE_MANGA_SUPPORTS_QUOTES"] = "1" if compatible(version, QUOTE_EXTENSION) else "0"
+    _charspot_environment(manager.home, version, env, charspot_mode, key)
     return path, env, reason
 
 
@@ -166,6 +198,9 @@ class MangaRuntime:
         self._hayai_precision = "int8"
         self._active_hayai = None
         self._hayai_fallback = ""
+        self._charspot_mode = self._active_charspot = "off"
+        self._charspot_fallback = ""
+        self._quotes_available = False
 
     @staticmethod
     def external():
@@ -201,6 +236,10 @@ class MangaRuntime:
                 return self._connection
             return "", ""
 
+    def quotes_available(self):
+        with self._lock:
+            return bool(not self.external() and self._running() and self._connection and self._quotes_available)
+
     def status(self):
         prefs = get_gui_update_service().preferences()
         with self._lock:
@@ -214,6 +253,10 @@ class MangaRuntime:
                 "hayai_fp32_minimum": FP32_EXTENSION,
                 "hayai_fallback": self._hayai_fallback if running else "",
                 "active_hayai": self._active_hayai if running else None,
+                "charspot": bool(installed and compatible(installed[1].get("version"), CHARSPOT_EXTENSION)),
+                "charspot_minimum": CHARSPOT_EXTENSION,
+                "charspot_mode": self._active_charspot if running else "off",
+                "charspot_fallback": self._charspot_fallback if running else "",
                 "build": installed[1]["sha256"][:12] if installed else "",
                 "external": self.external(), "running": running and bool(self._connection),
                 "preset": self._preset, "device": self._device,
@@ -337,13 +380,14 @@ class MangaRuntime:
             if not self.stop():
                 raise JobFailure("MANGA_BUSY", "请等待漫画扩展停止后重试。")
             self.start(translation=translation, preset=self._preset, device=self._device,
-                       hayai_precision=self._hayai_precision)
+                       hayai_precision=self._hayai_precision, charspot_mode=self._charspot_mode)
             self._profile = settings.profile
 
-    def start(self, *, translation=None, preset=DEFAULT_PRESET, device="auto", hayai_precision="int8"):
+    def start(self, *, translation=None, preset=DEFAULT_PRESET, device="auto", hayai_precision="int8",
+              charspot_mode="off"):
         with self._lock:
             self._ensure_idle()
-            path, models, reason = worker_package(self, preset, device, hayai_precision)
+            path, models, reason = worker_package(self, preset, device, hayai_precision, charspot_mode)
             token = secrets.token_urlsafe(40)
             env = {k: v for k, v in os.environ.items() if k.upper() in {
                 "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA",
@@ -376,6 +420,9 @@ class MangaRuntime:
                 active = startup.get("hayai_precision")
                 if active is not None and active != models["AINIEE_MANGA_HAYAI_PRECISION"]:
                     raise ValueError("Unexpected Hayai precision")
+                crosscheck = startup.get("charspot_mode", "off")
+                if crosscheck not in ("off", models["AINIEE_MANGA_CHARSPOT_MODE"]):
+                    raise ValueError("Unexpected CharSpot mode")
             except (TypeError, KeyError, ValueError, queue.Empty):
                 process.kill()
                 process.wait()
@@ -383,11 +430,18 @@ class MangaRuntime:
                 process.stdout.close()
                 raise JobFailure("MANGA_START", "扩展未能启动，请检查主程序依赖和工程目录权限。") from None
             self._process = process
+            self._quotes_available = (
+                models["AINIEE_MANGA_SUPPORTS_QUOTES"] == "1" and startup.get("japanese_quotes") is True
+            )
             self._preset, self._device = preset, device
             self._active_hayai = active
             if not active and not reason and hayai_precision == "fp32":
                 reason = "dependencies"
             self._hayai_precision, self._hayai_fallback = hayai_precision, reason
+            self._charspot_mode, self._active_charspot = charspot_mode, crosscheck
+            self._charspot_fallback = models["AINIEE_MANGA_CHARSPOT_FALLBACK"]
+            if crosscheck != models["AINIEE_MANGA_CHARSPOT_MODE"]:
+                self._charspot_fallback = "invalid" if active else "hayai"
             self._connection = token, str(port)
             self._routing = {role.lower(): {"url": env[f"AINIEE_MANGA_{role}_URL"],
                                             "model": env[f"AINIEE_MANGA_{role}_MODEL"]}

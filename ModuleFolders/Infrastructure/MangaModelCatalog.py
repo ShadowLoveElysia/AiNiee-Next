@@ -83,6 +83,22 @@ class Weight:
     download_url: str | None = None
 
 
+CHARSPOT = "charspot"
+CHARSPOT_VERSION = "v2-base"
+CHARSPOT_PRESETS = ("quality", "highres")
+CharSpotMode = Literal["off", "auto", "all"]
+CHARSPOT_MODES = get_args(CharSpotMode)
+CHARSPOT_FILES = tuple(
+    Weight("muscgab/manga-ocr-charspot-v2-base", "3f3bbaed5d98be333f4b61d39cc83edde42ad571",
+           name, size, digest, "apache-2.0")
+    for name, size, digest in (
+        ("model.onnx", 192947412, "08a3a99e3601c1ac424bb7c14e7f0b22b8a6afac6abdb5b92fde5c2caf2f10fd"),
+        ("config.json", 1271, "dd4d7c65a4754b3398d74b9ceec1668fa8e115dafffc2c21ece3937dbac699bc"),
+        ("vocab.json", 62244, "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5"),
+        ("LICENSE", 11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+        ("NOTICE.md", 2448, "84298e1399e4b382474e13ff3e96069f84b25dfe7077ba912372c496d2a3a4da"),
+    )
+)
 PPOCR_V6 = "ppocr-v6-det"
 WEIGHTS = {
     PPOCR_V6: Weight(
@@ -193,6 +209,12 @@ def manifest():
         "resources": {key: {"ram_gib": RESOURCES[key][0], "vram_gib": RESOURCES[key][1]} for key in get_args(Preset)},
         "cuda": CUDA_WHEELS,
         "models": {key: {**weight_metadata(weight), "url": weight_url(weight)} for key, weight in WEIGHTS.items()},
+        CHARSPOT: {
+            "revision": CHARSPOT_FILES[0].revision,
+            "license": CHARSPOT_FILES[0].license,
+            "version": CHARSPOT_VERSION,
+            "files": [{**weight_metadata(w), "url": weight_url(w)} for w in CHARSPOT_FILES],
+        },
     }
     for key, model in HAYAI_MODELS.items():
         catalog[key] = {

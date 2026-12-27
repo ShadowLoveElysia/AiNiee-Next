@@ -140,6 +140,7 @@ export function TraditionalPanel({ desk, api, active, managed, close, request, p
       {translate && !reviewed && <>
         <OCRField value={preferences} hayai={hayai} caps={desk.caps} remote={remote} disabled={desk.busy || installing}
           change={next => { savePreferences(next); setAllowImages(false); setVisualCheck(false); setConsent(''); desk.clearError(); }} />
+        {ocr === 'hayai' && stages?.charspot?.status === 'ready' && <p className="mg-note">{m('charspot.active')}</p>}
         {managed && localReady && !hayai && !cloud && preferences.preset !== 'light' && <div className="mg-row">
           {installing ? <>
             <progress value={install.job?.progress?.completed ?? 0} max={install.job?.progress?.total || 1} />

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Layers, Play, RefreshCw } from 'lucide-react';
 import type { ApiClient } from '../../api/client';
 import type { MangaPreferences, MangaPreset } from '../../appearance/preferences';
-import { ModelPicker } from './ModelPicker';
+import { ModelPicker, supportsCharSpot, type CharSpotStatus } from './ModelPicker';
 import { useJob } from '../../api/useJob';
 import { useResource } from '../../api/useResource';
 import { Feedback, QuietLoading } from '../../components/Feedback';
@@ -10,7 +10,7 @@ import { base, m, problem } from './api';
 
 export type Routing = Partial<Record<'vision' | 'edit', { url: string; model: string }>>;
 
-export interface Runtime {
+export interface Runtime extends CharSpotStatus {
   preset?: MangaPreset; device?: MangaPreferences['device'];
   channel: 'stable' | 'beta' | 'dev'; source: 'github' | 'cnb';
   compatible?: boolean; minimum_version?: string; build?: string;
@@ -45,6 +45,8 @@ export function useMangaRuntime(api: ApiClient, active: boolean, preferences: Ma
           : preferences.device === 'cuda' && data.hayai_fp32 === undefined ? 'auto' : preferences.device,
         ...(data.hayai_fp32 && preferences.preset !== 'light' && preferences.hayaiPrecision === 'fp32'
           && { hayai_precision: 'fp32' }),
+        ...(data.charspot && supportsCharSpot(preferences.preset) && preferences.charspotMode !== 'off'
+          && { charspot_mode: preferences.charspotMode }),
       }) };
     setFailure('');
     setPending(true);
@@ -96,6 +98,8 @@ export function MangaSetup({ runtime, readOnly, api, active, preferences, change
       {!readOnly && <ModelPicker api={api} active={active} value={preferences} change={change} />}
       {preferences.hayaiPrecision === 'fp32' && preferences.preset !== 'light' && data.installed && !data.hayai_fp32 &&
         <p className="mg-warning">{m('precision.extension')}</p>}
+      {preferences.charspotMode !== 'off' && supportsCharSpot(preferences.preset) && data.installed && !data.charspot &&
+        <p className="mg-warning">{m('charspot.extension')}</p>}
       {runtime.error && <Feedback message={runtime.error} />}
       {(install.busy || data.installing) && <div className="mg-row" role="status">
         {m('runtime.installing')}

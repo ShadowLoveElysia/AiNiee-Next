@@ -18,11 +18,18 @@ import { AboutSettings } from '../components/AboutSettings';
 import { MangaSettings } from './manga/MangaSettings';
 import { m } from './manga/api';
 
-export function Settings({ api, active = true, preferences, update, storageError }: {
+const quoteKey = 'japanese_text_quote_style_switch';
+
+export function Settings({ api, active = true, preferences, update, storageError, onQuoteStyleSaved }: {
   api: ApiClient; active?: boolean; preferences: Preferences; update: (value: Partial<Preferences>) => void; storageError: boolean;
+  onQuoteStyleSaved?(enabled: boolean): void;
 }) {
   const [invalid, setInvalid] = useState<Record<string, string>>({});
   const settings = useSettings(api, active, invalid);
+  const savedQuotes = settings.document?.values[quoteKey];
+  useEffect(() => {
+    if (typeof savedQuotes === 'boolean') onQuoteStyleSaved?.(savedQuotes);
+  }, [savedQuotes, onQuoteStyleSaved]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('appearance');
   const pageRef = useRef<HTMLDivElement>(null);
@@ -45,13 +52,14 @@ export function Settings({ api, active = true, preferences, update, storageError
   const showAppearance = search ? appearanceKeywords.includes(search) : category === 'appearance';
   const aboutKeywords = ['about', 'currentVersion', 'updateLevel', 'updateSource', 'source.cnb', 'source.github', 'check', 'automatic'].map((key) => t(`gui.updates.${key}`)).join(' ').toLowerCase();
   const showAbout = search ? aboutKeywords.includes(search) : category === 'about';
-  const showManga = search ? ['title', 'traditional.title', 'traditional.ocr', 'traditional.direction', 'maxCalls', 'models', 'defaultsHint', 'advanced', 'automation.repair', 'automation.repairHint']
-    .map(name => m(name)).join(' ').toLowerCase().concat(' manga highres hayai rapidocr ocr').includes(search) : category === 'manga';
+  const showManga = search ? ['title', 'traditional.title', 'traditional.ocr', 'traditional.direction', 'maxCalls', 'models', 'defaultsHint', 'advanced', 'automation.repair', 'automation.repairHint', 'lettering.quotes', 'lettering.quotesHint']
+    .map(name => m(name)).join(' ').toLowerCase().concat(' manga highres hayai rapidocr ocr charspot').includes(search) : category === 'manga';
+  const mangaQuote = showManga ? fields.find(field => field.key === quoteKey) : undefined;
   const matchingTool = tools.some(({ title }) => title.toLowerCase().includes(search));
-  const filtered = fields.filter((field) => search
+  const filtered = fields.filter((field) => field !== mangaQuote && (search
     ? `${settingLabel(field)} ${settingDescription(field)} ${field.key}`.toLowerCase().includes(search)
-    : category === field.category);
-  const showRegistered = !!search || categories.includes(category);
+    : category === field.category));
+  const showRegistered = search ? filtered.length > 0 || !mangaQuote : categories.includes(category);
   useLayoutEffect(() => {
     pageRef.current?.closest('.page-slot')?.scrollTo({ top: 0, behavior: 'instant' });
   }, [category]);
@@ -82,16 +90,16 @@ export function Settings({ api, active = true, preferences, update, storageError
     const unsupported = field.key === 'enable_remote_access';
     const quickToggle = field.key === 'pre_translation_data' ? fields.find((item) => item.key === 'pre_translation_switch')
       : field.key === 'post_translation_data' ? fields.find((item) => item.key === 'post_translation_switch') : undefined;
-    const description = [
+    const description = field === mangaQuote ? m('lettering.quotesHint') : [
       field.key === 'line_split_optimization_mode' && settings.values[field.key] === 'tail'
         ? translateSetting('setting_line_split_optimization_mode_tail_desc', settingDescription(field)) : settingDescription(field),
       quickToggle ? '' : unmet, unsupported ? t('gui.settings.remoteAccessInTui') : '',
     ].filter(Boolean).join(t('gui.settings.descriptionSeparator'));
-    return <div key={`${field.key}:${editorRevision}`} hidden={!filtered.includes(field)}>
+    return <div key={`${field.key}:${editorRevision}`} hidden={field !== mangaQuote && !filtered.includes(field)}>
       {quickToggle && <div className="rule-quick-toggle"><label htmlFor={`quick-${quickToggle.key}`}>{settingLabel(quickToggle)}</label>
         <input id={`quick-${quickToggle.key}`} type="checkbox" role="switch" checked={settings.values[quickToggle.key] === true}
           disabled={readOnly || settings.undoing} onChange={(event) => settings.setValue(quickToggle, event.target.checked)} /></div>}
-      <SchemaField field={field} label={settingLabel(field)} description={description}
+      <SchemaField field={field} label={field === mangaQuote ? m('lettering.quotes') : settingLabel(field)} description={description}
       value={settings.values[field.key] ?? field.default} issue={settings.issues[field.key]}
       disabled={readOnly || settings.undoing || unsupported || !!unmet || (isMediaSetting(field) && !settings.media) || (platformSettings.has(field.key) && !settings.platform)}
       onChange={(value) => settings.setValue(field, value)} onValidityChange={(issue) => validity(field.key, issue)} />
@@ -100,6 +108,18 @@ export function Settings({ api, active = true, preferences, update, storageError
         template={String(settings.values.ebook_name_template ?? field.default ?? '')} />}</div>;
   };
   const hasBatch = ['lines_limit', 'tokens_limit', 'tokens_limit_switch'].every((key) => fields.some((field) => field.key === key));
+  const saveStatus = <div className="settings-save-row" role="status" aria-live="polite">
+    {settings.saving && <LoaderCircle size={16} className="spin" />}
+    <span className="muted">{settings.undoing ? t('gui.settings.undoing') : settings.saving ? t('gui.settings.saving') : Object.values(invalid).some(Boolean) ? t('gui.settings.invalid') : settings.error || Object.keys(settings.issues).length ? t('gui.settings.unsaved') : dirty ? t('gui.settings.waitingSave') : settings.message || ''}</span>
+    {settings.message && !dirty && <Check size={16} aria-hidden="true" />}
+    {settings.undoCount > 0 && <button type="button" className="text-button" disabled={!settings.canUndo} onClick={() => void settings.undo()}><Undo2 size={15} />{t('gui.settings.undoLast')}<span className="muted">{t('gui.settings.undoCount', { count: settings.undoCount })}</span></button>}
+    {(dirty > 0 || Object.values(invalid).some(Boolean)) && <button className="text-button" disabled={settings.saving} onClick={() => { settings.discard(); setInvalid({}); setEditorRevision((value) => value + 1); }}>{t('gui.settings.discardChanges')}</button>}
+  </div>;
+  const discardPrompt = confirmDiscard && <div className="settings-discard-confirm" role="group" aria-label={t('gui.settings.confirmReload')}>
+    <span>{t('gui.settings.reloadDiscardWarning')}</span>
+    <button className="text-button" onClick={refresh}>{t('gui.settings.discardAndReload')}</button>
+    <button className="text-button" onClick={() => setConfirmDiscard(false)}>{t('gui.common.cancel')}</button>
+  </div>;
   const themes: { value: Theme; label: string; icon: typeof Sun }[] = [
     { value: 'system', label: t('gui.settings.systemTheme'), icon: Monitor },
     { value: 'light', label: t('gui.settings.lightTheme'), icon: Sun },
@@ -115,7 +135,7 @@ export function Settings({ api, active = true, preferences, update, storageError
       <div className="settings-nav-divider" />
       {categories.map((name) => categoryButton(name, settingCategory(name), fields.some((field) => field.category === name && (field.key in settings.changes || !!invalid[field.key]))))}
       <div className="settings-nav-divider" />
-      {categoryButton('manga', m('title'))}
+      {categoryButton('manga', m('title'), quoteKey in settings.changes)}
       {tools.map(({ id, title }) => categoryButton(id, title))}
       {categoryButton('about', t('gui.updates.about'))}
     </nav>
@@ -159,24 +179,14 @@ export function Settings({ api, active = true, preferences, update, storageError
         <button type="button" className="text-button" disabled={settingsLocked || !settings.document?.profile} onClick={() => setManageProfiles(true)}>{t('menu_profiles')}</button>
         <button className="text-button" disabled={settings.loading || settings.saving || settings.undoing} onClick={refresh}>{t('gui.settings.reload')}</button>
       </div></div>
-      {confirmDiscard && <div className="settings-discard-confirm" role="group" aria-label={t('gui.settings.confirmReload')}>
-        <span>{t('gui.settings.reloadDiscardWarning')}</span>
-        <button className="text-button" onClick={refresh}>{t('gui.settings.discardAndReload')}</button>
-        <button className="text-button" onClick={() => setConfirmDiscard(false)}>{t('gui.common.cancel')}</button>
-      </div>}
+      {showRegistered && discardPrompt}
       {settings.error && <Feedback message={settings.error} retry={!settings.conflict && dirty ? () => void settings.retrySave() : undefined} />}
       {settings.undoError && <Feedback message={settings.undoError} retry={!settings.conflict ? () => void settings.retryUndo() : undefined} />}
       {settings.mediaError && <Feedback message={t('gui.settings.mediaError', { error: settings.mediaError })} />}
       {settings.mode === 'monitor' && <p className="muted">{t('gui.settings.readOnly')}</p>}
       {!settings.schema && showSkeleton && <div className="settings-skeleton" aria-label={t('gui.settings.loading')} aria-busy="true"><span /><span /><span /></div>}
       {!!settings.schema && <>
-        <div className="settings-save-row" role="status" aria-live="polite">
-          {settings.saving && <LoaderCircle size={16} className="spin" />}
-          <span className="muted">{settings.undoing ? t('gui.settings.undoing') : settings.saving ? t('gui.settings.saving') : Object.values(invalid).some(Boolean) ? t('gui.settings.invalid') : settings.error || Object.keys(settings.issues).length ? t('gui.settings.unsaved') : dirty ? t('gui.settings.waitingSave') : settings.message || ''}</span>
-          {settings.message && !dirty && <Check size={16} aria-hidden="true" />}
-          {settings.undoCount > 0 && <button type="button" className="text-button" disabled={!settings.canUndo} onClick={() => void settings.undo()}><Undo2 size={15} />{t('gui.settings.undoLast')}<span className="muted">{t('gui.settings.undoCount', { count: settings.undoCount })}</span></button>}
-          {(dirty > 0 || Object.values(invalid).some(Boolean)) && <button className="text-button" disabled={settings.saving} onClick={() => { settings.discard(); setInvalid({}); setEditorRevision((value) => value + 1); }}>{t('gui.settings.discardChanges')}</button>}
-        </div>
+        {showRegistered && saveStatus}
         {filtered.length === 0 && !showAppearance && !matchingTool && !showAbout && !showManga && <p className="settings-no-results muted">{t('gui.settings.noResults')}</p>}
         {categories.map((name) => <section className="settings-category" key={name} aria-label={settingCategory(name)} hidden={!filtered.some((field) => field.category === name)}>
           {search && <h3>{settingCategory(name)}</h3>}
@@ -192,7 +202,7 @@ export function Settings({ api, active = true, preferences, update, storageError
             <BatchSettings key={`batch:${editorRevision}`} fields={fields} values={settings.values} disabled={readOnly || settings.undoing}
               issues={settings.issues} invalid={invalid} onChange={settings.setValue} onValidityChange={validity} />
           </div>}
-          {fields.filter((field) => field.category === name && !isAdvancedSetting(field) && !(hasBatch && batchKeys.has(field.key))).map(renderField)}
+          {fields.filter((field) => field !== mangaQuote && field.category === name && !isAdvancedSetting(field) && !(hasBatch && batchKeys.has(field.key))).map(renderField)}
           {fields.some((field) => field.category === name && isAdvancedSetting(field)) && <div className="advanced-settings"
             hidden={!filtered.some((field) => field.category === name && isAdvancedSetting(field))}>
             <button type="button" className="advanced-settings-toggle" aria-expanded={!!search || !!advancedOpen[name]}
@@ -208,8 +218,13 @@ export function Settings({ api, active = true, preferences, update, storageError
     </section>
     </div>
     {!showRegistered && settings.error && <Feedback message={settings.error} retry={settings.conflict ? refresh : () => void settings.retrySave()} />}
+    {!showRegistered && showManga && settings.undoError && <Feedback message={settings.undoError} retry={settings.conflict ? refresh : () => void settings.retryUndo()} />}
     {showManga && <>
       <MangaSettings api={api} active={active} searching={!!search} disabled={settings.mode !== 'full'} value={preferences.manga}
+        quoteSetting={mangaQuote && <>{renderField(mangaQuote)}{!showRegistered && <>
+          {discardPrompt}
+          {(dirty > 0 || settings.saving || settings.undoCount > 0 || settings.message) && saveStatus}
+        </>}</>}
         change={manga => update({ manga })} />
       {storageError && !showAppearance && <Feedback message={t('gui.settings.storageFailed')} />}
     </>}

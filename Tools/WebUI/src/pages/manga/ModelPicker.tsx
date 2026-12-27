@@ -11,7 +11,12 @@ import { base, m } from './api';
 
 interface ModelFile { name: string; size: number; sha256: string; url: string }
 type Operation = 'install' | 'verify' | 'repair' | 'remove';
-interface Catalog {
+export interface CharSpotStatus {
+  charspot?: boolean; charspot_minimum?: string; charspot_mode?: MangaPreferences['charspotMode'];
+  charspot_fallback?: 'preset' | 'extension' | 'missing' | 'invalid' | 'hayai' | '';
+}
+export const supportsCharSpot = (preset: MangaPreset) => preset === 'quality' || preset === 'highres';
+interface Catalog extends CharSpotStatus {
   dependencies?: Record<string, boolean>; running?: boolean; full_gpu?: boolean; managed_dependencies?: boolean;
   models: { name: string; display_name?: string; size: number; installed: boolean; present?: boolean; files?: ModelFile[]; license?: string }[];
   bundles: Record<string, string[]>;
@@ -73,6 +78,8 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
   const progress = install.job?.progress;
   const resource = data?.resources?.[value.preset];
   const fp32 = data?.models.find(model => model.name === 'hayai-fp32');
+  const charspot = data?.models.find(model => model.name === 'charspot');
+  const offerCrossCheck = charspot && !data?.external && supportsCharSpot(value.preset);
   const present = deps ? data?.managed_dependencies : !!individual && items.some(item => item.present);
   const offline = source === 'offline';
   const label = deps || gpu ? m('manage.' + name) : individual ? items[0]?.display_name ?? name : m('models.' + name);
@@ -111,7 +118,23 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
             <option value="fp32" disabled={!data.hayai_fp32}>FP32 · {mb(fp32.size)} MB{!fp32.installed && ' · ' + m('runtime.missing')}</option>
           </select>
         </label>}
+        {offerCrossCheck && <label>{m('charspot.title')}
+          <select value={value.charspotMode} disabled={install.busy}
+            onChange={e => change({ ...value, charspotMode: e.target.value as MangaPreferences['charspotMode'] })}>
+            <option value="off">{m('charspot.off')}</option>
+            <option value="auto" disabled={!data.charspot}>{m('charspot.auto')}</option>
+            <option value="all" disabled={!data.charspot}>{m('charspot.all')}</option>
+          </select>
+        </label>}
       </div>
+      {offerCrossCheck && <p className="mg-note">
+        {m(data.charspot ? 'charspot.hint' : 'charspot.requires', { version: data.charspot_minimum ?? '' })}
+        {' · '}{mb(charspot.size)} MB{charspot.installed && ' ✓'}
+      </p>}
+      {offerCrossCheck && value.charspotMode !== 'off' && !charspot.installed &&
+        <p className="mg-warning">{m('charspot.missing')}
+          <button className="mg-tool" type="button" disabled={install.busy} onClick={() => choose(charspot.name)}>{m('charspot.select')}</button>
+        </p>}
       {fp32 && !data.external && value.preset !== 'light' && <>
         {!data.hayai_fp32 && <p className="mg-note">{m('precision.requires', { version: data.hayai_fp32_minimum ?? '' })}</p>}
         {value.hayaiPrecision === 'fp32' && !fp32.installed && <p className="mg-warning">{m('precision.missing')}
@@ -123,7 +146,8 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
       <p className="mg-note">{m('restartHint')}</p>
       {data.active_preset && <p className="mg-note">{m('activePreset')} · {m('models.' + data.active_preset)}
         {' · '}{data.active_device === 'cpu' || data.active_preset === 'light' ? 'CPU' : data.active_device === 'cuda' ? 'CUDA' : t('gui.common.automatic')}
-        {data.active_hayai && ' · Hayai ' + data.active_hayai.toUpperCase()}</p>}
+        {data.active_hayai && ' · Hayai ' + data.active_hayai.toUpperCase()}
+        {data.charspot_mode && data.charspot_mode !== 'off' && ' · CharSpot CPU · ' + m('charspot.' + data.charspot_mode)}</p>}
       {data.resources && <HardwareGuide api={api} active={active && open} data={data} />}
       <label>{m('downloadTarget')}
         <select value={individual} disabled={install.busy} onChange={e => choose(e.target.value)}>
@@ -136,6 +160,7 @@ export function ModelPicker({ api, active, refresh, value, change, expanded = fa
       {deps && <p className="mg-note">{Object.entries(data.dependencies ?? {}).map(([k, v]) => k + (v ? ' ✓' : ' ×')).join(' · ')}</p>}
       {gpu && <p className="mg-note">{m('manage.gpuHint')}{data.full_gpu && ' ✓'}</p>}
       {items.some(item => item.license === 'check-upstream') && <p className="mg-note">{m('precision.license')}</p>}
+      {individual === 'charspot' && <p className="mg-note">{m('charspot.license')}</p>}
       {supported && !data.external && <label>{m('runtime.source')}
         <select disabled={install.busy} value={source} onChange={e => setSource(e.target.value as typeof source)}>
           <option value="mirror">{m('manage.mirror')}</option>

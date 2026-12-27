@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ApiClient } from '../../api/client';
 import { defaultManga, type MangaPreferences } from '../../appearance/preferences';
 import { t } from '../../i18n';
@@ -92,8 +93,8 @@ export function RunLimits({ options, suggested }: { options: RunPreferences; sug
   </details>;
 }
 
-export function MangaSettings({ api, active, value = defaultManga, change, disabled, searching }: Omit<Fields, 'value'> & {
-  api: ApiClient; active: boolean; value?: MangaPreferences; searching?: boolean;
+export function MangaSettings({ api, active, value = defaultManga, change, disabled, searching, quoteSetting }: Omit<Fields, 'value'> & {
+  api: ApiClient; active: boolean; value?: MangaPreferences; searching?: boolean; quoteSetting?: ReactNode;
 }) {
   const fields = { value, change, disabled };
   return <section className="panel settings-panel mg-preferences" aria-label={m('title')}>
@@ -103,6 +104,7 @@ export function MangaSettings({ api, active, value = defaultManga, change, disab
     <div className="setting-row"><DirectionField {...fields} /></div>
     <div className="setting-row"><LetteringFields {...fields} /></div>
     <p className="muted">{m('lettering.hint')}</p>
+    {quoteSetting}
     <div className="setting-row"><LimitField {...fields} /></div>
     <details className="advanced-settings mg-advanced" open={searching || undefined}>
       <summary>{m('advanced')}</summary>

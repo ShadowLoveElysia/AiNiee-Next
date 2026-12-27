@@ -80,6 +80,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
   const apiNavigationGuard = useRef<NavigationGuard | undefined>(undefined);
   const registerApiNavigationGuard = useCallback((guard?: NavigationGuard) => { apiNavigationGuard.current = guard; }, []);
   const [preferences, setPreferences] = useState(() => readPreferences(platform.preferences));
+  const [savedQuoteStyle, setSavedQuoteStyle] = useState<boolean>();
   const [storageError, setStorageError] = useState(false);
   const [languageError, setLanguageError] = useState(false);
   const [translation, setTranslation] = useState<Draft>({ taskType: 'translate', profile: '', source: 'auto', target: '', customSource: '', customTarget: '', outputPath: '' });
@@ -134,7 +135,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         translate: <Workspace api={api} kind="translate" active={page === 'translate'} draft={translation} onDraft={setTranslation} />,
         polish: <Workspace api={api} kind="polish" active={page === 'polish'} draft={polishing} onDraft={setPolishing} />,
         live: <LiveTranslation api={api} active={page === 'live'} />,
-        manga: <MangaDesk api={api} active={page === 'manga'} preferences={preferences.manga}
+        manga: <MangaDesk api={api} active={page === 'manga'} preferences={preferences.manga} savedQuoteStyle={savedQuoteStyle}
           savePreferences={manga => update({ manga })} storageError={storageError} />,
         glossary: <Glossary api={api} active={page === 'glossary'} animations={preferences.uiAnimations} />,
         prompts: <Prompts api={api} active={page === 'prompts'} />,
@@ -142,7 +143,7 @@ export function App({ platform = browserPlatform }: { platform?: PlatformAdapter
         tasks: <Tasks api={api} active={page === 'tasks'} editFileUrl={(task) => `#/proofread?task_id=${encodeURIComponent(task.taskId)}`} />,
         automation: <Automation api={api} active={page === 'automation'} />,
         'api-settings': <ApiSettings api={api} active={page === 'api-settings'} registerNavigationGuard={registerApiNavigationGuard} />,
-        settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} />,
+        settings: <Settings api={api} active={page === 'settings'} preferences={preferences} update={update} storageError={storageError} onQuoteStyleSaved={setSavedQuoteStyle} />,
     } }</NavigationLayout>
   </div></Notifications></DiagnosticBoundary></DiagnosticHost></UpdateProvider></ApiContext.Provider>;
 }

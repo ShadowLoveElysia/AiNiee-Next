@@ -66,6 +66,39 @@ def active_hayai():
     return hayai.selection().precision if hasattr(hayai, "selection") else "int8"
 
 
+def active_charspot(precision):
+    if not precision or os.environ.get("AINIEE_MANGA_CHARSPOT_MODE", "off") == "off":
+        return "off"
+    try:
+        from ainiee_manga import charspot
+
+        if charspot.available():
+            return charspot.mode()
+    except (ImportError, OSError, ValueError, AttributeError):
+        # An optional reader that cannot load must not block primary OCR.
+        os.environ["AINIEE_MANGA_CHARSPOT_MODE"] = "off"
+    return "off"
+
+
+def configure_quotes():
+    """Bind the host's text writer before the worker starts serving requests."""
+    if os.environ.get("AINIEE_MANGA_SUPPORTS_QUOTES") != "1":
+        return False
+    from ainiee_manga import chinese
+
+    configure = getattr(chinese, "configure_quotes", None)
+    if not callable(configure):
+        return False
+    # The isolated interpreter omits the host package. Never import code from the project's data folder.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    try:
+        from ModuleFolders.Domain.FileOutputer.JapaneseQuoteNormalizer import normalize_japanese_quotes
+    finally:
+        sys.path.pop(0)
+    configure(normalize_japanese_quotes)
+    return True
+
+
 @contextmanager
 def unpack_worker(archive, data, device="auto", *, hayai_home=None):
     if hayai_home is None:
@@ -118,6 +151,7 @@ def main():
         sys.path.insert(0, directory)
         from ainiee_manga import __version__, providers
 
+        quotes = configure_quotes()
         model = os.environ.get("AINIEE_MANGA_VISION_MODEL")
         if model:
             _configure_provider(providers, __version__)
@@ -139,8 +173,10 @@ def main():
                 if not service.is_alive():
                     return 1
                 sleep(0.04)
+            precision = active_hayai()
             print(json.dumps({"port": channel.getsockname()[1], "ready": bool(model),
-                              "hayai_precision": active_hayai(), "version": __version__}), flush=True)
+                              "hayai_precision": precision, "charspot_mode": active_charspot(precision),
+                              "japanese_quotes": quotes, "version": __version__}), flush=True)
             # Closing the control pipe also shuts down a worker whose parent has crashed.
             _wait_for_parent()
             server.should_exit = True

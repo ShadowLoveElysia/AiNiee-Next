@@ -375,6 +375,8 @@
   "gui.manga.lettering.original": "保留原標點",
   "gui.manga.lettering.compact": "精簡標點，直排依中文停頓分欄",
   "gui.manga.lettering.hint": "內附字型由 Cyano Hao、Adobe、LXGW、Nozomi Seto 與 Klee 專案作者提供，採用 SIL OFL 1.1 授權。",
+  "gui.manga.lettering.quotes": "嵌字使用日式引號",
+  "gui.manga.lettering.quotesHint": "與小說及電子書共用開關。日文譯成簡中或繁中時，本機嵌字將雙引號換成「」，單引號換成『』。已排版的頁面須重新排版，譯稿維持原樣。需要漫畫擴充功能 0.14.0 或更新版本。",
   "gui.manga.traditional.auto": "自動（依文字框與譯文判斷）",
   "gui.manga.traditional.horizontal": "橫排",
   "gui.manga.traditional.vertical": "直排（由右至左）",

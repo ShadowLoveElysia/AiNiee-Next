@@ -108,6 +108,10 @@ export function LanguageResults({api,desk,volume,page,rules,volumeIndex,locate,p
             added: row.ocr_counts.supplement_kept ?? 0, sfx: row.ocr_counts.sfx_kept ?? 0,
             retries: row.ocr_counts.recrops ?? 0,
           })}</small>}
+          {!!row.ocr_counts?.charspot_reads && <small>{m('charspot.counts', {
+            reads: row.ocr_counts.charspot_reads, conflicts: row.ocr_counts.charspot_conflicts ?? 0,
+            empty: row.ocr_counts.charspot_empty ?? 0,
+          })}</small>}
           {!!row.hits?.length && <details><summary>{m('lang.terms')}</summary>
             {row.hits.map((hit,n)=><button className="mg-tool" key={n} onClick={()=>locate(p,hit.item_id)}>{hit.src} → {hit.dst} · {hit.info}</button>)}
           </details>}

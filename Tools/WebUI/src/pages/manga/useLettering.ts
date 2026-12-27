@@ -3,12 +3,12 @@ import { problem, type Item, type Layers, type LetteringOptions, type Page, type
 import type { Desk } from './useManga';
 
 interface Rendered {
-  stamp: string; geometry: string; lines: Map<string, string>; layers: Layers;
+  stamp: string; geometry: string; style: string; lines: Map<string, string>; layers: Layers;
 }
 
 // A cached patch only belongs to the same source, regions and keep-original choices.
 export function useLettering(enabled: boolean, worker: Desk['worker'], project: Project | undefined,
-  page: Page | undefined, items: Item[], autoRepair?: boolean, lettering?: LetteringOptions) {
+  page: Page | undefined, items: Item[], autoRepair?: boolean, lettering?: LetteringOptions, savedQuoteStyle?: boolean) {
   const [render, setRender] = useState<Rendered>();
   const [failure, setFailure] = useState<{ stamp: string; text: string }>();
   const cache = useRef<Rendered | undefined>(undefined);
@@ -16,7 +16,9 @@ export function useLettering(enabled: boolean, worker: Desk['worker'], project: 
   const geometry = active ? JSON.stringify([page.id, page.revision, autoRepair, items.map(it =>
     [it.item_id, it.approx_bbox, it.keep_original, it.is_mark, it.mark_translated, !!it.target_text.trim(),
       autoRepair && it.locked, autoRepair && !!it.layout])]) : '';
-  const stamp = active ? JSON.stringify([geometry, items, lettering]) : '';
+  // The host applies the profile's quote style to ink only. The cleaned background remains reusable.
+  const style = JSON.stringify([lettering, savedQuoteStyle, project?.source_language, project?.target_language]);
+  const stamp = active ? JSON.stringify([geometry, items, style]) : '';
   const valid = items.every(({ source_text, approx_bbox: [x,y,r,b] }) => source_text.trim() && x < r && y < b);
   useEffect(() => {
     if (!stamp || !valid || !page || !project) return;
@@ -28,7 +30,7 @@ export function useLettering(enabled: boolean, worker: Desk['worker'], project: 
         if (ctrl.signal.aborted) return;
         if (prior?.paper_key === layers.paper_key) layers.patches = prior.patches;
         const lines = new Map(items.map(it => [it.item_id, JSON.stringify(it)]));
-        cache.current = { stamp, geometry, layers, lines };
+        cache.current = { stamp, geometry, style, layers, lines };
         setRender(cache.current);
         setFailure(undefined);
       } catch (e) {
@@ -47,7 +49,7 @@ export function useLettering(enabled: boolean, worker: Desk['worker'], project: 
   return {
     pending: valid && !fresh && !error, error,
     patches: paper?.patches ?? [],
-    letters: paper?.letters.filter(it => fresh || unchanged.has(it.id)) ?? [],
+    letters: paper?.letters.filter(it => fresh || (render?.style === style && unchanged.has(it.id))) ?? [],
   };
 }
 

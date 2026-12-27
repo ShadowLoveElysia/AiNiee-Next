@@ -13,6 +13,15 @@ from ModuleFolders.Service.TaskRuntime.jobs import JobFailure
 _ROUTES = {"vision": "/chat/completions", "edit": "/images/edits"}
 
 
+def japanese_quotes(config=None):
+    from ModuleFolders.Infrastructure.TaskConfig.ConfigRegistry import get_default_value
+
+    key = "japanese_text_quote_style_switch"
+    if config is None:
+        config = profiles.load_effective_config(create_missing=False)
+    return config.get(key, get_default_value(key)) is True
+
+
 class VisionSetup(BaseModel):
     model_config = ConfigDict(extra="forbid")
     vision_url: str = Field(min_length=1, max_length=1024)
@@ -89,6 +98,7 @@ class ImageSettings:
             config = profiles.load_effective_config(create_missing=False)
             self.revision = profiles.config_revision(config)
         self.profile = config["active_profile"]
+        self.japanese_quotes = japanese_quotes(config)
         saved = config.get("comic_translation")
         self.saved = saved if isinstance(saved, dict) else {}
         # Earlier profiles stored a single shared origin.

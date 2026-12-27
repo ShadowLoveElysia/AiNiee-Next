@@ -70,8 +70,9 @@ function JobBar({ desk, job, volume, disabled, act }: { desk: Desk; job?: JobDet
 type Draft = { page: Page; items: Item[]; submitted?: string };
 type Filter = 'all' | 'issues' | 'pending' | 'done';
 
-export function MangaDesk({ api, active, preferences = defaultManga, savePreferences, storageError }: {
+export function MangaDesk({ api, active, preferences = defaultManga, savePreferences, storageError, savedQuoteStyle }: {
   api: ApiClient; active: boolean; preferences?: MangaPreferences; savePreferences(value: MangaPreferences): void; storageError: boolean;
+  savedQuoteStyle?: boolean;
 }) {
   const runtime = useMangaRuntime(api, active, preferences);
   const desk = useManga(api, active && runtime.connected);
@@ -243,7 +244,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
   const hiddenOldMark = protectedText?.some(it => (!candidate?.ink?.length && !it.is_mark && marks.includes(it.item_id)) ||
     candidate?.ink?.some(ink => ink.item_id === it.item_id));
   const live = useLettering(!!(active && layered && !choosing && !outdated && !conflict && (!candidateId || candidate || dirty) &&
-    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items, autoRepair, lettering);
+    (dirty || (proofing && !!page?.script) || !candidate || candidate.status === 'stale' || hiddenOldMark)), worker, project, page, items, autoRepair, lettering, savedQuoteStyle);
   const activeCandidate = live || hiddenOldMark ? undefined : candidate;
   const showEditor = !request && proofing && (traditional || !!page?.script || dirty);
   const precise = !!(interactive && caps?.precise_layout && caps.can_edit_layout && current && !current.is_mark);
@@ -366,6 +367,8 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
     </header>
     {managed && runtime.data?.hayai_fallback && <p role="status" className="mg-warning">
       {m('precision.' + runtime.data.hayai_fallback)}</p>}
+    {managed && runtime.data?.charspot_fallback && <p role="status" className="mg-warning">
+      {m('charspot.' + runtime.data.charspot_fallback)}</p>}
     {importer.picker}
     {region && <RegionDialog volumeIndex={options.volumeIndex} api={api} active={active} desk={desk} selection={region} close={close}
       managed={managed} preferRapid={preferences.ocr === 'rapidocr'} apply={applyRegion} />}
@@ -477,7 +480,7 @@ export function MangaDesk({ api, active, preferences = defaultManga, savePrefere
               <p className="mg-warning" role="alert">{issues.map(code => mangaMessage(code)).join(' / ')}</p>
             </div>}
             {live && !detail?.options?.region_id && issues.filter(code =>
-              ['outcome_unknown_skipped', 'uncertain_ocr', 'ocr_supplement_failed', 'ocr_review_limit'].includes(code))
+              ['outcome_unknown_skipped', 'uncertain_ocr', 'ocr_supplement_failed', 'ocr_review_limit', 'ocr_charspot_failed'].includes(code))
               .map(code => <p className="mg-warning" key={code}>{mangaMessage(code)}</p>)}
             {(!live && (outdated || report || issues?.length)) ? <div className="mg-verdict">
               {outdated && <p className="mg-warning">{m(page.language_stale ? 'languageStale' : 'outdatedHint')}</p>}

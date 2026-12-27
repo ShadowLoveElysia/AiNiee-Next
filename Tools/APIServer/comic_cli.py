@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Event
 from ModuleFolders.Infrastructure.MangaModelCatalog import (
     BUNDLES,
+    CHARSPOT_MODES,
     DEFAULT_PRESET,
     HAYAI_MODELS,
 )
@@ -20,7 +21,7 @@ from . import comic_language_cli as language_cli
 from ModuleFolders.Infrastructure.TaskConfig.ConfigProfileService import (
     ConfigConflictError,
 )
-from .comic_worker import active_hayai, unpack_worker
+from .comic_worker import active_charspot, active_hayai, configure_quotes, unpack_worker
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -117,6 +118,10 @@ def parser():
             )
             p.add_argument("--preset", choices=tuple(BUNDLES), default=DEFAULT_PRESET)
             p.add_argument(
+                "--charspot-mode", choices=CHARSPOT_MODES, default="off",
+                help="在 quality 或 highres 预设下用 CharSpot CPU 交叉识别日文 Hayai 裁片，off 关闭、auto 按需、all 全量。",
+            )
+            p.add_argument(
                 "--allow-cloud",
                 action="store_true",
                 help="authorize sending text to the active API",
@@ -143,8 +148,8 @@ def parser():
 
 
 @contextmanager
-def _extension(device, preset=DEFAULT_PRESET, hayai_precision="int8"):
-    path, env, reason = worker_package(runtime, preset, device, hayai_precision)
+def _extension(device, preset=DEFAULT_PRESET, hayai_precision="int8", charspot_mode="off"):
+    path, env, reason = worker_package(runtime, preset, device, hayai_precision, charspot_mode)
     if reason:
         notice = {
             "light": "轻量预设不启用 Hayai。",
@@ -162,9 +167,25 @@ def _extension(device, preset=DEFAULT_PRESET, hayai_precision="int8"):
                            hayai_home=env["AINIEE_MANGA_HAYAI_HOME"]) as directory:
             sys.path.insert(0, directory)
             try:
+                if not configure_quotes():
+                    os.environ["AINIEE_MANGA_SUPPORTS_QUOTES"] = "0"
+                precision = active_hayai() if hayai_precision == "fp32" or charspot_mode != "off" else None
                 if hayai_precision == "fp32":
-                    precision = active_hayai()
                     print(f"Hayai · {precision.upper() if precision else '不可用，请检查模型和基础依赖'}", file=sys.stderr)
+                if charspot_mode != "off":
+                    mode = active_charspot(precision)
+                    if mode == "off":
+                        fallback = env["AINIEE_MANGA_CHARSPOT_FALLBACK"] or ("invalid" if precision else "hayai")
+                        message = {
+                            "preset": "仅适用于 quality 或 highres 预设",
+                            "extension": "当前扩展不支持交叉识别",
+                            "missing": "请安装完整的 charspot 组件",
+                            "invalid": "请检查组件校验和及依赖",
+                            "hayai": "请安装或修复 Hayai 及其依赖",
+                        }[fallback]
+                        print(f"CharSpot 未启用，{message}。", file=sys.stderr)
+                    else:
+                        print(f"CharSpot · CPU · {mode}（仅日文 Hayai）", file=sys.stderr)
                 yield
             finally:
                 sys.path.remove(directory)
@@ -404,6 +425,11 @@ def _options(args, project, previous):
     else:
         cmd.append("--local-only")
     parsed = _parser().parse_args(cmd)
+    if (not previous and args.engine == "traditional" and args.stage in {"run", "render", "bilingual"}
+            and os.environ.get("AINIEE_MANGA_SUPPORTS_QUOTES") == "1"):
+        from .comic_settings import japanese_quotes
+
+        parsed.japanese_quotes = japanese_quotes()
     parsed.local_model = getattr(args, "local_model", None)
     parsed.language = plan
     parsed.host_root = ROOT
@@ -735,6 +761,7 @@ def main(argv):
             _extension(
                 getattr(args, "device", "auto"), getattr(args, "preset", DEFAULT_PRESET),
                 getattr(args, "hayai_precision", "int8"),
+                getattr(args, "charspot_mode", "off"),
             ),
         ):
             from ainiee_manga.errors import DomainError

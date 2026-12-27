@@ -375,6 +375,8 @@
   "gui.manga.lettering.original": "Conservar la puntuación",
   "gui.manga.lettering.compact": "Puntuación reducida y saltos por frase en chino vertical",
   "gui.manga.lettering.hint": "Las fuentes incluidas de Cyano Hao, Adobe, LXGW, Nozomi Seto y los autores del proyecto Klee se distribuyen bajo la licencia SIL OFL 1.1.",
+  "gui.manga.lettering.quotes": "Usar comillas japonesas en la rotulación",
+  "gui.manga.lettering.quotesHint": "Opción compartida con novelas y libros electrónicos. Al traducir del japonés al chino simplificado o tradicional, la rotulación local usa 「」 para las comillas dobles y 『』 para las simples. Vuelve a maquetar las páginas existentes para aplicar el cambio. Se conserva el texto traducido. Requiere la extensión de manga 0.14.0 o posterior.",
   "gui.manga.traditional.auto": "Automática según el marco y el texto",
   "gui.manga.traditional.horizontal": "Horizontal",
   "gui.manga.traditional.vertical": "Vertical, de derecha a izquierda",

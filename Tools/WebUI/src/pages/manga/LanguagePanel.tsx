@@ -159,6 +159,8 @@ function LanguageForm({ api, desk, volume, page, options, active, selected, loca
           {(cloud?['rapidocr','hayai','cloud_ocr','vision']:['rapidocr','hayai']).map(id=><option key={id} value={id} disabled={id === 'hayai' && localOCR !== 'hayai'}>
             {id === 'hayai' ? hayaiLabel(desk.caps) : m('traditional.'+id)}</option>)}</select></label>}
         {missingHayai && <p className="mg-warning">{m('error.HAYAI_MISSING')}</p>}
+        {!imageEdit && mode === 'hayai' && desk.caps?.stages.charspot?.status === 'ready' &&
+          <p className="mg-note">{m('charspot.active')}</p>}
         {canFallback && <label className="mg-consent"><input type="checkbox" checked={!!ocr_fallback}
           onChange={e=>update({...plan,ocr_fallback:e.target.checked})}/>{m('lang.ocrFallback')}</label>}
         {(images || fallback) && preset('ocr')}

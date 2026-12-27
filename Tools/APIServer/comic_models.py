@@ -15,7 +15,8 @@ from ModuleFolders.Infrastructure.DownloadProgress import DownloadProgress
 from ModuleFolders.Media.modelscope_download import verified
 from ModuleFolders.Service.TaskRuntime.jobs import CancelledJob, CommittedResult, JobFailure
 from ModuleFolders.Infrastructure.MangaModelCatalog import (
-    BUNDLES, DEFAULT_PRESET, HAYAI_MODELS, WEIGHTS, _PYPI, manifest, weight_metadata, weight_url,
+    BUNDLES, CHARSPOT, CHARSPOT_FILES, CHARSPOT_VERSION, DEFAULT_PRESET, HAYAI_MODELS, WEIGHTS,
+    _PYPI, manifest, weight_metadata, weight_url,
 )
 from . import comic_environment as environment, comic_hayai
 
@@ -51,6 +52,11 @@ def inventory(home):
                 license=catalog[key]["license"], precision=model.precision, version=model.version,
             )
         )
+    models.append(dict(
+        name=CHARSPOT, display_name=f"CharSpot {CHARSPOT_VERSION}", files=catalog[CHARSPOT]["files"],
+        version=CHARSPOT_VERSION, license=catalog[CHARSPOT]["license"],
+        size=sum(w.size for w in CHARSPOT_FILES), installed=charspot_ready(home),
+    ))
     from .comic_cuda import compatible, CUDA_WHEELS
 
     if compatible():
@@ -173,6 +179,8 @@ def _directory(home, key):
         return home / "models" / key / WEIGHTS[key].sha256
     if key in HAYAI_MODELS:
         return comic_hayai.directory(home, key)
+    if key == CHARSPOT:
+        return home / "models" / CHARSPOT / CHARSPOT_VERSION
     if key in ("cuda", "gpu"):
         return home / "runtimes/cuda-1.21.0"
     if key == "dependencies":
@@ -192,11 +200,11 @@ def _remove(home, key):
         shutil.rmtree(folder)
 
 
-def _probe(home, path, cancel):
+def _probe(home, path, cancel, *, side=640):
     code = """
 import sys
 sys.path.insert(0,sys.argv[1])
-def verify(path):
+def verify(path, side):
     import numpy as np
     import onnxruntime as ort
 
@@ -205,16 +213,74 @@ def verify(path):
     session = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
     inputs = {}
     for tensor in session.get_inputs():
-        dims = [n if isinstance(n, int) else d for n, d in zip(tensor.shape, [1, 3, 640, 640], strict=True)]
+        dims = [n if isinstance(n, int) else d for n, d in zip(tensor.shape, [1, 3, side, side], strict=True)]
         inputs[tensor.name] = np.zeros(dims, dtype=np.float32)
     if not all(np.isfinite(x).all() for x in session.run(None, inputs)):
         raise ValueError("Model inference returned invalid values")
 
 
-verify(sys.argv[2])
+verify(sys.argv[2], int(sys.argv[3]))
 """
-    environment.run([sys.executable,"-I","-B","-c",code,str(environment.site(home)),str(path)], cancel,
+    environment.run([sys.executable,"-I","-B","-c",code,str(environment.site(home)),str(path),str(side)], cancel,
                     "ONNX 模型自检失败，请检查模型及基础依赖。")
+
+
+def charspot_ready(home, *, folder=None, verify=False, cancel=None):
+    """Use metadata for inventory and verify every digest before activation or startup."""
+    folder = folder or _directory(home, CHARSPOT)
+    try:
+        for weight in CHARSPOT_FILES:
+            if cancel is not None and cancel.is_set():
+                raise CancelledJob()
+            path = folder / weight.name
+            environment.guard(home, path)
+            if not path.is_file() or path.stat().st_size != weight.size:
+                return False
+            if verify and not verified(path, weight.size, weight.sha256):
+                return False
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _charspot(home, cancel, report, offline, check, repair):
+    folder = _directory(home, CHARSPOT)
+
+    def probe(root):
+        if not charspot_ready(home, folder=root, verify=True, cancel=cancel):
+            raise ValueError("Incomplete or damaged CharSpot model")
+        _probe(home, root / CHARSPOT_FILES[0].name, cancel, side=256)
+
+    if check or (not repair and folder.exists()):
+        probe(folder)
+        return
+    # HighRes also uses model.onnx. A namespaced offline directory lets both coexist.
+    if offline and (offline / CHARSPOT).is_dir():
+        if offline.is_symlink() or offline.is_junction():
+            raise ValueError("Unsafe offline directory")
+        offline = offline / CHARSPOT
+    total = sum(w.size for w in CHARSPOT_FILES)
+    completed = 0
+    with environment.replacement(home, folder, cancel) as stage:
+        stage.mkdir()
+        for weight in CHARSPOT_FILES:
+            def progress(event, offset=completed, name=weight.name):
+                report({"stage": "downloading", "message": name, "total": total,
+                        "completed": offset + event.get("downloaded_bytes", 0)})
+
+            part = transfer(home, weight_url(weight), weight.name, weight.size, weight.sha256,
+                            cancel, progress, offline)
+            shutil.copyfile(part, stage / weight.name)
+            completed += weight.size
+        report({"stage": "verifying", "message": CHARSPOT, "completed": completed, "total": total})
+        probe(stage)
+    if not offline:
+        for weight in CHARSPOT_FILES:
+            try:
+                (home / "downloads" / (weight.sha256 + ".part")).unlink(missing_ok=True)
+            except OSError:
+                # A retained download is verified again before it can be reused.
+                continue
 
 
 def _activate(home, key, cancel, report, offline, check, repair):
@@ -270,7 +336,7 @@ def _install(home, name, cancel, report, *, offline=None, action="install"):
     if action not in ("install", "verify", "repair", "remove") or (action == "remove" and name in BUNDLES):
         raise JobFailure("MANGA_MODEL", "Choose one managed component")
     check, repair = action == "verify", action == "repair"
-    if name not in {*BUNDLES, *WEIGHTS, *HAYAI_MODELS, "cuda", "dependencies", "gpu"}:
+    if name not in {*BUNDLES, *WEIGHTS, *HAYAI_MODELS, CHARSPOT, "cuda", "dependencies", "gpu"}:
         raise JobFailure("MANGA_MODEL", "Unknown model")
     if not _LOCK.acquire(blocking=False):
         raise JobFailure("MANGA_BUSY", "A model operation is already running")
@@ -311,6 +377,9 @@ def _install(home, name, cancel, report, *, offline=None, action="install"):
 
                 prepare(home, cancel, report, offline, check, repair=repair, full=key == "gpu", source=_SOURCE.get())
                 continue
+            if key == CHARSPOT:
+                _charspot(home, cancel, report, offline, check, repair)
+                continue
             if key in HAYAI_MODELS:
                 if check or (not repair and comic_hayai.present(home, key)):
                     comic_hayai.verify(home, key, cancel)
@@ -336,6 +405,8 @@ def _install(home, name, cancel, report, *, offline=None, action="install"):
         result = {"models": list(keys), "action": action}
         if name in HAYAI_MODELS:
             result["version"] = HAYAI_MODELS[name].version
+        elif name == CHARSPOT:
+            result["version"] = CHARSPOT_VERSION
         return CommittedResult(result)
     except (JobFailure, CancelledJob):
         raise

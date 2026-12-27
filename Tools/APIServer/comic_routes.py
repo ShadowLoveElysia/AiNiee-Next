@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from ModuleFolders.Infrastructure.ApiSecurity import is_mcp_request
-from ModuleFolders.Infrastructure.MangaModelCatalog import Preset, DEFAULT_PRESET, HAYAI_FP32
+from ModuleFolders.Infrastructure.MangaModelCatalog import CHARSPOT, CharSpotMode, Preset, DEFAULT_PRESET, HAYAI_FP32
 from ModuleFolders.Infrastructure.TaskConfig import ConfigProfileService as profiles
 from ModuleFolders.Service.TaskRuntime.jobs import (
     JobConflict,
@@ -20,7 +20,7 @@ from ModuleFolders.Service.TaskRuntime.jobs import (
 )
 from ModuleFolders.Service.TaskRuntime.local_images import ImageTooLarge, read_local_image
 from Tools.APIServer.comic_runtime import runtime
-from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, VisionSetup
+from Tools.APIServer.comic_settings import ImageSettings, TranslationSetup, VisionSetup, japanese_quotes
 
 router = APIRouter(prefix="/api/comic/v1", include_in_schema=False)
 _ID = r"[a-zA-Z0-9_-]{1,128}"
@@ -145,6 +145,7 @@ class RuntimeRequest(BaseModel):
     preset: Preset = DEFAULT_PRESET
     device: Literal["auto", "cpu", "cuda"] = "auto"
     hayai_precision: Literal["int8", "fp32"] = "int8"
+    charspot_mode: CharSpotMode = "off"
 
 
 @router.get("/runtime")
@@ -193,7 +194,7 @@ class ModelInstall(HayaiInstall):
     source: Literal["upstream", "mirror", "offline"] = "mirror"
     name: Literal[
         "light", "recommended", "quality", "highres", "hayai", HAYAI_FP32, "ctd", "bubble-seg", "lama", "cuda",
-        "koharu_layout_highres", "ppocr-v6-det", "dependencies", "gpu",
+        "koharu_layout_highres", "ppocr-v6-det", "dependencies", "gpu", CHARSPOT,
     ]
 
 
@@ -209,6 +210,10 @@ def model_inventory(request: Request):
         "hayai_fp32": state["hayai_fp32"],
         "hayai_fp32_minimum": state["hayai_fp32_minimum"],
         "active_hayai": state["active_hayai"],
+        "charspot": state["charspot"],
+        "charspot_minimum": state["charspot_minimum"],
+        "charspot_mode": state["charspot_mode"],
+        "charspot_fallback": state["charspot_fallback"],
         "external": state["external"],
         "running": state["running"],
     }
@@ -267,7 +272,8 @@ def runtime_action(request: Request, action: Literal["install", "verify", "start
         if runtime.external():
             raise _unavailable("MANGA_EXTERNAL", 409)
         if action == "start":
-            runtime.start(preset=body.preset, device=body.device, hayai_precision=body.hayai_precision)
+            runtime.start(preset=body.preset, device=body.device, hayai_precision=body.hayai_precision,
+                          charspot_mode=body.charspot_mode)
         else:
             runtime.stop()
         return runtime.status()
@@ -308,12 +314,37 @@ async def forward(request: Request, path: str):
     return await _forward(request, path)
 
 
-def _prepare_job(content: bytes) -> bytes:
+def _request_object(content: bytes) -> dict:
     try:
         body = json.loads(content)
     except (ValueError, RecursionError):
         raise HTTPException(422, "Invalid job request") from None
-    if not isinstance(body, dict) or "vision_service" in body or "visual_service" in body:
+    if not isinstance(body, dict):
+        raise HTTPException(422, "Invalid job request")
+    return body
+
+
+def _bind_quotes(target: dict, settings=None):
+    lettering = target.get("lettering")
+    if lettering is None:
+        lettering = target["lettering"] = {}
+    if not isinstance(lettering, dict):
+        raise HTTPException(422, "Invalid lettering options")
+    try:
+        lettering["japanese_quotes"] = settings.japanese_quotes if settings is not None else japanese_quotes()
+    except (JobFailure, OSError, ValueError):
+        raise _unavailable("MANGA_PREFERENCES", 500) from None
+
+
+def _prepare_layers(content: bytes) -> bytes:
+    body = _request_object(content)
+    _bind_quotes(body)
+    return json.dumps(body).encode()
+
+
+def _prepare_job(content: bytes, *, quotes=False) -> bytes:
+    body = _request_object(content)
+    if "vision_service" in body or "visual_service" in body:
         raise HTTPException(422, "Invalid job request")
     plan=body.get("language") or {}
     if not isinstance(plan,dict) or (body.get("traditional") is not None and not isinstance(body["traditional"],dict)):
@@ -329,19 +360,26 @@ def _prepare_job(content: bytes) -> bytes:
         or body.get("allow_images") is not True
     ):
         raise HTTPException(422, "Visual OCR fallback requires local OCR, a preset and image consent")
+    stage = plan.get("stage", "run")
+    lettering = (quotes and isinstance(body.get("traditional"), dict)
+                 and stage in ("run", "render", "bilingual") and body.get("action") not in ("region", "mark"))
     if body.get("allow_cloud") is not True or (body.get("traditional") is None and not plan):
+        if lettering:
+            _bind_quotes(body["traditional"])
+            return json.dumps(body).encode()
         return content
     try:
         state = runtime.status()
         settings = ImageSettings(state)
     except (JobFailure, OSError, ValueError):
         raise _unavailable("MANGA_PROVIDER", 409) from None
-    stage=plan.get("stage","run")
     if fallback and state["preset"] == "light":
         raise HTTPException(422, "Visual OCR fallback requires the recommended, quality or HighRes preset")
     requires_text=stage not in ("bilingual","review","ocr","audit","render")
     if (requires_text and not (plan.get("text_api") or settings.options["text_model"])) or body.pop("text_revision", None) != settings.revision:
         raise _unavailable("MANGA_PROVIDER", 409)
+    if lettering:
+        _bind_quotes(body["traditional"], settings)
     if body.get("allow_images") is True:
         try:
             if plan.get("visual_api"):
@@ -374,7 +412,11 @@ async def _forward(request: Request, path: str, image: bytes | None = None):
     binary = path.endswith("/assets")
     content = image if image is not None else await _body(request, binary)
     if submitting and not runtime.external():
-        content = await run_in_threadpool(_prepare_job, content)
+        # Recovery must preserve the original job snapshot even if the profile was edited meanwhile.
+        quotes = path.endswith("/jobs") and runtime.quotes_available()
+        content = await run_in_threadpool(_prepare_job, content, quotes=quotes)
+    elif request.method == "POST" and path.endswith(("/preview", "/compose")) and runtime.quotes_available():
+        content = await run_in_threadpool(_prepare_layers, content)
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}
     if content:
         headers["Content-Type"] = "application/octet-stream" if binary else "application/json"

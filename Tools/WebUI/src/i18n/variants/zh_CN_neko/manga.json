@@ -335,6 +335,8 @@
   "gui.manga.lettering.original": "保留原标点",
   "gui.manga.lettering.compact": "精简标点，竖排按中文停顿分列",
   "gui.manga.lettering.hint": "内置字体由 Cyano Hao、Adobe、LXGW、Nozomi Seto 和 Klee 项目作者提供，采用 SIL OFL 1.1 许可。",
+  "gui.manga.lettering.quotes": "嵌字使用日式引号",
+  "gui.manga.lettering.quotesHint": "小说、电子书和漫画共用这个开关。日文翻成简中或繁中时，本机嵌字会把双引号换成「」，单引号换成『』。旧页面重新排版就能看到，译稿保持原样。需要漫画扩展 0.14.0 或更高版本。",
   "gui.manga.traditional.auto": "看气泡和译文，本喵来挑",
   "gui.manga.traditional.horizontal": "横着排",
   "gui.manga.traditional.vertical": "竖着排，从右往左",

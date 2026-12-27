@@ -67,7 +67,8 @@ export interface LanguagePlan {
   refresh_ocr?: boolean; auto_review?: boolean; affected?: string[]; cost_per_call?: Partial<Record<RoleSlot,number>>;
 }
 export interface LanguageReport {
-  ocr_counts?: Partial<Record<'primary_blocks' | 'v6_lines' | 'split_blocks' | 'sfx_kept' | 'supplement_kept' | 'recrops', number>>;
+  ocr_counts?: Partial<Record<'primary_blocks' | 'v6_lines' | 'split_blocks' | 'sfx_kept' | 'supplement_kept' | 'recrops'
+    | 'charspot_reads' | 'charspot_conflicts' | 'charspot_empty' | 'ocr_pending', number>>;
   hits?: TermHit[]; conflicts?: TermHit[]; proposal?: Script; revision?: number; uncertain?: string[];
   terms?: {src: string;dst: string;info: string}[]; characters?: Record<string,unknown>[];
 }
@@ -132,7 +133,7 @@ export interface Capabilities {
   unattended?: boolean;
   job_control?: boolean; region_editing?: boolean; can_edit_languages?: boolean; can_edit_layout?: boolean; layered_preview?: boolean; job_recovery?: boolean;
   precise_layout?: boolean;
-  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'hayai-int8' | 'hayai-fp32' | 'vision_ocr', { status: string }>>;
+  stages: Record<'render', { status: string }> & Partial<Record<'traditional' | 'local_ocr' | 'host_text' | 'hayai' | 'hayai-int8' | 'hayai-fp32' | 'charspot' | 'vision_ocr', { status: string }>>;
   max_upload_bytes: number; export_transports: string[];
 }
 

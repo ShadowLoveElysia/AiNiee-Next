@@ -375,6 +375,8 @@
   "gui.manga.lettering.original": "句読点を保持",
   "gui.manga.lettering.compact": "句読点を減らし、中国語の縦書きを意味の区切りで改行",
   "gui.manga.lettering.hint": "同梱フォントの提供元は Cyano Hao、Adobe、LXGW、Nozomi Seto、Klee プロジェクトの作者です。SIL OFL 1.1 が適用されます。",
+  "gui.manga.lettering.quotes": "組版に日本語のかぎ括弧を使用",
+  "gui.manga.lettering.quotesHint": "小説・電子書籍と共通の設定です。日本語から簡体字または繁体字中国語への翻訳では、ローカル組版時に二重引用符を「」、一重引用符を『』に変換します。既存ページは再組版で反映され、訳文は変わりません。漫画拡張機能 0.14.0 以降が必要です。",
   "gui.manga.traditional.auto": "領域と訳文から自動判定",
   "gui.manga.traditional.horizontal": "横書き",
   "gui.manga.traditional.vertical": "縦書き（右から左）",
